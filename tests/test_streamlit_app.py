@@ -66,3 +66,95 @@ def test_annual_fuel_profile_disables_constant_controls(app, monkeypatch):
     app.run()
     assert not app.slider(key="base_fuel_slider").proto.disabled
     assert app.metric[0].value == "£83.46/MWh"
+
+
+def click_button(app, label):
+    next(button for button in app.button if button.label == label).click().run()
+
+
+def edit_capital_schedule(app, **changes):
+    app.session_state["capital_schedule"] = {
+        "edited_rows": {},
+        "added_rows": [],
+        "deleted_rows": [],
+        **changes,
+    }
+    click_button(app, "Apply annual schedule")
+
+
+def test_capital_entry_modes_reproduce_default_schedule(app):
+    original = annual_ledger(app).copy()
+    click_button(app, "Apply total and timing")
+    assert not app.exception
+    assert annual_ledger(app).equals(original)
+    assert app.metric[0].value == "£83.46/MWh"
+
+    app.radio[0].set_value("Equal split").run()
+    assert annual_ledger(app).equals(original)
+    assert any(caption.value == "Proposed capital schedule" for caption in app.caption)
+    click_button(app, "Apply total and timing")
+    assert annual_ledger(app).loc[[2028, 2029], "capital_gbp"].tolist() == [
+        240e6,
+        240e6,
+    ]
+
+    edit_capital_schedule(app)
+    assert not app.exception
+    assert app.metric[0].value == "£83.46/MWh"
+    assert annual_ledger(app).equals(original)
+
+
+def test_invalid_capital_draft_keeps_last_applied_schedule(app):
+    original = annual_ledger(app).copy()
+    edit_capital_schedule(app, added_rows=[{"Year": 2030}])
+    assert not app.exception
+    assert "Row 3 needs a year and an amount." in app.error[0].value
+    assert app.warning[0].value == "Using the last applied capital schedule."
+    assert annual_ledger(app).equals(original)
+
+    edit_capital_schedule(app, added_rows=[{"Year": 2030, "Spend (£m)": 20.0}])
+    assert not app.error
+    assert not app.warning
+    assert annual_ledger(app).loc[2030, "capital_gbp"] == 20e6
+
+
+def test_whole_life_cost_can_be_added_updated_and_removed(app):
+    original = annual_ledger(app).copy()
+    kind = next(select for select in app.selectbox if select.label == "Cost type")
+    kind.select("residual_value_gbp")
+    next(value for value in app.number_input if value.label == "Cost year").set_value(
+        2055
+    )
+    next(value for value in app.number_input if value.label == "Amount (£m)").set_value(
+        15.0
+    )
+    click_button(app, "Add or update cost")
+    assert not app.exception
+    assert annual_ledger(app).loc[2055, "residual_value_gbp"] == -15e6
+
+    next(value for value in app.number_input if value.label == "Amount (£m)").set_value(
+        20.0
+    )
+    click_button(app, "Add or update cost")
+    assert annual_ledger(app).loc[2055, "residual_value_gbp"] == -20e6
+
+    next(select for select in app.selectbox if select.label == "Cost to remove").select(
+        ("residual_value_gbp", 2055)
+    ).run()
+    click_button(app, "Remove cost")
+    assert annual_ledger(app).equals(original)
+
+
+def test_comparison_is_opt_in(app):
+    assert not any(metric.label == "Comparison LCOE" for metric in app.metric)
+    next(
+        box for box in app.checkbox if box.label == "Compare a second case"
+    ).check().run()
+    app.checkbox(key="copy_base").uncheck().run()
+    app.number_input(key="comparison_fuel").set_value(30.0).run()
+    assert not app.exception
+    assert app.metric[0].value == "£83.46/MWh"
+    assert (
+        next(metric for metric in app.metric if metric.label == "Comparison LCOE").value
+        == "£94.37/MWh"
+    )
