@@ -306,7 +306,7 @@ class Plant:
         )
         if type(num) is dict:
             by_year = {key.year: value for key, value in num.items()}
-            expected = np.int32(date_range + 1970)
+            expected = date_range.astype("int64") + 1970
             if len(by_year) != len(num) or set(by_year) != set(expected):
                 raise AttributeError("Input doesn't match plant lifetime!")
             return date_range, np.array(
