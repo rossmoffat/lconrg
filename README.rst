@@ -10,7 +10,7 @@ Levelised Cost of eNeRGy Calculator
 .. image:: https://img.shields.io/pypi/v/lconrg.svg
     :target: https://pypi.org/project/lconrg/
     :alt: PyPI
-.. image:: https://readthedocs.org/projects/lcorng/badge/
+.. image:: https://readthedocs.org/projects/lconrg/badge/
     :target: https://lconrg.readthedocs.io/
     :alt: Read the Docs
 
