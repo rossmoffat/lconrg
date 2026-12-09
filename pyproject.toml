@@ -6,11 +6,11 @@ readme = "README.rst"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Ross Robert Walter Moffat" }]
-requires-python = ">=3.9,<3.11"
+requires-python = ">=3.11,<3.14"
 dependencies = [
     "click>=8.1.8,<9",
-    "numpy>=1.22,<2",
-    "pandas>=1.4.1,<2",
+    "numpy>=2.0,<3",
+    "pandas>=2.2,<3",
     "rich>=13.9,<16",
 ]
 
@@ -19,13 +19,13 @@ lconrg = "lconrg.cli:main"
 
 [dependency-groups]
 dev = [
-    "coverage[toml]>=7,<8",
-    "nox>=2024.4.15",
-    "pytest>=7.4,<8",
-    "pytest-cov>=4.1,<5",
-    "pytest-mock>=3.6.1,<4",
+    "coverage[toml]>=7.6,<8",
+    "nox>=2025.2.9",
+    "pytest>=8.3,<10",
+    "pytest-cov>=6,<8",
+    "pytest-mock>=3.14,<4",
 ]
-app = ["streamlit>=1.46,<1.50"]
+app = ["streamlit>=1.50,<2"]
 docs = [
     "sphinx>=5.3,<6",
     "sphinx-autodoc-typehints>=1.19.5,<1.25",
@@ -36,9 +36,8 @@ lint = [
 ]
 quality = [
     "mypy>=1.11,<2",
-    "pandas-stubs>=1.5.3,<2",
+    "pandas-stubs>=2.2,<3",
     "pip-audit>=2,<3",
-    "pytype>=2021.9.9; python_version == '3.9'",
     "xdoctest>=1.1,<2",
 ]
 
@@ -59,12 +58,13 @@ fail_under = 30
 
 [tool.ruff]
 line-length = 88
-target-version = "py39"
+target-version = "py311"
 
 [tool.ruff.lint]
 # Equivalent to the previous flake8 plugin set: pycodestyle, pyflakes,
-# import order, bugbear, bandit, annotations, docstrings and complexity.
-select = ["E", "W", "F", "I", "B", "S", "ANN", "D", "C90"]
+# import order, bugbear, bandit, annotations, docstrings and complexity,
+# plus pyupgrade for syntax that the supported Python versions allow.
+select = ["E", "W", "F", "I", "B", "S", "ANN", "D", "C90", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "ANN", "D"]
@@ -78,3 +78,7 @@ max-complexity = 10
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
+
+[tool.pytest.ini_options]
+# Treat warnings as errors so deprecations surface before they break.
+filterwarnings = ["error"]

@@ -7,7 +7,7 @@ import nox
 from nox.sessions import Session
 
 nox.options.default_venv_backend = "uv"
-nox.options.sessions = ("lint", "safety", "mypy", "pytype", "tests")
+nox.options.sessions = ("lint", "safety", "mypy", "tests")
 locations = ("src", "tests", "noxfile.py", "docs/conf.py", "streamlit_app.py")
 
 
@@ -33,14 +33,14 @@ def install_locked(session: Session, group: str = "dev") -> None:
     session.install("--no-deps", "-e", ".")
 
 
-@nox.session(python=["3.9", "3.10"])
+@nox.session(python=["3.11", "3.12", "3.13"])
 def tests(session: Session) -> None:
     """Run the test suite."""
     install_locked(session)
     session.run("pytest", *(session.posargs or ["--cov", "-m", "not e2e"]))
 
 
-@nox.session(python="3.9")
+@nox.session(python="3.12")
 def lint(session: Session) -> None:
     """Lint and check formatting using ruff."""
     install_locked(session, "lint")
@@ -49,49 +49,42 @@ def lint(session: Session) -> None:
     session.run("ruff", "format", "--check", *args)
 
 
-@nox.session(python="3.9", name="format")
+@nox.session(python="3.12", name="format")
 def format_(session: Session) -> None:
     """Format code using ruff."""
     install_locked(session, "lint")
     session.run("ruff", "format", *(session.posargs or locations))
 
 
-@nox.session(python="3.9")
+@nox.session(python="3.12")
 def safety(session: Session) -> None:
     """Audit the locked library and development tools for vulnerabilities."""
     install_locked(session, "quality")
     session.run("pip-audit", "--local", *session.posargs)
 
 
-@nox.session(python="3.9")
+@nox.session(python="3.12")
 def mypy(session: Session) -> None:
     """Type-check using mypy."""
     install_locked(session, "quality")
     session.run("mypy", *(session.posargs or locations))
 
 
-@nox.session(python="3.9")
-def pytype(session: Session) -> None:
-    """Run the pytype static type checker."""
-    install_locked(session, "quality")
-    session.run("pytype", *(session.posargs or ["--disable=import-error", *locations]))
-
-
-@nox.session(python="3.9")
+@nox.session(python="3.12")
 def xdoctest(session: Session) -> None:
     """Run examples with xdoctest."""
     install_locked(session, "quality")
     session.run("python", "-m", "xdoctest", "lconrg", *(session.posargs or ["all"]))
 
 
-@nox.session(python="3.9")
+@nox.session(python="3.12")
 def docs(session: Session) -> None:
     """Build the Sphinx documentation."""
     install_locked(session, "docs")
     session.run("sphinx-build", "docs", "docs/_build", *session.posargs)
 
 
-@nox.session(python="3.9")
+@nox.session(python="3.12")
 def coverage(session: Session) -> None:
     """Write coverage.xml from the test coverage data."""
     install_locked(session)

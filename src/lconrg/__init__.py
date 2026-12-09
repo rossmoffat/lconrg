@@ -1,11 +1,7 @@
 # src/lconrg/__init__.py
 """Levelised Cost of Energy calculator."""
 
-try:
-    from importlib.metadata import PackageNotFoundError, version  # type: ignore
-except ImportError:  # pragma: no cover
-    from importlib.metadata import PackageNotFoundError, version  # type: ignore
-
+from importlib.metadata import PackageNotFoundError, version
 
 try:
     __version__ = version(__name__)

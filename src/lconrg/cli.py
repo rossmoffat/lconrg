@@ -1,9 +1,10 @@
 """Terminal interface for the LCOE scenario calculator."""
 
 import json
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any
 
 import click
 import numpy as np
@@ -202,7 +203,7 @@ def _show(results: dict[str, LCOEResult]) -> None:
 
 
 def _report(
-    base: Case, comparison: Optional[Case], csv_path: Optional[Path], as_json: bool
+    base: Case, comparison: Case | None, csv_path: Path | None, as_json: bool
 ) -> None:
     results = {"Base": _evaluate(base, "Base case")}
     if comparison is not None:
@@ -287,9 +288,7 @@ def example() -> None:
 @click.option(
     "--json", "as_json", is_flag=True, help="Print the results as JSON for scripts."
 )
-def run(
-    case: Path, compare: Optional[Path], csv_path: Optional[Path], as_json: bool
-) -> None:
+def run(case: Path, compare: Path | None, csv_path: Path | None, as_json: bool) -> None:
     """Calculate LCOE from a saved JSON CASE."""
     _report(
         _read_case(case), _read_case(compare) if compare else None, csv_path, as_json
@@ -343,7 +342,7 @@ def _capital_schedule(value: str) -> dict[int, float]:
     help="Optional residual-value credits as YEAR=AMOUNT pairs in £m.",
 )
 def wizard(
-    csv_path: Optional[Path],
+    csv_path: Path | None,
     major_maintenance: str,
     decommissioning: str,
     residual_value: str,

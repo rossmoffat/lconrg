@@ -63,8 +63,9 @@ Install uv, then run these commands from the repository root:
    uv sync --locked
    uv run --locked pytest
 
-Use ``uv run --locked --python 3.10 pytest`` to test the other supported
-Python version. Lint and format with ruff:
+lconrg supports Python 3.11, 3.12 and 3.13. Use
+``uv run --locked --python 3.11 pytest`` to test another supported
+version. Lint and format with ruff:
 
 .. code-block:: console
 

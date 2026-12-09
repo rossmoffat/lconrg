@@ -10,9 +10,9 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.13.9"
-          python-version: "3.9"
+          python-version: "3.12"
       - run: uv run --locked pytest
-      - run: uv build --python 3.9 --out-dir dist/release
+      - run: uv build --python 3.12 --out-dir dist/release
       - run: uv publish dist/release/*
         env:
           UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
