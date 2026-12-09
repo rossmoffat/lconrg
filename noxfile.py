@@ -1,125 +1,96 @@
-"""Nox sessions."""
+"""Optional development checks using dependencies from uv.lock."""
 
 import tempfile
-from typing import Any
+from pathlib import Path
 
 import nox
 from nox.sessions import Session
 
-package = "lconrg"
-nox.options.sessions = (
-    "lint",
-    "safety",
-    "mypy",
-    "pytype",
-    "tests",
-)
-locations = "src", "tests", "noxfile.py", "docs/conf.py"
+nox.options.default_venv_backend = "uv"
+nox.options.sessions = ("lint", "safety", "mypy", "pytype", "tests")
+locations = ("src", "tests", "noxfile.py", "docs/conf.py", "streamlit_app.py")
 
 
-def install_with_constraints(session: Session, *args: str, **kwargs: Any) -> None:
-    """Install packages constrained by Poetry's lock file."""
-    with tempfile.NamedTemporaryFile() as requirements:
+def install_locked(session: Session, group: str = "dev") -> None:
+    """Install the selected group and the local project into the session."""
+    with tempfile.TemporaryDirectory() as directory:
+        requirements = str(Path(directory) / "requirements.txt")
         session.run(
-            "poetry",
+            "uv",
             "export",
-            "--with=dev",
-            "--format=requirements.txt",
-            "--without-hashes",
-            f"--output={requirements.name}",
+            "--locked",
+            "--no-default-groups",
+            "--group",
+            group,
+            "--no-emit-project",
+            "--no-hashes",
+            "--output-file",
+            requirements,
             external=True,
+            silent=True,
         )
-        session.install(f"--requirement={requirements.name}", *args, **kwargs)
+        session.install("-r", requirements)
+    session.install("--no-deps", "-e", ".")
 
 
-@nox.session(python=["3.9"])
+@nox.session(python=["3.9", "3.10"])
 def tests(session: Session) -> None:
     """Run the test suite."""
-    args = session.posargs or ["--cov", "-m", "not e2e"]
-    session.run("poetry", "install", "--only=main", external=True)
-    install_with_constraints(session, "coverage", "pytest", "pytest-cov", "pytest-mock")
-    session.run("pytest", *args)
+    install_locked(session)
+    session.run("pytest", *(session.posargs or ["--cov", "-m", "not e2e"]))
 
 
-@nox.session(python=["3.9"])
+@nox.session(python="3.9")
 def lint(session: Session) -> None:
     """Lint using flake8."""
-    args = session.posargs or locations
-    install_with_constraints(
-        session,
-        "flake8",
-        "flake8-annotations",
-        "flake8-bandit",
-        "flake8-black",
-        "flake8-bugbear",
-        "flake8-docstrings",
-        "flake8-import-order",
-        "darglint",
-    )
-    session.run("flake8", *args)
+    install_locked(session, "lint")
+    session.run("flake8", *(session.posargs or locations))
 
 
 @nox.session(python="3.9")
 def black(session: Session) -> None:
-    """Run black code formatter."""
-    args = session.posargs or locations
-    install_with_constraints(session, "black")
-    session.run("black", *args)
+    """Run the Black formatter."""
+    install_locked(session, "lint")
+    session.run("black", *(session.posargs or locations))
 
 
 @nox.session(python="3.9")
 def safety(session: Session) -> None:
-    """Scan dependencies for insecure packages."""
-    with tempfile.NamedTemporaryFile() as requirements:
-        session.run(
-            "poetry",
-            "export",
-            "--with=dev",
-            "--format=requirements.txt",
-            "--without-hashes",
-            f"--output={requirements.name}",
-            external=True,
-        )
-        install_with_constraints(session, "safety")
-        session.run("safety", "check", f"--file={requirements.name}", "--full-report")
+    """Audit the locked library and development tools for vulnerabilities."""
+    install_locked(session, "quality")
+    session.run("pip-audit", "--local", *session.posargs)
 
 
-@nox.session(python=["3.9"])
+@nox.session(python="3.9")
 def mypy(session: Session) -> None:
     """Type-check using mypy."""
-    args = session.posargs or locations
-    install_with_constraints(session, "mypy", "numpy")
-    session.run("mypy", *args)
+    install_locked(session, "quality")
+    session.run("mypy", *(session.posargs or locations))
 
 
-@nox.session(python=["3.9"])
+@nox.session(python="3.9")
 def pytype(session: Session) -> None:
-    """Run the static type checker."""
-    args = session.posargs or ["--disable=import-error", *locations]
-    install_with_constraints(session, "pytype")
-    session.run("pytype", *args)
+    """Run the pytype static type checker."""
+    install_locked(session, "quality")
+    session.run("pytype", *(session.posargs or ["--disable=import-error", *locations]))
 
 
-@nox.session(python=["3.9"])
+@nox.session(python="3.9")
 def xdoctest(session: Session) -> None:
     """Run examples with xdoctest."""
-    args = session.posargs or ["all"]
-    session.run("poetry", "install", "--only=main", external=True)
-    install_with_constraints(session, "xdoctest")
-    session.run("python", "-m", "xdoctest", package, *args)
+    install_locked(session, "quality")
+    session.run("python", "-m", "xdoctest", "lconrg", *(session.posargs or ["all"]))
 
 
 @nox.session(python="3.9")
 def docs(session: Session) -> None:
-    """Build the documentation."""
-    session.run("poetry", "install", "--only=main", external=True)
-    install_with_constraints(session, "sphinx", "sphinx-autodoc-typehints")
-    session.run("sphinx-build", "docs", "docs/_build")
+    """Build the Sphinx documentation."""
+    install_locked(session, "docs")
+    session.run("sphinx-build", "docs", "docs/_build", *session.posargs)
 
 
 @nox.session(python="3.9")
 def coverage(session: Session) -> None:
-    """Upload coverage data."""
-    install_with_constraints(session, "coverage[toml]", "codecov")
-    session.run("coverage", "xml", "--fail-under=0")
-    session.run("codecov", *session.posargs)
+    """Write coverage.xml from the test coverage data."""
+    install_locked(session)
+    session.run("coverage", "xml", "--fail-under=0", *session.posargs)

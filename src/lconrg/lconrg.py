@@ -8,6 +8,14 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
+from .scenario import (
+    FinancialAssumptions,
+    LCOEResult,
+    PlantSpec,
+    Scenario,
+    calculate_lcoe,
+)
+
 NDArrayDate = npt.NDArray[np.datetime64]
 NDArrayFloat = npt.NDArray[np.float64]
 NDArrayInt = npt.NDArray[np.int32]
@@ -114,6 +122,33 @@ class Plant:
             np.datetime64(self.cod, "Y") + np.timedelta64(self.lifetime, "Y"),
             dtype="datetime64[Y]",
         )
+
+    def calculate_scenario(
+        self, scenario: Scenario, financial: Union[FinancialAssumptions, None] = None
+    ) -> LCOEResult:
+        """Run the scenario calculator using this plant's assumptions."""
+        plant = PlantSpec(
+            capacity_mw=self.net_capacity_mw,
+            efficiency=self.hhv_eff,
+            start_year=self.cod.year,
+            lifetime_years=self.lifetime,
+            availability=pd.Series(self.availability[1], index=self.availability[0]),
+            capital_cost_gbp={
+                key: value * 1000 for key, value in self.capital_cost.items()
+            },
+            fixed_opex_gbp=pd.Series(
+                self.fixed_opex_kgbp[1] * 1000, index=self.fixed_opex_kgbp[0]
+            ),
+            variable_opex_gbp_per_hour=pd.Series(
+                self.variable_opex_gbp_hr[1], index=self.variable_opex_gbp_hr[0]
+            ),
+            fuel_carbon_intensity_t_per_mwh=self.fuel_carbon_intensity,
+            carbon_capture_rate=self.carbon_capture_rate,
+        )
+        assumptions = financial or FinancialAssumptions(
+            self.cost_base.year, self.discount_rate
+        )
+        return calculate_lcoe(plant, scenario, assumptions)
 
     def __str__(self) -> str:
         """

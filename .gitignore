@@ -3,3 +3,7 @@ __pycache__
 coverage.xml
 .vscode
 .DS_store
+
+.venv/
+.nox/
+/dist/release/
