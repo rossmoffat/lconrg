@@ -7,6 +7,11 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+### Changed
+
+- Development: ruff replaces flake8, black and their plugins for linting
+  and formatting, and CI now runs a lint job.
+
 ### Fixed
 
 - The Read the Docs badge in the README now points to the `lconrg` project.

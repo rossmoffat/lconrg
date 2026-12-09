@@ -42,16 +42,18 @@ def tests(session: Session) -> None:
 
 @nox.session(python="3.9")
 def lint(session: Session) -> None:
-    """Lint using flake8."""
+    """Lint and check formatting using ruff."""
     install_locked(session, "lint")
-    session.run("flake8", *(session.posargs or locations))
+    args = session.posargs or locations
+    session.run("ruff", "check", *args)
+    session.run("ruff", "format", "--check", *args)
 
 
-@nox.session(python="3.9")
-def black(session: Session) -> None:
-    """Run the Black formatter."""
+@nox.session(python="3.9", name="format")
+def format_(session: Session) -> None:
+    """Format code using ruff."""
     install_locked(session, "lint")
-    session.run("black", *(session.posargs or locations))
+    session.run("ruff", "format", *(session.posargs or locations))
 
 
 @nox.session(python="3.9")

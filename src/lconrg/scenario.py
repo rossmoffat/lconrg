@@ -154,7 +154,7 @@ def _fraction(values: pd.Series, label: str) -> pd.Series:
     return values
 
 
-def _build_ledger(
+def _build_ledger(  # noqa: C901 - one ledger pass; split planned in step 10
     plant: PlantSpec, scenario: Scenario, financial: FinancialAssumptions
 ) -> pd.DataFrame:
     capacity = _number(plant.capacity_mw, "Capacity")
@@ -283,7 +283,8 @@ def _build_ledger(
             basis not in bases for basis in overrides.values()
         ):
             raise ValueError(
-                "Price basis overrides must map monetary input names to real or nominal."
+                "Price basis overrides must map monetary input names "
+                "to real or nominal."
             )
         with np.errstate(over="ignore", under="ignore"):
             escalation = np.power(1 + inflation, ledger_years.to_numpy() - price_year)

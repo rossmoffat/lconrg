@@ -13,15 +13,16 @@ from .scenario import (
     LCOEResult,
     PlantSpec,
     Scenario,
-    calculate_lcoe,
     _annualized_fixed_cost,
     _build_ledger,
     _year,
+    calculate_lcoe,
 )
 
 NDArrayDate = npt.NDArray[np.datetime64]
 NDArrayFloat = npt.NDArray[np.float64]
 NDArrayInt = npt.NDArray[np.int32]
+LegacyProfile = Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series]
 
 
 class Plant:
@@ -157,7 +158,7 @@ class Plant:
             carbon_capture_rate=self.carbon_capture_rate,
         )
 
-    def _legacy_profile(self, value):
+    def _legacy_profile(self, value: LegacyProfile) -> Union[float, pd.Series]:
         if isinstance(value, tuple):
             dates, amounts = value
             if np.isscalar(amounts):
@@ -179,7 +180,14 @@ class Plant:
             )
         return value
 
-    def _legacy_scenario(self, load, fuel, carbon, storage, hours) -> Scenario:
+    def _legacy_scenario(
+        self,
+        load: LegacyProfile,
+        fuel: LegacyProfile,
+        carbon: LegacyProfile,
+        storage: float,
+        hours: float,
+    ) -> Scenario:
         return Scenario(
             self._legacy_profile(load),
             self._legacy_profile(fuel),

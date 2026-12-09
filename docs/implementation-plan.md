@@ -59,7 +59,7 @@ Change any of these only after the maintainer agrees.
 | 07 | `docs/07-docs-rebuild` | 03 | Rebuild the docs dependencies and document the current API |
 | 08 | `refactor/08-deprecate-plant` | 04 | Fix the legacy `Plant` checks, deprecate the class, and test it more |
 | 09 | `docs/09-metric-and-prices` | 04 | Relabel the £/kW-year figure and document negative prices |
-| 10 | `refactor/10-consistency` | 04, 09 | Share year limits and cost labels, fix the app's capital editor, tidy small code issues |
+| 10 | `refactor/10-consistency` | 04, 09 | Split `_build_ledger`, share year limits and cost labels, fix the app's capital editor, tidy small code issues |
 | 11 | `release/11-next-release` | all | Bump the version, finish the changelog, hand over to the maintainer for release |
 
 ---
@@ -329,10 +329,22 @@ Change any of these only after the maintainer agrees.
   - Mention the chosen range in the PR so the maintainer can object.
 - **Shared cost labels:** move `COST_LABELS` into `lconrg/scenario.py`, or a new `lconrg/labels.py`, and import it in `cli.py` and `streamlit_app.py`. Keep one wording, for example "CO₂ transport & storage".
 - **Streamlit annual capital editor:** seed `st.data_editor` from `st.session_state.applied_capital` in place of `DEFAULT_CAPITAL_MILLIONS`, so the annual tab shows the schedule currently applied. Add an `AppTest` that applies a schedule in the "Total and timing" tab and checks the annual tab shows it.
+- **Split `scenario._build_ledger`:** its cyclomatic complexity is 23, against ruff's limit of 10. Step 02 allowed it with `# noqa: C901`.
+  - Extract private helpers with clear single jobs, for example:
+    - `_validate_plant_and_finance`: the capacity, efficiency, lifetime, carbon and discount-rate checks.
+    - `_lifecycle_schedules`: collect the whole-life schedules and reject negative amounts.
+    - `_operating_costs`: build the profiles, generation, fuel, emissions and cost lines.
+    - `_apply_inflation`: check the price bases and overrides, escalate the costs, and convert a real discount rate.
+    - `_discount_factors`: compute and check the discount factors.
+  - Each helper, and what is left of `_build_ledger`, must score 10 or less. Remove the `noqa` comment.
+  - Keep every error message and the ledger columns and their order exactly as they are. Do the split as a pure refactor in its own commit, before the other step 10 changes.
 - **Remove duplicated code:** `cost_columns` is computed twice, in `_build_ledger` and `calculate_lcoe`. Compute it once with a small helper.
 - `CHANGELOG.md`: note the input limits that changed.
 
-**Acceptance criteria:** all tests and golden values are unchanged, and no labels are defined twice in the codebase.
+**Acceptance criteria:**
+- All tests and golden values are unchanged.
+- `ruff check` passes with no `C901` exceptions.
+- No labels are defined twice in the codebase.
 
 ---
 
