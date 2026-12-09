@@ -27,7 +27,7 @@ MONETARY_INPUTS = dict(
         (
             "capital_cost_gbp",
             "fixed_opex_gbp",
-            "variable_opex_gbp_per_hour",
+            "variable_opex_gbp_per_mwh",
             "fuel_price_gbp_per_mwh",
             "carbon_price_gbp_per_tonne",
             "co2_transport_storage_gbp_per_tonne",
@@ -38,7 +38,11 @@ MONETARY_INPUTS = dict(
 
 @dataclass(frozen=True)
 class PlantSpec:
-    """Plant characteristics and costs in GBP."""
+    """Plant characteristics and costs in GBP.
+
+    Set variable_opex_gbp_per_mwh for new cases. If omitted, the legacy
+    hourly rate is converted using nameplate capacity.
+    """
 
     capacity_mw: float
     efficiency: float
@@ -50,15 +54,15 @@ class PlantSpec:
     variable_opex_gbp_per_hour: Profile = 0.0
     fuel_carbon_intensity_t_per_mwh: float = 0.0
     carbon_capture_rate: float = 0.0
+    variable_opex_gbp_per_mwh: Union[Profile, None] = None
 
 
 @dataclass(frozen=True)
 class Scenario:
     """Operating assumptions, scalar or by operating year.
 
-    Load factor is average utilization during available hours. If actual
-    operating hours are supplied, variable O&M is billed on those hours.
-    Otherwise it is billed on equivalent full-load hours.
+    Load factor is the fraction of available hours spent generating.
+    The plant generates at rated net output whenever it is on.
     """
 
     load_factor: Profile
@@ -66,7 +70,6 @@ class Scenario:
     carbon_price_gbp_per_tonne: Profile = 0.0
     co2_transport_storage_gbp_per_tonne: Profile = 0.0
     hours_in_year: Profile = 8760.0
-    actual_operating_hours: Union[Profile, None] = None
 
 
 @dataclass(frozen=True)
@@ -190,25 +193,21 @@ def _build_ledger(
     hours = _profile(scenario.hours_in_year, operating_years, "Hours in year")
     if (hours <= 0).any():
         raise ValueError("Hours in year must be positive.")
-    available_hours = hours * availability
-    full_load_hours = available_hours * loads
-    billed_hours = full_load_hours
-    if scenario.actual_operating_hours is not None:
-        billed_hours = _profile(
-            scenario.actual_operating_hours, operating_years, "Actual operating hours"
-        )
-        invalid = (
-            (billed_hours < full_load_hours - 1e-9)
-            | (billed_hours < 0)
-            | (billed_hours > available_hours + 1e-9)
-        )
-        if invalid.any():
-            year = invalid[invalid].index[0]
-            raise ValueError(
-                f"Actual operating hours in {year} must be between equivalent "
-                "full-load hours and available hours."
+    operating_hours = hours * availability * loads
+    production = capacity * operating_hours
+    if plant.variable_opex_gbp_per_mwh is None:
+        variable_opex_rate = (
+            _profile(
+                plant.variable_opex_gbp_per_hour,
+                operating_years,
+                "Variable O&M (£/hour)",
             )
-    production = capacity * full_load_hours
+            / capacity
+        )
+    else:
+        variable_opex_rate = _profile(
+            plant.variable_opex_gbp_per_mwh, operating_years, "Variable O&M (£/MWh)"
+        )
     fuel = production / efficiency
     emitted = fuel * intensity * (1 - capture)
     stored = fuel * intensity * capture
@@ -223,8 +222,7 @@ def _build_ledger(
     )
     operating_costs = {
         "fixed_opex_gbp": _profile(plant.fixed_opex_gbp, operating_years, "Fixed opex"),
-        "variable_opex_gbp": billed_hours
-        * _profile(plant.variable_opex_gbp_per_hour, operating_years, "Variable opex"),
+        "variable_opex_gbp": production * variable_opex_rate,
         "fuel_gbp": fuel
         * _profile(scenario.fuel_price_gbp_per_mwh, operating_years, "Fuel price"),
         "carbon_emissions_gbp": emitted
@@ -249,7 +247,10 @@ def _build_ledger(
             raise ValueError("Set the price base year when enabling inflation.")
         price_year = _year(financial.price_base_year)
         bases = {"nominal", "real"}
-        overrides = financial.price_basis_overrides
+        overrides = dict(financial.price_basis_overrides)
+        legacy_basis = overrides.pop("variable_opex_gbp_per_hour", None)
+        if legacy_basis is not None:
+            overrides.setdefault("variable_opex_gbp_per_mwh", legacy_basis)
         if (
             financial.price_basis not in bases
             or financial.discount_rate_basis not in bases
