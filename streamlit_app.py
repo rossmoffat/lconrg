@@ -37,7 +37,14 @@ def read_profiles(upload):
 
 def scenario_inputs(key, start, lifetime):
     row = st.columns(2)
-    load = row[0].number_input("Load factor (%)", 0.0, 100.0, 60.0, key=f"{key}_load")
+    load = row[0].number_input(
+        "Load factor (%)",
+        0.0,
+        100.0,
+        60.0,
+        key=f"{key}_load",
+        help="Share of available hours spent generating at rated output.",
+    )
     fuel = row[1].number_input("Fuel (£/MWh HHV)", value=24.0, key=f"{key}_fuel")
     row = st.columns(2)
     carbon = row[0].number_input("Carbon (£/tCO₂)", value=65.0, key=f"{key}_carbon")
@@ -108,7 +115,7 @@ with st.sidebar:
         )
         fixed = st.number_input("Fixed O&M (£m/year)", min_value=0.0, value=12.0)
         variable = st.number_input(
-            "Variable O&M (£/running hour)", min_value=0.0, value=350.0
+            "Variable O&M (£/MWh generated)", min_value=0.0, value=0.5
         )
     with st.expander("Carbon, discounting and capture"):
         intensity = st.number_input(
@@ -140,7 +147,7 @@ plant = PlantSpec(
         for year, cost in capex.itertuples(index=False, name=None)
     },
     fixed_opex_gbp=fixed * 1_000_000,
-    variable_opex_gbp_per_hour=variable,
+    variable_opex_gbp_per_mwh=variable,
     fuel_carbon_intensity_t_per_mwh=intensity,
     carbon_capture_rate=capture / 100,
 )

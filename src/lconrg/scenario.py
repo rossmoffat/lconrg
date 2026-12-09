@@ -23,7 +23,11 @@ COST_COLUMNS = (
 
 @dataclass(frozen=True)
 class PlantSpec:
-    """Plant characteristics and costs in GBP."""
+    """Plant characteristics and costs in GBP.
+
+    Set variable_opex_gbp_per_mwh for new cases. If omitted, the legacy
+    hourly rate is converted using nameplate capacity.
+    """
 
     capacity_mw: float
     efficiency: float
@@ -35,11 +39,16 @@ class PlantSpec:
     variable_opex_gbp_per_hour: Profile = 0.0
     fuel_carbon_intensity_t_per_mwh: float = 0.0
     carbon_capture_rate: float = 0.0
+    variable_opex_gbp_per_mwh: Union[Profile, None] = None
 
 
 @dataclass(frozen=True)
 class Scenario:
-    """Operating assumptions, scalar or by operating year."""
+    """Operating assumptions, scalar or by operating year.
+
+    Load factor is the fraction of available hours spent generating.
+    The plant generates at rated net output whenever it is on.
+    """
 
     load_factor: Profile
     fuel_price_gbp_per_mwh: Profile = 0.0
@@ -170,8 +179,21 @@ def calculate_lcoe(
     hours = _profile(scenario.hours_in_year, operating_years, "Hours in year")
     if (hours <= 0).any():
         raise ValueError("Hours in year must be positive.")
-    running_hours = hours * loads * availability
-    production = capacity * running_hours
+    operating_hours = hours * availability * loads
+    production = capacity * operating_hours
+    if plant.variable_opex_gbp_per_mwh is None:
+        variable_opex_rate = (
+            _profile(
+                plant.variable_opex_gbp_per_hour,
+                operating_years,
+                "Variable O&M (£/hour)",
+            )
+            / capacity
+        )
+    else:
+        variable_opex_rate = _profile(
+            plant.variable_opex_gbp_per_mwh, operating_years, "Variable O&M (£/MWh)"
+        )
     fuel = production / efficiency
     emitted = fuel * intensity * (1 - capture)
     stored = fuel * intensity * capture
@@ -186,8 +208,7 @@ def calculate_lcoe(
     )
     operating_costs = {
         "fixed_opex_gbp": _profile(plant.fixed_opex_gbp, operating_years, "Fixed opex"),
-        "variable_opex_gbp": running_hours
-        * _profile(plant.variable_opex_gbp_per_hour, operating_years, "Variable opex"),
+        "variable_opex_gbp": production * variable_opex_rate,
         "fuel_gbp": fuel
         * _profile(scenario.fuel_price_gbp_per_mwh, operating_years, "Fuel price"),
         "carbon_emissions_gbp": emitted

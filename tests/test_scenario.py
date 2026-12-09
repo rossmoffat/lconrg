@@ -107,7 +107,9 @@ def test_idle_year_costs_reconcile_with_lifetime_lcoe():
 def test_reference_lcoe_and_capacity_cost():
     """Check the ledger against the hand calculation in issue #21."""
     result = calculate_lcoe(
-        PlantSpec(1, 0.5, 2030, 2, capital_cost_gbp={2028: 90, 2030: 10}, fixed_opex_gbp=20),
+        PlantSpec(
+            1, 0.5, 2030, 2, capital_cost_gbp={2028: 90, 2030: 10}, fixed_opex_gbp=20
+        ),
         Scenario({2030: 1, 2031: 0}, fuel_price_gbp_per_mwh=2, hours_in_year=100),
         FinancialAssumptions(2029, 0.1),
     )
@@ -124,3 +126,25 @@ def test_reference_lcoe_and_capacity_cost():
     assert pd.isna(result.annual_lcoe_gbp_per_mwh.loc[2031])
     fixed_cost = (99 + 30 / 1.1 + 20 / 1.21) / (1000 / 1.1 + 1000 / 1.21)
     assert result.annualized_fixed_cost_gbp_per_kw_year == pytest.approx(fixed_cost)
+
+
+def test_variable_opex_is_charged_per_generated_mwh():
+    plant = PlantSpec(
+        2,
+        0.5,
+        2030,
+        2,
+        availability=0.8,
+        variable_opex_gbp_per_mwh={2030: 10, 2031: 20},
+    )
+    scenario = Scenario({2030: 0.5, 2031: 0}, hours_in_year=1000)
+    result = calculate_lcoe(plant, scenario, FinancialAssumptions(2030, 0))
+
+    # At 50% load factor the plant runs for 400 available hours at 2 MW.
+    assert result.annual_cashflows.generation_mwh.tolist() == [800, 0]
+    assert result.annual_cashflows.variable_opex_gbp.tolist() == [8000, 0]
+    assert result.cost_breakdown_gbp_per_mwh["variable_opex_gbp"] == pytest.approx(10)
+
+    legacy = PlantSpec(2, 0.5, 2030, 2, availability=0.8, variable_opex_gbp_per_hour=20)
+    legacy_result = calculate_lcoe(legacy, scenario, FinancialAssumptions(2030, 0))
+    assert legacy_result.annual_cashflows.variable_opex_gbp.tolist() == [8000, 0]

@@ -45,7 +45,7 @@ def _example() -> Case:
             availability=0.91,
             capital_cost_gbp={2028: 200_000_000, 2029: 280_000_000},
             fixed_opex_gbp=12_000_000,
-            variable_opex_gbp_per_hour=350,
+            variable_opex_gbp_per_mwh=0.5,
             fuel_carbon_intensity_t_per_mwh=0.185,
         ),
         Scenario(
@@ -343,7 +343,7 @@ def wizard(csv_path: Optional[Path]) -> None:
         "Fixed O&M (£m/year)", default=12.0, type=click.FloatRange(min=0)
     )
     variable = click.prompt(
-        "Variable O&M (£/running hour)", default=350.0, type=click.FloatRange(min=0)
+        "Variable O&M (£/MWh generated)", default=0.5, type=click.FloatRange(min=0)
     )
     intensity = click.prompt(
         "Fuel carbon intensity (tCO₂/MWh HHV)",
@@ -354,6 +354,9 @@ def wizard(csv_path: Optional[Path]) -> None:
         "Carbon capture (%)", default=0.0, type=click.FloatRange(0, 100)
     )
     click.secho("\nOperating assumptions", fg="cyan", bold=True)
+    click.echo(
+        "Load factor is the share of available hours spent generating at rated output."
+    )
     load = click.prompt(
         "Load factor (%)", default=60.0, type=click.FloatRange(0, 100, min_open=True)
     )
@@ -380,7 +383,7 @@ def wizard(csv_path: Optional[Path]) -> None:
             availability=availability / 100,
             capital_cost_gbp=capital,
             fixed_opex_gbp=fixed * 1_000_000,
-            variable_opex_gbp_per_hour=variable,
+            variable_opex_gbp_per_mwh=variable,
             fuel_carbon_intensity_t_per_mwh=intensity,
             carbon_capture_rate=capture / 100,
         ),
