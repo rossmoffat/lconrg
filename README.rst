@@ -118,11 +118,14 @@ load factor and discount rate are written as decimals. You can replace a
 constant operating assumption with a mapping of year to value. Use
 ``--csv`` to export the annual cashflow ledger for every case in the run.
 
-Load factor is average output as a fraction of rated output during available
-hours. At 60% load and 90% availability, the annual capacity factor is 54%.
-Variable O&M defaults to equivalent full-load hours. Supply
-``actual_operating_hours`` in Python or JSON, or enable actual hours in the
-wizard or Streamlit, to bill by clock hours instead.
+Load factor is the share of available hours the plant runs. The model assumes
+rated net output whenever the plant runs. For example, at 60% load factor and
+90% availability it generates for 54% of the year's hours. Variable O&M is
+charged per net MWh generated and is zero in years with no generation. Use
+``variable_opex_gbp_per_mwh`` in Python or JSON. If that field is omitted, an
+existing case with ``variable_opex_gbp_per_hour`` is converted by dividing
+the hourly rate by rated net capacity in MW.
+
 
 Legacy Plant compatibility
 --------------------------
