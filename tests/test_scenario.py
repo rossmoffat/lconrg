@@ -1,0 +1,104 @@
+"""Regression tests for annual scenario cashflows."""
+
+from datetime import date
+
+import pandas as pd
+import pytest
+
+from lconrg import FinancialAssumptions, PlantSpec, Scenario, calculate_lcoe
+from lconrg.lconrg import Plant
+
+
+def test_discounted_ledger_matches_hand_calculation():
+    plant = PlantSpec(
+        capacity_mw=1,
+        efficiency=0.5,
+        start_year=2030,
+        lifetime_years=2,
+        capital_cost_gbp={2031: 100, 2028: 100},
+        fixed_opex_gbp=50,
+        variable_opex_gbp_per_hour=1,
+        fuel_carbon_intensity_t_per_mwh=0.2,
+        carbon_capture_rate=0.5,
+    )
+    scenario = Scenario(
+        load_factor=pd.Series([0.5, 1.0], index=[2031, 2030]),
+        fuel_price_gbp_per_mwh=10,
+        carbon_price_gbp_per_tonne=5,
+        co2_transport_storage_gbp_per_tonne=2,
+        hours_in_year=100,
+    )
+    result = calculate_lcoe(plant, scenario, FinancialAssumptions(2029, 0.1))
+    ledger = result.annual_cashflows
+    assert ledger.index.tolist() == [2028, 2029, 2030, 2031]
+    assert ledger.capital_gbp.tolist() == [100, 0, 0, 100]
+    assert ledger.generation_mwh.tolist() == [0, 0, 100, 50]
+    assert ledger.loc[2030, "carbon_emissions_gbp"] == pytest.approx(100)
+    assert ledger.loc[2030, "carbon_transport_storage_gbp"] == pytest.approx(40)
+    cost = 100 * 1.1 + 2290 / 1.1 + 1270 / 1.1**2
+    generation = 100 / 1.1 + 50 / 1.1**2
+    assert ledger.discounted_cost_gbp.sum() == pytest.approx(cost)
+    assert result.lcoe_gbp_per_mwh == pytest.approx(cost / generation)
+    assert result.cost_breakdown_gbp_per_mwh.sum() == pytest.approx(
+        result.lcoe_gbp_per_mwh
+    )
+    assert result.annual_lcoe_gbp_per_mwh.loc[[2028, 2029]].isna().all()
+    annual_weighted = (
+        result.annual_lcoe_gbp_per_mwh * ledger.discounted_generation_mwh
+    ).sum()
+    assert annual_weighted / generation == pytest.approx(result.lcoe_gbp_per_mwh)
+
+
+@pytest.mark.parametrize(
+    ("load_factor", "message"),
+    [
+        ({2030: 0.5}, "missing years: 2031"),
+        (pd.Series([0.5, 0.6], index=[2030, 2030]), "more than one value for 2030"),
+        (0, "generation must be positive"),
+    ],
+)
+def test_invalid_scenarios(load_factor, message):
+    with pytest.raises(ValueError, match=message):
+        calculate_lcoe(
+            PlantSpec(1, 0.5, 2030, 2),
+            Scenario(load_factor),
+            FinancialAssumptions(2030, 0),
+        )
+
+
+def test_plant_adapter_preserves_units_and_discounts_long_lifetimes():
+    plant = Plant(
+        fuel="gas",
+        hhv_eff=0.5,
+        availability=1.0,
+        cod_date=date(2030, 1, 1),
+        lifetime=51,
+        net_capacity_mw=1,
+        capital_cost={date(2028, 1, 1): 20},
+        fixed_opex_kgbp=1,
+        variable_opex_gbp_hr=0,
+        cost_base_date=date(2030, 1, 1),
+        discount_rate=0.1,
+        fuel_carbon_intensity=0,
+        carbon_capture_rate=0,
+    )
+    ledger = plant.calculate_scenario(Scenario(1, hours_in_year=100)).annual_cashflows
+    assert ledger.loc[2028, "discounted_cost_gbp"] == pytest.approx(24_200)
+    assert ledger.loc[2080, "discounted_generation_mwh"] == pytest.approx(100 / 1.1**50)
+    assert ledger.loc[2030, "fixed_opex_gbp"] == 1000
+
+
+def test_idle_year_costs_reconcile_with_lifetime_lcoe():
+    plant = PlantSpec(1, 0.5, 2030, 2, fixed_opex_gbp=100)
+    result = calculate_lcoe(
+        plant,
+        Scenario(load_factor={2030: 1, 2031: 0}, hours_in_year=100),
+        FinancialAssumptions(2030, 0.1),
+    )
+    assert pd.isna(result.annual_lcoe_gbp_per_mwh.loc[2031])
+    assert result.annual_lcoe_gbp_per_mwh.loc[2030] == pytest.approx(
+        (100 + 100 / 1.1) / 100
+    )
+    assert result.annual_lcoe_gbp_per_mwh.loc[2030] == pytest.approx(
+        result.lcoe_gbp_per_mwh
+    )
