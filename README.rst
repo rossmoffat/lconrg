@@ -79,3 +79,41 @@ Run from the repository root:
 Start from the example plant, adjust the base and comparison cases, and review
 their LCOE and component costs. Download the annual profile template for
 year-by-year inputs, or export either scenario's annual cashflows as CSV.
+
+Command line
+------------
+
+Run these commands from the repository root with uv installed:
+
+.. code-block:: console
+
+   uv run --locked lconrg demo
+   uv run --locked lconrg wizard
+   uv run --locked lconrg --help
+
+Use the demo to compare the example plant at two fuel prices. Pass
+``--fuel-price`` to change the comparison price in GBP/MWh HHV. The wizard
+prompts for plant, operating and financial assumptions. Press Enter to
+accept each default. For capital spend, enter pairs like
+``2027=120, 2029=260, 2030=100`` (amounts in £m), or enter ``none``.
+The schedule can include gaps and spending during operation. The discount
+base year is a separate input.
+
+For repeatable calculations, write an editable JSON example to a file:
+
+.. code-block:: console
+
+   uv run --locked lconrg example > base.json
+   uv run --locked lconrg run base.json --csv base-cashflows.csv
+
+Copy and edit that file to create a second case, then compare both:
+
+.. code-block:: console
+
+   uv run --locked lconrg run base.json --compare alternative.json
+   uv run --locked lconrg run base.json --compare alternative.json --json
+
+The JSON input uses the same units as the Python API. Fractions such as
+load factor and discount rate are written as decimals. You can replace a
+constant operating assumption with a mapping of year to value. Use
+``--csv`` to export the annual cashflow ledger for every case in the run.
