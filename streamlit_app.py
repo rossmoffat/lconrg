@@ -1,5 +1,7 @@
 """Calculate and compare LCOE using the lconrg calculation engine."""
 
+from math import isfinite
+
 import pandas as pd
 import streamlit as st
 
@@ -24,6 +26,8 @@ COST_LABELS = {
     "residual_value_gbp": "Residual value",
     "carbon_transport_storage_gbp": "CO₂ transport and storage",
 }
+
+DEFAULT_CAPITAL_MILLIONS = {2028: 200.0, 2029: 280.0}
 
 
 def read_profiles(upload):
@@ -177,8 +181,158 @@ def copy_comparison_defaults():
             st.session_state[f"comparison_{field}"] = st.session_state[f"base_{field}"]
 
 
+def capital_frame(schedule):
+    return pd.DataFrame(
+        {"Year": list(schedule), "Spend (£m)": list(schedule.values())}
+    ).astype({"Year": "int64", "Spend (£m)": "float64"})
+
+
+def read_capital_schedule(frame):
+    schedule = {}
+    for row, (year, spend) in enumerate(frame.itertuples(index=False, name=None), 1):
+        if pd.isna(year) or pd.isna(spend):
+            raise ValueError(
+                f"Row {row} needs a year and an amount. Enter 0 for zero spend."
+            )
+        if not isfinite(year) or year % 1 or not 1800 <= year <= 2400:
+            raise ValueError(f"Row {row} needs a whole year from 1800 to 2400.")
+        if not isfinite(spend * 1_000_000) or spend < 0:
+            raise ValueError(f"Row {row} needs a finite, nonnegative amount.")
+        if year in schedule:
+            raise ValueError(f"Row {row} repeats {int(year)}. Use one row per year.")
+        schedule[int(year)] = spend
+    return schedule
+
+
+def capital_inputs():
+    applied = st.session_state.setdefault("applied_capital", DEFAULT_CAPITAL_MILLIONS)
+    draft_error = st.session_state.get("capital_error")
+    guided, annual = st.tabs(["Total and timing", "Annual schedule"])
+    with guided:
+        row = st.columns(3)
+        total = row[0].number_input(
+            "Total capital cost (£m)", min_value=0.0, value=480.0
+        )
+        first = row[1].number_input("First spending year", 1800, 2400, 2028)
+        years = row[2].number_input("Spending years", 1, 601, 2)
+        allocation = st.radio(
+            "Spend allocation",
+            ["First-year amount", "Equal split"],
+            horizontal=True,
+            disabled=years == 1,
+        )
+        proposed = None
+        if first + years - 1 > 2400:
+            st.error("The last spending year must be 2400 or earlier.")
+        elif not isfinite(total * 1_000_000):
+            st.error("Enter a finite total capital cost.")
+        elif years == 1 or allocation == "Equal split":
+            proposed = dict.fromkeys(range(first, first + years), total / years)
+        else:
+            first_spend = st.number_input(
+                "First-year spend (£m)",
+                min_value=0.0,
+                value=200.0,
+                help="The rest of the total is split evenly across the remaining years.",
+            )
+            if not isfinite(first_spend) or first_spend > total:
+                st.error("Enter a first-year spend within the total capital cost.")
+            else:
+                remaining = (total - first_spend) / (years - 1)
+                proposed = {
+                    first: first_spend,
+                    **dict.fromkeys(range(first + 1, first + years), remaining),
+                }
+        if proposed is not None and proposed != applied:
+            st.caption("Proposed capital schedule")
+            st.dataframe(capital_frame(proposed), hide_index=True)
+        if st.button("Apply total and timing", disabled=proposed is None):
+            applied = proposed
+            draft_error = None
+    with annual:
+        with st.form("annual_capital"):
+            draft = st.data_editor(
+                capital_frame(DEFAULT_CAPITAL_MILLIONS),
+                column_config={
+                    "Year": st.column_config.NumberColumn(
+                        min_value=1800, max_value=2400, step=1
+                    ),
+                    "Spend (£m)": st.column_config.NumberColumn(min_value=0.0),
+                },
+                num_rows="dynamic",
+                hide_index=True,
+                key="capital_schedule",
+            )
+            annual_submit = st.form_submit_button("Apply annual schedule")
+        if annual_submit:
+            try:
+                applied = read_capital_schedule(draft)
+                draft_error = None
+            except ValueError as exc:
+                draft_error = str(exc)
+        if draft_error:
+            st.error(draft_error)
+
+    st.session_state.applied_capital = applied
+    st.session_state.capital_error = draft_error
+    st.caption(f"Applied capital schedule · £{sum(applied.values()):,.2f}m total")
+    st.dataframe(capital_frame(dict(sorted(applied.items()))), hide_index=True)
+    return {year: spend * 1_000_000 for year, spend in applied.items()}
+
+
+def lifecycle_inputs(start):
+    events = st.session_state.setdefault("lifecycle_events", {})
+    st.caption(
+        "Enter residual value as a positive amount. It is credited against costs."
+    )
+    with st.form("lifecycle_cost"):
+        row = st.columns(3)
+        kind = row[0].selectbox(
+            "Cost type", LIFECYCLE_COSTS, format_func=COST_LABELS.__getitem__
+        )
+        year = row[1].number_input("Cost year", 1, 9999, start)
+        amount = row[2].number_input("Amount (£m)", min_value=0.0, value=0.0)
+        save = st.form_submit_button("Add or update cost")
+    if save:
+        if isfinite(amount * 1_000_000):
+            events[kind, year] = amount
+        else:
+            st.error("Enter a finite amount.")
+    if events:
+        row = st.columns([3, 1], vertical_alignment="bottom")
+        selected = row[0].selectbox(
+            "Cost to remove",
+            sorted(events, key=lambda item: (item[1], item[0])),
+            index=None,
+            format_func=lambda item: f"{item[1]} · {COST_LABELS[item[0]]}",
+        )
+        if row[1].button("Remove cost", disabled=selected is None):
+            del events[selected]
+            st.rerun()
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    (COST_LABELS[kind], year, amount)
+                    for (kind, year), amount in events.items()
+                ],
+                columns=["Type", "Year", "Amount (£m)"],
+            ).sort_values(["Year", "Type"]),
+            hide_index=True,
+        )
+    return {
+        name: {
+            year: amount * 1_000_000
+            for (kind, year), amount in events.items()
+            if name == kind
+        }
+        for name in LIFECYCLE_COSTS
+    }
+
+
 st.set_page_config(page_title="LCOE Scenario Lab", page_icon="⚡", layout="wide")
 st.title("LCOE Scenario Lab")
+base_result_column, base_inputs_column = st.columns([1, 2], gap="large")
+cost_settings = st.container()
 
 with st.sidebar:
     st.header("Plant and finance")
@@ -187,26 +341,6 @@ with st.sidebar:
     capacity = st.number_input("Net capacity (MW)", min_value=0.01, value=700.0)
     efficiency = st.number_input("HHV efficiency (%)", 0.01, 100.0, 55.0)
     availability = st.number_input("Availability (%)", 0.0, 100.0, 91.0)
-    with st.expander("Capital and operating costs", expanded=True):
-        st.caption("Capital spend by year (£m)")
-        capex = st.data_editor(
-            pd.DataFrame({"Year": [2028, 2029], "Spend (£m)": [200.0, 280.0]}),
-            column_config={
-                "Year": st.column_config.NumberColumn(
-                    min_value=1800, max_value=2400, step=1, required=True
-                ),
-                "Spend (£m)": st.column_config.NumberColumn(
-                    min_value=0.0, required=True
-                ),
-            },
-            num_rows="dynamic",
-            hide_index=True,
-            key="capital_schedule",
-        )
-        fixed = st.number_input("Fixed O&M (£m/year)", min_value=0.0, value=12.0)
-        variable = st.number_input(
-            "Variable O&M (£/MWh generated)", min_value=0.0, value=0.5
-        )
     with st.expander("Carbon, discounting and capture"):
         intensity = st.number_input(
             "Fuel carbon intensity (tCO₂/MWh HHV)",
@@ -216,30 +350,6 @@ with st.sidebar:
         )
         capture = st.number_input("Carbon capture (%)", 0.0, 100.0, 0.0)
         base_year = st.number_input("Discount base year", 1800, 2400, 2029)
-    with st.expander("Whole-life costs"):
-        events = st.data_editor(
-            pd.DataFrame(
-                {
-                    "Type": pd.Series(dtype=str),
-                    "Year": pd.Series(dtype=int),
-                    "Amount (£m)": pd.Series(dtype=float),
-                }
-            ),
-            num_rows="dynamic",
-            hide_index=True,
-            column_config={
-                "Type": st.column_config.SelectboxColumn(
-                    options=[COST_LABELS[name] for name in LIFECYCLE_COSTS],
-                    required=True,
-                ),
-                "Year": st.column_config.NumberColumn(
-                    min_value=1, max_value=9999, step=1, required=True
-                ),
-                "Amount (£m)": st.column_config.NumberColumn(
-                    min_value=0.0, required=True
-                ),
-            },
-        )
     base_rate = st.number_input("Base discount rate (%)", -99.0, 100.0, 8.0)
     finance_options = {}
     if st.checkbox("Apply inflation"):
@@ -259,26 +369,19 @@ with st.sidebar:
             price_basis_overrides={name: exception_basis for name in exceptions},
         )
 
-if capex.isna().any().any():
-    st.error("Every capital spend row needs a year and an amount.")
-    st.stop()
-if capex["Year"].duplicated().any():
-    duplicates = capex.loc[capex["Year"].duplicated(), "Year"].astype(int).tolist()
-    st.error(f"Use one capital spend row per year. Repeated years: {duplicates}.")
-    st.stop()
-
-if events.isna().any().any() or events.duplicated(["Type", "Year"]).any():
-    st.error("Enter one complete row per whole-life cost type and year.")
-    st.stop()
-lifecycle = {
-    name: {
-        int(year): amount * 1_000_000
-        for year, amount in events.loc[
-            events.Type == COST_LABELS[name], ["Year", "Amount (£m)"]
-        ].itertuples(index=False, name=None)
-    }
-    for name in LIFECYCLE_COSTS
-}
+with cost_settings:
+    with st.expander("Capital and operating costs"):
+        capital = capital_inputs()
+        row = st.columns(2)
+        fixed = row[0].number_input("Fixed O&M (£m/year)", min_value=0.0, value=12.0)
+        row[0].caption(
+            f"£{fixed * lifetime:,.2f}m over {lifetime} years at the entered rate"
+        )
+        variable = row[1].number_input(
+            "Variable O&M (£/MWh generated)", min_value=0.0, value=0.5
+        )
+    with st.expander("Whole-life costs"):
+        lifecycle = lifecycle_inputs(start)
 
 plant = PlantSpec(
     capacity_mw=capacity,
@@ -286,10 +389,7 @@ plant = PlantSpec(
     start_year=start,
     lifetime_years=lifetime,
     availability=availability / 100,
-    capital_cost_gbp={
-        int(year): cost * 1_000_000
-        for year, cost in capex.itertuples(index=False, name=None)
-    },
+    capital_cost_gbp=capital,
     fixed_opex_gbp=fixed * 1_000_000,
     variable_opex_gbp_per_mwh=variable,
     fuel_carbon_intensity_t_per_mwh=intensity,
@@ -297,7 +397,6 @@ plant = PlantSpec(
     **lifecycle,
 )
 
-base_result_column, base_inputs_column = st.columns([1, 2], gap="large")
 with base_inputs_column:
     st.subheader("Base case operating assumptions")
     base_case = scenario_inputs("base", start, lifetime)
@@ -314,8 +413,23 @@ with base_result_column:
         )
         if finance_options:
             st.caption(f"Flat nominal tariff · price base year {price_year}")
+        ledger = base_result.annual_cashflows
+        st.metric(
+            "Undiscounted whole-life cost",
+            f"£{ledger.total_cost_gbp.sum() / 1_000_000:,.2f}m",
+        )
+        st.metric(
+            f"Present value of costs ({base_year})",
+            f"£{ledger.discounted_cost_gbp.sum() / 1_000_000:,.2f}m",
+        )
+        if st.session_state.capital_error:
+            st.warning("Using the last applied capital schedule.")
 
-with st.expander("Comparison"):
+comparison_result = None
+if st.checkbox("Compare a second case"):
+    st.caption(
+        "Both cases share the plant, cost schedule, discount base year and inflation settings."
+    )
     copy_base = st.checkbox(
         "Use base operating assumptions",
         value=True,
