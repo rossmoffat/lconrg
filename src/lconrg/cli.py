@@ -22,6 +22,9 @@ COST_LABELS = {
     "variable_opex_gbp": "Variable O&M",
     "fuel_gbp": "Fuel",
     "carbon_emissions_gbp": "Carbon emissions",
+    "major_maintenance_gbp": "Major maintenance",
+    "decommissioning_gbp": "Decommissioning",
+    "residual_value_gbp": "Residual value",
     "carbon_transport_storage_gbp": "CO₂ transport & storage",
 }
 
@@ -166,10 +169,16 @@ def _show(results: dict[str, LCOEResult]) -> None:
     else:
         table.add_column("Magnitude", style="cyan")
     largest = base.cost_breakdown_gbp_per_mwh.abs().max()
-    for key, label in COST_LABELS.items():
-        amount = base.cost_breakdown_gbp_per_mwh[key]
+    components = dict.fromkeys(
+        key
+        for result in results.values()
+        for key in result.cost_breakdown_gbp_per_mwh.index
+    )
+    for key in components:
+        label = COST_LABELS[key]
+        amount = base.cost_breakdown_gbp_per_mwh.get(key, 0.0)
         if comparison:
-            alternative = comparison.cost_breakdown_gbp_per_mwh[key]
+            alternative = comparison.cost_breakdown_gbp_per_mwh.get(key, 0.0)
             table.add_row(
                 label,
                 f"{amount:,.2f}",
@@ -321,7 +330,28 @@ def _capital_schedule(value: str) -> dict[int, float]:
     type=click.FloatRange(min=0),
     help="Bill variable O&M on this many actual hours per year. Defaults to equivalent full-load hours.",
 )
-def wizard(csv_path: Optional[Path], actual_operating_hours: Optional[float]) -> None:
+@click.option(
+    "--major-maintenance",
+    default="none",
+    help="Optional overhaul schedule as YEAR=AMOUNT pairs in £m.",
+)
+@click.option(
+    "--decommissioning",
+    default="none",
+    help="Optional decommissioning schedule as YEAR=AMOUNT pairs in £m.",
+)
+@click.option(
+    "--residual-value",
+    default="none",
+    help="Optional residual-value credits as YEAR=AMOUNT pairs in £m.",
+)
+def wizard(
+    csv_path: Optional[Path],
+    actual_operating_hours: Optional[float],
+    major_maintenance: str,
+    decommissioning: str,
+    residual_value: str,
+) -> None:
     """Build a case interactively with sensible defaults."""
     Console().print(
         Panel(
@@ -330,6 +360,11 @@ def wizard(csv_path: Optional[Path], actual_operating_hours: Optional[float]) ->
             border_style="cyan",
         )
     )
+    lifecycle = {
+        "major_maintenance_gbp": _capital_schedule(major_maintenance),
+        "decommissioning_gbp": _capital_schedule(decommissioning),
+        "residual_value_gbp": _capital_schedule(residual_value),
+    }
     defaults = _example()
     click.secho("Plant and costs", fg="cyan", bold=True)
     capacity = click.prompt(
@@ -407,6 +442,7 @@ def wizard(csv_path: Optional[Path], actual_operating_hours: Optional[float]) ->
             variable_opex_gbp_per_hour=variable,
             fuel_carbon_intensity_t_per_mwh=intensity,
             carbon_capture_rate=capture / 100,
+            **lifecycle,
         ),
         Scenario(
             load_factor=load / 100,

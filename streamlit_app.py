@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from lconrg import FinancialAssumptions, PlantSpec, Scenario, calculate_lcoe
-from lconrg.scenario import MONETARY_INPUTS
+from lconrg.scenario import LIFECYCLE_COSTS, MONETARY_INPUTS
 
 PROFILE_DEFAULTS = {
     "load_factor": 0.60,
@@ -19,6 +19,9 @@ COST_LABELS = {
     "variable_opex_gbp": "Variable O&M",
     "fuel_gbp": "Fuel",
     "carbon_emissions_gbp": "Carbon emissions",
+    "major_maintenance_gbp": "Major maintenance",
+    "decommissioning_gbp": "Decommissioning",
+    "residual_value_gbp": "Residual value",
     "carbon_transport_storage_gbp": "CO₂ transport and storage",
 }
 
@@ -145,6 +148,30 @@ with st.sidebar:
         )
         capture = st.number_input("Carbon capture (%)", 0.0, 100.0, 0.0)
         base_year = st.number_input("Discount base year", 1800, 2400, 2029)
+    with st.expander("Whole-life costs"):
+        events = st.data_editor(
+            pd.DataFrame(
+                {
+                    "Type": pd.Series(dtype=str),
+                    "Year": pd.Series(dtype=int),
+                    "Amount (£m)": pd.Series(dtype=float),
+                }
+            ),
+            num_rows="dynamic",
+            hide_index=True,
+            column_config={
+                "Type": st.column_config.SelectboxColumn(
+                    options=[COST_LABELS[name] for name in LIFECYCLE_COSTS],
+                    required=True,
+                ),
+                "Year": st.column_config.NumberColumn(
+                    min_value=1, max_value=9999, step=1, required=True
+                ),
+                "Amount (£m)": st.column_config.NumberColumn(
+                    min_value=0.0, required=True
+                ),
+            },
+        )
     base_rate = st.number_input("Base discount rate (%)", -99.0, 100.0, 8.0)
     finance_options = {}
     if st.checkbox("Apply inflation"):
@@ -172,6 +199,19 @@ if capex["Year"].duplicated().any():
     st.error(f"Use one capital spend row per year. Repeated years: {duplicates}.")
     st.stop()
 
+if events.isna().any().any() or events.duplicated(["Type", "Year"]).any():
+    st.error("Enter one complete row per whole-life cost type and year.")
+    st.stop()
+lifecycle = {
+    name: {
+        int(year): amount * 1_000_000
+        for year, amount in events.loc[
+            events.Type == COST_LABELS[name], ["Year", "Amount (£m)"]
+        ].itertuples(index=False, name=None)
+    }
+    for name in LIFECYCLE_COSTS
+}
+
 plant = PlantSpec(
     capacity_mw=capacity,
     efficiency=efficiency / 100,
@@ -186,6 +226,7 @@ plant = PlantSpec(
     variable_opex_gbp_per_hour=variable,
     fuel_carbon_intensity_t_per_mwh=intensity,
     carbon_capture_rate=capture / 100,
+    **lifecycle,
 )
 
 base, comparison = st.columns(2)
@@ -244,15 +285,21 @@ if results:
             name, f"£{result.lcoe_gbp_per_mwh:,.2f}/MWh", delta, delta_color="inverse"
         )
 
-    breakdown = pd.DataFrame(
-        {name: result.cost_breakdown_gbp_per_mwh for name, result in results.items()}
-    ).rename(index=COST_LABELS)
+    breakdown = (
+        pd.DataFrame(
+            {
+                name: result.cost_breakdown_gbp_per_mwh
+                for name, result in results.items()
+            }
+        )
+        .fillna(0)
+        .rename(index=COST_LABELS)
+    )
     st.subheader("Cost breakdown")
     st.bar_chart(
         breakdown.T,
         y_label="£/MWh",
         stack=True,
-        color=["#345995", "#63a585", "#e6a15c", "#6179a8", "#c96755", "#a781b4"],
     )
 
     st.header("Annual cashflows")

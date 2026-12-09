@@ -36,6 +36,10 @@ MONETARY_INPUTS = dict(
 )
 
 
+LIFECYCLE_COSTS = ("major_maintenance_gbp", "decommissioning_gbp", "residual_value_gbp")
+MONETARY_INPUTS.update({name: name for name in LIFECYCLE_COSTS})
+
+
 @dataclass(frozen=True)
 class PlantSpec:
     """Plant characteristics and costs in GBP."""
@@ -50,6 +54,9 @@ class PlantSpec:
     variable_opex_gbp_per_hour: Profile = 0.0
     fuel_carbon_intensity_t_per_mwh: float = 0.0
     carbon_capture_rate: float = 0.0
+    major_maintenance_gbp: Mapping[Year, float] = field(default_factory=dict)
+    decommissioning_gbp: Mapping[Year, float] = field(default_factory=dict)
+    residual_value_gbp: Mapping[Year, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -174,8 +181,18 @@ def _build_ledger(
 
     operating_years = pd.RangeIndex(start_year, start_year + lifetime, name="year")
     capital = _dated_values(plant.capital_cost_gbp, "Capital cost")
-    first_year = min(capital, default=start_year)
-    last_year = max(capital, default=start_year)
+    lifecycle = {}
+    for name in LIFECYCLE_COSTS:
+        amounts = _dated_values(getattr(plant, name), name)
+        if any(amount < 0 for amount in amounts.values()):
+            raise ValueError(f"{name} amounts must be nonnegative.")
+        if amounts:
+            lifecycle[name] = amounts
+    spending_years = set(capital).union(
+        *(amounts.keys() for amounts in lifecycle.values())
+    )
+    first_year = min(spending_years, default=start_year)
+    last_year = max(spending_years, default=start_year)
     ledger_years = pd.RangeIndex(
         min(start_year, first_year),
         max(start_year + lifetime, last_year + 1),
@@ -241,6 +258,12 @@ def _build_ledger(
     for name, values in operating_costs.items():
         ledger[name] = values.reindex(ledger_years, fill_value=0)
 
+    for name, amounts in lifecycle.items():
+        sign = -1 if name == "residual_value_gbp" else 1
+        ledger[name] = (
+            pd.Series(amounts, dtype=float).reindex(ledger_years, fill_value=0) * sign
+        )
+
     if financial.inflation_rate is not None:
         inflation = _number(financial.inflation_rate, "Inflation rate")
         if inflation <= -1:
@@ -268,7 +291,10 @@ def _build_ledger(
                 "The inflation rate and years produce invalid price factors."
             )
         for column, input_name in MONETARY_INPUTS.items():
-            if overrides.get(input_name, financial.price_basis) == "real":
+            if (
+                column in ledger
+                and overrides.get(input_name, financial.price_basis) == "real"
+            ):
                 ledger[column] = ledger[column] * escalation
         if financial.discount_rate_basis == "real":
             rate = (1 + rate) * (1 + inflation) - 1
@@ -283,7 +309,10 @@ def _build_ledger(
             "The discount rate and years produce invalid discount factors."
         )
     ledger["discount_factor"] = discount
-    ledger["total_cost_gbp"] = ledger[list(COST_COLUMNS)].sum(axis=1)
+    cost_columns = [
+        name for name in (*COST_COLUMNS, *LIFECYCLE_COSTS) if name in ledger
+    ]
+    ledger["total_cost_gbp"] = ledger[cost_columns].sum(axis=1)
     ledger["discounted_cost_gbp"] = ledger.total_cost_gbp * discount
     ledger["discounted_generation_mwh"] = ledger.generation_mwh * discount
     return ledger
@@ -300,7 +329,10 @@ def calculate_lcoe(
     """
     ledger = _build_ledger(plant, scenario, financial)
     discount = ledger.discount_factor
-    discounted_costs = ledger[list(COST_COLUMNS)].multiply(discount, axis=0).sum()
+    cost_columns = [
+        name for name in (*COST_COLUMNS, *LIFECYCLE_COSTS) if name in ledger
+    ]
+    discounted_costs = ledger[cost_columns].multiply(discount, axis=0).sum()
     discounted_generation = ledger.discounted_generation_mwh.sum()
     if not np.isfinite(discounted_generation) or discounted_generation <= 0:
         raise ValueError("Lifetime discounted generation must be positive and finite.")
@@ -311,7 +343,7 @@ def calculate_lcoe(
         raise ValueError(
             "The inputs produce costs outside the supported numeric range."
         )
-    operating = ledger[list(COST_COLUMNS[1:])].sum(axis=1)
+    operating = ledger[cost_columns[1:]].sum(axis=1)
     producing = ledger.generation_mwh > 0
     idle_cost = (operating[~producing] * ledger.discount_factor[~producing]).sum()
     spread_cost = (discounted_costs["capital_gbp"] + idle_cost) / discounted_generation

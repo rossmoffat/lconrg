@@ -167,3 +167,18 @@ the original calculation.
      "price_basis": "real",
      "price_basis_overrides": {"fuel_price_gbp_per_mwh": "nominal"}
    }
+
+Whole-life costs
+----------------
+
+Supply optional annual schedules in GBP through the plant's
+``major_maintenance_gbp``, ``decommissioning_gbp``, and
+``residual_value_gbp`` fields in Python and JSON. Enter residual values
+as positive amounts. They appear in cashflows as credits. In the CLI
+wizard, the corresponding options take year and amount pairs in £m,
+such as ``--decommissioning 2056=50 --residual-value 2056=20``.
+Streamlit's Whole-life costs editor accepts the same schedules.
+
+All dated events contribute to lifetime LCOE. Annual LCOE is undefined
+when generation is zero. The discounted net cost of such years is allocated
+to producing years in proportion to their discounted generation.
