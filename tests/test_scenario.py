@@ -102,3 +102,25 @@ def test_idle_year_costs_reconcile_with_lifetime_lcoe():
     assert result.annual_lcoe_gbp_per_mwh.loc[2030] == pytest.approx(
         result.lcoe_gbp_per_mwh
     )
+
+
+def test_reference_lcoe_and_capacity_cost():
+    """Check the ledger against the hand calculation in issue #21."""
+    result = calculate_lcoe(
+        PlantSpec(1, 0.5, 2030, 2, capital_cost_gbp={2028: 90, 2030: 10}, fixed_opex_gbp=20),
+        Scenario({2030: 1, 2031: 0}, fuel_price_gbp_per_mwh=2, hours_in_year=100),
+        FinancialAssumptions(2029, 0.1),
+    )
+    ledger = result.annual_cashflows
+    assert list(ledger.index) == [2028, 2029, 2030, 2031]
+    assert list(ledger.total_cost_gbp) == [90, 0, 430, 20]
+    assert list(ledger.generation_mwh) == [0, 0, 100, 0]
+    assert list(ledger.discount_factor) == pytest.approx([1.1, 1, 1 / 1.1, 1 / 1.21])
+    discounted_energy = 100 / 1.1
+    expected = (99 + 430 / 1.1 + 20 / 1.21) / discounted_energy
+    assert result.lcoe_gbp_per_mwh == pytest.approx(expected)
+    assert result.cost_breakdown_gbp_per_mwh.sum() == pytest.approx(expected)
+    assert result.annual_lcoe_gbp_per_mwh.loc[2030] == pytest.approx(expected)
+    assert pd.isna(result.annual_lcoe_gbp_per_mwh.loc[2031])
+    fixed_cost = (99 + 30 / 1.1 + 20 / 1.21) / (1000 / 1.1 + 1000 / 1.21)
+    assert result.annualized_fixed_cost_gbp_per_kw_year == pytest.approx(fixed_cost)
