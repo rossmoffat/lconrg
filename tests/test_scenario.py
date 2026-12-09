@@ -107,7 +107,9 @@ def test_idle_year_costs_reconcile_with_lifetime_lcoe():
 def test_reference_lcoe_and_capacity_cost():
     """Check the ledger against the hand calculation in issue #21."""
     result = calculate_lcoe(
-        PlantSpec(1, 0.5, 2030, 2, capital_cost_gbp={2028: 90, 2030: 10}, fixed_opex_gbp=20),
+        PlantSpec(
+            1, 0.5, 2030, 2, capital_cost_gbp={2028: 90, 2030: 10}, fixed_opex_gbp=20
+        ),
         Scenario({2030: 1, 2031: 0}, fuel_price_gbp_per_mwh=2, hours_in_year=100),
         FinancialAssumptions(2029, 0.1),
     )
@@ -138,5 +140,37 @@ def test_actual_hours_change_hourly_cost_without_changing_generation():
     assert actual.annual_cashflows.loc[2030, "variable_opex_gbp"] == 10000
     with pytest.raises(ValueError, match="Actual operating hours in 2030"):
         calculate_lcoe(
-            plant, Scenario(0.5, hours_in_year=1000, actual_operating_hours=499), finance
+            plant,
+            Scenario(0.5, hours_in_year=1000, actual_operating_hours=499),
+            finance,
         )
+
+
+def test_legacy_ledger_matches_reference_with_shuffled_forecast():
+    plant = Plant(
+        "gas",
+        0.5,
+        1.0,
+        date(2030, 1, 1),
+        2,
+        1,
+        {date(2030, 1, 1): 0.01, date(2028, 1, 1): 0.09},
+        0.02,
+        0,
+        date(2029, 1, 1),
+        0.1,
+        0,
+        0,
+    )
+    load = pd.Series([0, 1], index=[2031, 2030])
+    fuel = pd.Series([9, 2, 2], index=[2040, 2031, 2030])
+    expected = (99 + 430 / 1.1 + 20 / 1.21) / (100 / 1.1)
+    result = plant.calculate_lcoe(load, fuel, 0, 0, 100)
+    assert result.lcoe_gbp_mwh == pytest.approx(expected)
+    assert plant.calculate_annual_lcoe(load, fuel, 0, 0, 100).iloc[-2] == pytest.approx(
+        expected
+    )
+    with pytest.raises(ValueError, match="missing years: 2031"):
+        plant.calculate_lcoe(load, fuel.drop(2031), 0, 0, 100)
+    with pytest.raises(ValueError, match="more than one value for 2030"):
+        plant.calculate_lcoe(load, pd.concat([fuel, fuel.loc[[2030]]]), 0, 0, 100)

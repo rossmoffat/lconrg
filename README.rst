@@ -123,3 +123,22 @@ hours. At 60% load and 90% availability, the annual capacity factor is 54%.
 Variable O&M defaults to equivalent full-load hours. Supply
 ``actual_operating_hours`` in Python or JSON, or enable actual hours in the
 wizard or Streamlit, to bill by clock hours instead.
+
+Legacy Plant compatibility
+--------------------------
+
+=======================  ===================================================
+Legacy input or output   Shared calculation behavior
+=======================  ===================================================
+Scalar assumptions       Applied to every operating year
+Dated NumPy pair         Aligned by year. A dated scalar remains a constant
+pandas price Series      Trimmed to operating years, then aligned by year
+Capital cost mapping     Sparse spend dates retained, with kGBP input
+Cashflow DataFrame       Old column names, dated index, kGBP costs and GWh
+LCOE named tuple         Old fields, with GBP/MWh and GBP/kW-year results
+=======================  ===================================================
+
+Missing or duplicate operating years raise a validation error. All cashflow
+years are discounted, including spend before the discount base year. Custom
+hours affect the whole calculation. Annual LCOE is undefined when there is
+no generation. These corrections can change legacy results.
