@@ -1,4 +1,4 @@
-"""Compare two LCOE scenarios using the lconrg calculation engine."""
+"""Calculate and compare LCOE using the lconrg calculation engine."""
 
 import pandas as pd
 import streamlit as st
@@ -39,46 +39,135 @@ def read_profiles(upload):
     return {name: pd.to_numeric(frame[name], errors="coerce") for name in fields}
 
 
+def sync_input(source, target):
+    st.session_state[target] = st.session_state[source]
+
+
+def live_input(label, key, default, lower, upper, disabled=False, help=None):
+    """Pair a slider with an exact input. Fuel prices can extend the slider range."""
+    slider_key = f"{key}_slider"
+    value = st.session_state.setdefault(key, default)
+    st.session_state.setdefault(slider_key, value)
+    row = st.columns([3, 1])
+    row[0].slider(
+        label,
+        min(lower, value),
+        max(upper, value),
+        step=0.01,
+        key=slider_key,
+        disabled=disabled,
+        help=help,
+        on_change=sync_input,
+        args=(slider_key, key),
+    )
+    bounds = {"min_value": lower, "max_value": upper} if key == "base_load" else {}
+    return row[1].number_input(
+        f"{label} exact value",
+        key=key,
+        step=0.01,
+        disabled=disabled,
+        label_visibility="collapsed",
+        on_change=sync_input,
+        args=(key, slider_key),
+        **bounds,
+    )
+
+
 def scenario_inputs(key, start, lifetime):
-    row = st.columns(2)
-    load = row[0].number_input(
-        "Load factor (%)",
-        0.0,
-        100.0,
-        60.0,
-        key=f"{key}_load",
-        help="Share of available hours spent generating at rated output.",
-    )
-    fuel = row[1].number_input("Fuel (£/MWh HHV)", value=24.0, key=f"{key}_fuel")
-    row = st.columns(2)
-    carbon = row[0].number_input("Carbon (£/tCO₂)", value=65.0, key=f"{key}_carbon")
-    storage = row[1].number_input(
-        "CO₂ transport and storage (£/t)", value=10.0, key=f"{key}_storage"
-    )
-    hours = st.number_input("Hours per year", 1, 8784, 8760, key=f"{key}_hours")
-    values = dict(zip(PROFILE_DEFAULTS, (load / 100, fuel, carbon, storage, hours)))
     with st.expander("Annual profiles"):
         st.caption(
-            "Uploaded columns override the constant values above. Use load factors from 0 to 1."
-        )
-        template = pd.DataFrame(
-            values, index=pd.RangeIndex(start, start + lifetime, name="year")
-        )
-        st.download_button(
-            "Download profile template",
-            template.to_csv(),
-            "annual-profile.csv",
-            "text/csv",
-            key=f"{key}_template",
+            "Uploaded columns replace constant inputs. Use load factors from 0 to 1."
         )
         upload = st.file_uploader("Annual profile CSV", type="csv", key=f"{key}_upload")
-    try:
-        if upload is not None:
-            values.update(read_profiles(upload))
-        return Scenario(**values)
-    except (ValueError, TypeError) as exc:
-        st.error(str(exc))
-        return None
+        template_slot = st.empty()
+        try:
+            profiles = read_profiles(upload) if upload is not None else {}
+        except (ValueError, TypeError) as exc:
+            st.error(str(exc))
+            profiles = None
+
+    def overridden(field, label):
+        active = profiles is not None and field in profiles
+        if active:
+            st.caption(
+                f"{label} · Using annual profile. Remove the CSV to use a constant."
+            )
+        return active
+
+    load_label = "Load factor (%)"
+    load_help = "Share of available hours spent generating at rated output."
+    load_override = overridden("load_factor", load_label)
+    if key == "base":
+        load = live_input(
+            load_label, "base_load", 60.0, 0.0, 100.0, load_override, load_help
+        )
+    else:
+        load = st.number_input(
+            load_label,
+            0.0,
+            100.0,
+            60.0,
+            key=f"{key}_load",
+            disabled=load_override,
+            help=load_help,
+        )
+
+    fuel_label = "Fuel price (£/MWh HHV)"
+    fuel_override = overridden("fuel_price_gbp_per_mwh", fuel_label)
+    if key == "base":
+        fuel = live_input(fuel_label, "base_fuel", 24.0, 0.0, 60.0, fuel_override)
+    else:
+        fuel = st.number_input(
+            fuel_label, value=24.0, key=f"{key}_fuel", disabled=fuel_override
+        )
+
+    row = st.columns(2)
+    with row[0]:
+        carbon_label = "Carbon (£/tCO₂)"
+        carbon = st.number_input(
+            carbon_label,
+            value=65.0,
+            key=f"{key}_carbon",
+            disabled=overridden("carbon_price_gbp_per_tonne", carbon_label),
+        )
+    with row[1]:
+        storage_label = "CO₂ transport and storage (£/t)"
+        storage = st.number_input(
+            storage_label,
+            value=10.0,
+            key=f"{key}_storage",
+            disabled=overridden("co2_transport_storage_gbp_per_tonne", storage_label),
+        )
+    hours_label = "Hours per year"
+    hours = st.number_input(
+        hours_label,
+        1,
+        8784,
+        8760,
+        key=f"{key}_hours",
+        disabled=overridden("hours_in_year", hours_label),
+    )
+    values = dict(zip(PROFILE_DEFAULTS, (load / 100, fuel, carbon, storage, hours)))
+    template = pd.DataFrame(
+        values, index=pd.RangeIndex(start, start + lifetime, name="year")
+    )
+    template_slot.download_button(
+        "Download profile template",
+        template.to_csv(),
+        "annual-profile.csv",
+        "text/csv",
+        key=f"{key}_template",
+    )
+    return Scenario(**{**values, **profiles}) if profiles is not None else None
+
+
+def calculate_case(plant, case, finance):
+    if case is not None:
+        try:
+            return calculate_lcoe(plant, case, finance)
+        except ValueError as exc:
+            st.error(str(exc))
+    return None
 
 
 def copy_comparison_defaults():
@@ -90,9 +179,6 @@ def copy_comparison_defaults():
 
 st.set_page_config(page_title="LCOE Scenario Lab", page_icon="⚡", layout="wide")
 st.title("LCOE Scenario Lab")
-st.caption(
-    "Compare the lifetime cost of generating energy under two sets of assumptions."
-)
 
 with st.sidebar:
     st.header("Plant and finance")
@@ -211,12 +297,25 @@ plant = PlantSpec(
     **lifecycle,
 )
 
-base, comparison = st.columns(2)
-with base:
-    st.subheader("Base case")
+base_result_column, base_inputs_column = st.columns([1, 2], gap="large")
+with base_inputs_column:
+    st.subheader("Base case operating assumptions")
     base_case = scenario_inputs("base", start, lifetime)
-with comparison:
-    st.subheader("Comparison")
+with base_result_column:
+    st.subheader("Base case result")
+    base_result = calculate_case(
+        plant,
+        base_case,
+        FinancialAssumptions(base_year, base_rate / 100, **finance_options),
+    )
+    if base_result is not None:
+        st.metric(
+            "Levelised cost of electricity", f"£{base_result.lcoe_gbp_per_mwh:,.2f}/MWh"
+        )
+        if finance_options:
+            st.caption(f"Flat nominal tariff · price base year {price_year}")
+
+with st.expander("Comparison"):
     copy_base = st.checkbox(
         "Use base operating assumptions",
         value=True,
@@ -232,39 +331,29 @@ with comparison:
         if same_rate
         else st.number_input("Comparison discount rate (%)", -99.0, 100.0, 8.0)
     )
-
-cases = {
-    "Base case": (base_case, base_rate),
-    "Comparison": (alternative, alt_rate),
-}
-results = {}
-for name, (case, rate) in cases.items():
-    if case is not None:
-        try:
-            results[name] = calculate_lcoe(
-                plant,
-                case,
-                FinancialAssumptions(base_year, rate / 100, **finance_options),
-            )
-        except ValueError as exc:
-            st.error(f"{name}: {exc}")
-
-if results:
-    st.header("Lifetime cost")
-    if finance_options:
-        st.caption(f"Flat nominal tariff · price base year {price_year}")
-    metric_columns = st.columns(len(results))
-    base_result = results.get("Base case")
-    for column, (name, result) in zip(metric_columns, results.items()):
+    comparison_result = calculate_case(
+        plant,
+        alternative,
+        FinancialAssumptions(base_year, alt_rate / 100, **finance_options),
+    )
+    if comparison_result is not None:
         delta = None
-        if name == "Comparison" and base_result is not None:
-            delta = (
-                f"£{result.lcoe_gbp_per_mwh - base_result.lcoe_gbp_per_mwh:+,.2f}/MWh"
-            )
-        column.metric(
-            name, f"£{result.lcoe_gbp_per_mwh:,.2f}/MWh", delta, delta_color="inverse"
+        if base_result is not None:
+            delta = f"£{comparison_result.lcoe_gbp_per_mwh - base_result.lcoe_gbp_per_mwh:+,.2f}/MWh"
+        st.metric(
+            "Comparison LCOE",
+            f"£{comparison_result.lcoe_gbp_per_mwh:,.2f}/MWh",
+            delta,
+            delta_color="inverse",
         )
 
+results = {
+    name: result
+    for name, result in (("Base case", base_result), ("Comparison", comparison_result))
+    if result is not None
+}
+
+if results:
     breakdown = (
         pd.DataFrame(
             {
@@ -282,15 +371,15 @@ if results:
         stack=True,
     )
 
-    st.header("Annual cashflows")
-    case_name = st.selectbox("Scenario", list(results))
-    chosen = results[case_name]
-    ledger = chosen.annual_cashflows.join(chosen.annual_lcoe_gbp_per_mwh)
-    st.dataframe(ledger, width="stretch")
-    st.download_button(
-        "Download cashflows CSV",
-        ledger.to_csv(),
-        f"{case_name.lower().replace(' ', '-')}-cashflows.csv",
-        "text/csv",
-    )
-    st.caption("Annual LCOE is blank in years with no generation.")
+    with st.expander("Annual cash flows"):
+        case_name = st.selectbox("Scenario", list(results))
+        chosen = results[case_name]
+        ledger = chosen.annual_cashflows.join(chosen.annual_lcoe_gbp_per_mwh)
+        st.dataframe(ledger, width="stretch")
+        st.download_button(
+            "Download cash flows CSV",
+            ledger.to_csv(),
+            f"{case_name.lower().replace(' ', '-')}-cashflows.csv",
+            "text/csv",
+        )
+        st.caption("Annual LCOE is blank in years with no generation.")

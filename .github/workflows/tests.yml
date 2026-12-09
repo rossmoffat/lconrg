@@ -13,4 +13,4 @@ jobs:
         with:
           version: "0.13.9"
           python-version: ${{ matrix.python-version }}
-      - run: uv run --locked pytest
+      - run: uv run --locked --group app pytest
