@@ -148,3 +148,33 @@ def test_variable_opex_is_charged_per_generated_mwh():
     legacy = PlantSpec(2, 0.5, 2030, 2, availability=0.8, variable_opex_gbp_per_hour=20)
     legacy_result = calculate_lcoe(legacy, scenario, FinancialAssumptions(2030, 0))
     assert legacy_result.annual_cashflows.variable_opex_gbp.tolist() == [8000, 0]
+
+
+def test_legacy_ledger_matches_reference_with_shuffled_forecast():
+    plant = Plant(
+        "gas",
+        0.5,
+        1.0,
+        date(2030, 1, 1),
+        2,
+        1,
+        {date(2030, 1, 1): 0.01, date(2028, 1, 1): 0.09},
+        0.02,
+        0,
+        date(2029, 1, 1),
+        0.1,
+        0,
+        0,
+    )
+    load = pd.Series([0, 1], index=[2031, 2030])
+    fuel = pd.Series([9, 2, 2], index=[2040, 2031, 2030])
+    expected = (99 + 430 / 1.1 + 20 / 1.21) / (100 / 1.1)
+    result = plant.calculate_lcoe(load, fuel, 0, 0, 100)
+    assert result.lcoe_gbp_mwh == pytest.approx(expected)
+    assert plant.calculate_annual_lcoe(load, fuel, 0, 0, 100).iloc[-2] == pytest.approx(
+        expected
+    )
+    with pytest.raises(ValueError, match="missing years: 2031"):
+        plant.calculate_lcoe(load, fuel.drop(2031), 0, 0, 100)
+    with pytest.raises(ValueError, match="more than one value for 2030"):
+        plant.calculate_lcoe(load, pd.concat([fuel, fuel.loc[[2030]]]), 0, 0, 100)

@@ -125,3 +125,23 @@ charged per net MWh generated and is zero in years with no generation. Use
 ``variable_opex_gbp_per_mwh`` in Python or JSON. If that field is omitted, an
 existing case with ``variable_opex_gbp_per_hour`` is converted by dividing
 the hourly rate by rated net capacity in MW.
+
+
+Legacy Plant compatibility
+--------------------------
+
+=======================  ===================================================
+Legacy input or output   Shared calculation behavior
+=======================  ===================================================
+Scalar assumptions       Applied to every operating year
+Dated NumPy pair         Aligned by year. A dated scalar remains a constant
+pandas price Series      Trimmed to operating years, then aligned by year
+Capital cost mapping     Sparse spend dates retained, with kGBP input
+Cashflow DataFrame       Old column names, dated index, kGBP costs and GWh
+LCOE named tuple         Old fields, with GBP/MWh and GBP/kW-year results
+=======================  ===================================================
+
+Missing or duplicate operating years raise a validation error. All cashflow
+years are discounted, including spend before the discount base year. Custom
+hours affect the whole calculation. Annual LCOE is undefined when there is
+no generation. These corrections can change legacy results.

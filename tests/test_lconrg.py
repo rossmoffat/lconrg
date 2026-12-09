@@ -516,4 +516,4 @@ def test_calculate_kw_cost():
     )
     result = plant.calculate_kw_cost()
     expected = 109.45066913662433
-    assert result == expected
+    assert result == pytest.approx(expected)
