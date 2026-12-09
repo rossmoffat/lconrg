@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from lconrg import FinancialAssumptions, PlantSpec, Scenario, calculate_lcoe
+from lconrg.scenario import MONETARY_INPUTS
 
 PROFILE_DEFAULTS = {
     "load_factor": 0.60,
@@ -41,7 +42,9 @@ def read_profiles(upload):
 
 def scenario_inputs(key, start, lifetime, availability):
     row = st.columns(2)
-    load = row[0].number_input("Load during available hours (%)", 0.0, 100.0, 60.0, key=f"{key}_load")
+    load = row[0].number_input(
+        "Load during available hours (%)", 0.0, 100.0, 60.0, key=f"{key}_load"
+    )
     fuel = row[1].number_input("Fuel (£/MWh HHV)", value=24.0, key=f"{key}_fuel")
     row = st.columns(2)
     carbon = row[0].number_input("Carbon (£/tCO₂)", value=65.0, key=f"{key}_carbon")
@@ -86,7 +89,15 @@ def scenario_inputs(key, start, lifetime, availability):
 def copy_comparison_defaults():
     """Start an editable comparison from the base case's constant inputs."""
     if not st.session_state.copy_base:
-        for field in ("load", "fuel", "carbon", "storage", "hours", "actual", "actual_hours"):
+        for field in (
+            "load",
+            "fuel",
+            "carbon",
+            "storage",
+            "hours",
+            "actual",
+            "actual_hours",
+        ):
             if f"base_{field}" not in st.session_state:
                 continue
             st.session_state[f"comparison_{field}"] = st.session_state[f"base_{field}"]
@@ -135,6 +146,23 @@ with st.sidebar:
         capture = st.number_input("Carbon capture (%)", 0.0, 100.0, 0.0)
         base_year = st.number_input("Discount base year", 1800, 2400, 2029)
     base_rate = st.number_input("Base discount rate (%)", -99.0, 100.0, 8.0)
+    finance_options = {}
+    if st.checkbox("Apply inflation"):
+        inflation = st.number_input("Inflation rate (%)", min_value=-99.0, value=2.0)
+        price_year = st.number_input("Price base year", value=base_year)
+        price_basis = st.selectbox("Default monetary input basis", ["real", "nominal"])
+        discount_basis = st.selectbox("Discount rate basis", ["nominal", "real"])
+        exception_basis = "nominal" if price_basis == "real" else "real"
+        exceptions = st.multiselect(
+            f"Inputs already in {exception_basis} terms", list(MONETARY_INPUTS.values())
+        )
+        finance_options = dict(
+            inflation_rate=inflation / 100,
+            price_base_year=price_year,
+            price_basis=price_basis,
+            discount_rate_basis=discount_basis,
+            price_basis_overrides={name: exception_basis for name in exceptions},
+        )
 
 if capex.isna().any().any():
     st.error("Every capital spend row needs a year and an amount.")
@@ -193,13 +221,17 @@ for name, (case, rate) in cases.items():
     if case is not None:
         try:
             results[name] = calculate_lcoe(
-                plant, case, FinancialAssumptions(base_year, rate / 100)
+                plant,
+                case,
+                FinancialAssumptions(base_year, rate / 100, **finance_options),
             )
         except ValueError as exc:
             st.error(f"{name}: {exc}")
 
 if results:
     st.header("Lifetime cost")
+    if finance_options:
+        st.caption(f"Flat nominal tariff · price base year {price_year}")
     metric_columns = st.columns(len(results))
     base_result = results.get("Base case")
     for column, (name, result) in zip(metric_columns, results.items()):

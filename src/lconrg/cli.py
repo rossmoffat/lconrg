@@ -78,11 +78,11 @@ def _read_case(path: Path) -> Case:
             "financial",
         }:
             raise ValueError("Expected plant, scenario and financial sections.")
-        for section in data.values():
+        for section_name, section in data.items():
             if not isinstance(section, dict):
                 raise ValueError("Each section must be a JSON object.")
             for field, value in section.items():
-                if isinstance(value, dict):
+                if section_name != "financial" and isinstance(value, dict):
                     years = {}
                     for key, item in value.items():
                         year = int(key)
@@ -114,6 +114,17 @@ def _evaluate(case: Case, name: str) -> LCOEResult:
 def _summary(result: LCOEResult) -> dict:
     return {
         "lcoe_gbp_per_mwh": result.lcoe_gbp_per_mwh,
+        **(
+            {
+                "tariff_basis": "flat nominal",
+                "price_base_year": int(result.annual_cashflows.price_base_year.iloc[0]),
+                "nominal_discount_rate": float(
+                    result.annual_cashflows.nominal_discount_rate.iloc[0]
+                ),
+            }
+            if "price_basis" in result.annual_cashflows
+            else {}
+        ),
         "discounted_generation_mwh": float(
             result.annual_cashflows.discounted_generation_mwh.sum()
         ),
@@ -170,7 +181,13 @@ def _show(results: dict[str, LCOEResult]) -> None:
             table.add_row(label, f"{amount:,.2f}", "━" * blocks)
     console.print(table)
     for label, result in results.items():
-        energy = result.annual_cashflows.discounted_generation_mwh.sum() / 1000
+        ledger = result.annual_cashflows
+        if "price_basis" in ledger:
+            console.print(
+                f"{label} tariff: flat nominal · price base year {ledger.price_base_year.iloc[0]}",
+                style="dim",
+            )
+        energy = ledger.discounted_generation_mwh.sum() / 1000
         console.print(f"{label} discounted generation: {energy:,.1f} GWh", style="dim")
 
 
@@ -300,7 +317,8 @@ def _capital_schedule(value: str) -> dict[int, float]:
     help="Save annual cashflows to a new file.",
 )
 @click.option(
-    "--actual-operating-hours", type=click.FloatRange(min=0),
+    "--actual-operating-hours",
+    type=click.FloatRange(min=0),
     help="Bill variable O&M on this many actual hours per year. Defaults to equivalent full-load hours.",
 )
 def wizard(csv_path: Optional[Path], actual_operating_hours: Optional[float]) -> None:
@@ -359,7 +377,9 @@ def wizard(csv_path: Optional[Path], actual_operating_hours: Optional[float]) ->
     )
     click.secho("\nOperating assumptions", fg="cyan", bold=True)
     load = click.prompt(
-        "Load during available hours (%)", default=60.0, type=click.FloatRange(0, 100, min_open=True)
+        "Load during available hours (%)",
+        default=60.0,
+        type=click.FloatRange(0, 100, min_open=True),
     )
     fuel_price = click.prompt("Fuel price (£/MWh HHV)", default=24.0)
     carbon_price = click.prompt("Carbon price (£/tCO₂)", default=65.0)
