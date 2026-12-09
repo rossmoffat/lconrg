@@ -117,3 +117,71 @@ The JSON input uses the same units as the Python API. Fractions such as
 load factor and discount rate are written as decimals. You can replace a
 constant operating assumption with a mapping of year to value. Use
 ``--csv`` to export the annual cashflow ledger for every case in the run.
+
+Load factor is the share of available hours the plant runs. The model assumes
+rated net output whenever the plant runs. For example, at 60% load factor and
+90% availability it generates for 54% of the year's hours. Variable O&M is
+charged per net MWh generated and is zero in years with no generation. Use
+``variable_opex_gbp_per_mwh`` in Python or JSON. If that field is omitted, an
+existing case with ``variable_opex_gbp_per_hour`` is converted by dividing
+the hourly rate by rated net capacity in MW.
+
+
+Legacy Plant compatibility
+--------------------------
+
+=======================  ===================================================
+Legacy input or output   Shared calculation behavior
+=======================  ===================================================
+Scalar assumptions       Applied to every operating year
+Dated NumPy pair         Aligned by year. A dated scalar remains a constant
+pandas price Series      Trimmed to operating years, then aligned by year
+Capital cost mapping     Sparse spend dates retained, with kGBP input
+Cashflow DataFrame       Old column names, dated index, kGBP costs and GWh
+LCOE named tuple         Old fields, with GBP/MWh and GBP/kW-year results
+=======================  ===================================================
+
+Missing or duplicate operating years raise a validation error. All cashflow
+years are discounted, including spend before the discount base year. Custom
+hours affect the whole calculation. Annual LCOE is undefined when there is
+no generation. These corrections can change legacy results.
+
+Price basis and inflation
+------------------------
+
+With inflation enabled, LCOE is the flat nominal tariff in GBP per net MWh.
+Fuel quantities and fuel prices use the HHV basis. Use the financial
+settings shown below in a JSON case or pass the same fields to
+``FinancialAssumptions``. A real input escalates once from the price base
+year irrespective of whether it is a scalar or an annual profile. Declare
+already nominal inputs explicitly in mixed cases. The discount base year is
+independent of the price base year. Real discount rates are converted to
+nominal rates using the same inflation rate. Leave inflation unset to keep
+the original calculation.
+
+.. code-block:: json
+
+   {
+     "base_year": 2029,
+     "discount_rate": 0.08,
+     "discount_rate_basis": "nominal",
+     "inflation_rate": 0.02,
+     "price_base_year": 2029,
+     "price_basis": "real",
+     "price_basis_overrides": {"fuel_price_gbp_per_mwh": "nominal"}
+   }
+
+Whole-life costs
+----------------
+
+Supply optional annual schedules in GBP through the plant's
+``major_maintenance_gbp``, ``decommissioning_gbp``, and
+``residual_value_gbp`` fields in Python and JSON. Enter residual values
+as positive amounts. They appear in cashflows as credits. In the CLI
+wizard, the corresponding options take year and amount pairs in £m,
+such as ``--decommissioning 2056=50 --residual-value 2056=20``.
+Streamlit's Whole-life costs editor accepts the same schedules.
+
+All dated events contribute to lifetime LCOE. Annual LCOE is undefined
+when generation is zero. The discounted net cost of such years is allocated
+to producing years in proportion to their discounted generation.

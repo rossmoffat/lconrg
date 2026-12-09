@@ -22,6 +22,9 @@ COST_LABELS = {
     "variable_opex_gbp": "Variable O&M",
     "fuel_gbp": "Fuel",
     "carbon_emissions_gbp": "Carbon emissions",
+    "major_maintenance_gbp": "Major maintenance",
+    "decommissioning_gbp": "Decommissioning",
+    "residual_value_gbp": "Residual value",
     "carbon_transport_storage_gbp": "CO₂ transport & storage",
 }
 
@@ -45,7 +48,7 @@ def _example() -> Case:
             availability=0.91,
             capital_cost_gbp={2028: 200_000_000, 2029: 280_000_000},
             fixed_opex_gbp=12_000_000,
-            variable_opex_gbp_per_hour=350,
+            variable_opex_gbp_per_mwh=0.5,
             fuel_carbon_intensity_t_per_mwh=0.185,
         ),
         Scenario(
@@ -78,11 +81,11 @@ def _read_case(path: Path) -> Case:
             "financial",
         }:
             raise ValueError("Expected plant, scenario and financial sections.")
-        for section in data.values():
+        for section_name, section in data.items():
             if not isinstance(section, dict):
                 raise ValueError("Each section must be a JSON object.")
             for field, value in section.items():
-                if isinstance(value, dict):
+                if section_name != "financial" and isinstance(value, dict):
                     years = {}
                     for key, item in value.items():
                         year = int(key)
@@ -114,6 +117,17 @@ def _evaluate(case: Case, name: str) -> LCOEResult:
 def _summary(result: LCOEResult) -> dict:
     return {
         "lcoe_gbp_per_mwh": result.lcoe_gbp_per_mwh,
+        **(
+            {
+                "tariff_basis": "flat nominal",
+                "price_base_year": int(result.annual_cashflows.price_base_year.iloc[0]),
+                "nominal_discount_rate": float(
+                    result.annual_cashflows.nominal_discount_rate.iloc[0]
+                ),
+            }
+            if "price_basis" in result.annual_cashflows
+            else {}
+        ),
         "discounted_generation_mwh": float(
             result.annual_cashflows.discounted_generation_mwh.sum()
         ),
@@ -155,10 +169,16 @@ def _show(results: dict[str, LCOEResult]) -> None:
     else:
         table.add_column("Magnitude", style="cyan")
     largest = base.cost_breakdown_gbp_per_mwh.abs().max()
-    for key, label in COST_LABELS.items():
-        amount = base.cost_breakdown_gbp_per_mwh[key]
+    components = dict.fromkeys(
+        key
+        for result in results.values()
+        for key in result.cost_breakdown_gbp_per_mwh.index
+    )
+    for key in components:
+        label = COST_LABELS[key]
+        amount = base.cost_breakdown_gbp_per_mwh.get(key, 0.0)
         if comparison:
-            alternative = comparison.cost_breakdown_gbp_per_mwh[key]
+            alternative = comparison.cost_breakdown_gbp_per_mwh.get(key, 0.0)
             table.add_row(
                 label,
                 f"{amount:,.2f}",
@@ -170,7 +190,13 @@ def _show(results: dict[str, LCOEResult]) -> None:
             table.add_row(label, f"{amount:,.2f}", "━" * blocks)
     console.print(table)
     for label, result in results.items():
-        energy = result.annual_cashflows.discounted_generation_mwh.sum() / 1000
+        ledger = result.annual_cashflows
+        if "price_basis" in ledger:
+            console.print(
+                f"{label} tariff: flat nominal · price base year {ledger.price_base_year.iloc[0]}",
+                style="dim",
+            )
+        energy = ledger.discounted_generation_mwh.sum() / 1000
         console.print(f"{label} discounted generation: {energy:,.1f} GWh", style="dim")
 
 
@@ -299,7 +325,27 @@ def _capital_schedule(value: str) -> dict[int, float]:
     type=click.Path(dir_okay=False, path_type=Path),
     help="Save annual cashflows to a new file.",
 )
-def wizard(csv_path: Optional[Path]) -> None:
+@click.option(
+    "--major-maintenance",
+    default="none",
+    help="Optional overhaul schedule as YEAR=AMOUNT pairs in £m.",
+)
+@click.option(
+    "--decommissioning",
+    default="none",
+    help="Optional decommissioning schedule as YEAR=AMOUNT pairs in £m.",
+)
+@click.option(
+    "--residual-value",
+    default="none",
+    help="Optional residual-value credits as YEAR=AMOUNT pairs in £m.",
+)
+def wizard(
+    csv_path: Optional[Path],
+    major_maintenance: str,
+    decommissioning: str,
+    residual_value: str,
+) -> None:
     """Build a case interactively with sensible defaults."""
     Console().print(
         Panel(
@@ -308,6 +354,11 @@ def wizard(csv_path: Optional[Path]) -> None:
             border_style="cyan",
         )
     )
+    lifecycle = {
+        "major_maintenance_gbp": _capital_schedule(major_maintenance),
+        "decommissioning_gbp": _capital_schedule(decommissioning),
+        "residual_value_gbp": _capital_schedule(residual_value),
+    }
     defaults = _example()
     click.secho("Plant and costs", fg="cyan", bold=True)
     capacity = click.prompt(
@@ -343,7 +394,7 @@ def wizard(csv_path: Optional[Path]) -> None:
         "Fixed O&M (£m/year)", default=12.0, type=click.FloatRange(min=0)
     )
     variable = click.prompt(
-        "Variable O&M (£/running hour)", default=350.0, type=click.FloatRange(min=0)
+        "Variable O&M (£/MWh generated)", default=0.5, type=click.FloatRange(min=0)
     )
     intensity = click.prompt(
         "Fuel carbon intensity (tCO₂/MWh HHV)",
@@ -354,6 +405,9 @@ def wizard(csv_path: Optional[Path]) -> None:
         "Carbon capture (%)", default=0.0, type=click.FloatRange(0, 100)
     )
     click.secho("\nOperating assumptions", fg="cyan", bold=True)
+    click.echo(
+        "Load factor is the share of available hours spent generating at rated output."
+    )
     load = click.prompt(
         "Load factor (%)", default=60.0, type=click.FloatRange(0, 100, min_open=True)
     )
@@ -380,9 +434,10 @@ def wizard(csv_path: Optional[Path]) -> None:
             availability=availability / 100,
             capital_cost_gbp=capital,
             fixed_opex_gbp=fixed * 1_000_000,
-            variable_opex_gbp_per_hour=variable,
+            variable_opex_gbp_per_mwh=variable,
             fuel_carbon_intensity_t_per_mwh=intensity,
             carbon_capture_rate=capture / 100,
+            **lifecycle,
         ),
         Scenario(
             load_factor=load / 100,

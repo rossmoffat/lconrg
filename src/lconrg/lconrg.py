@@ -14,6 +14,9 @@ from .scenario import (
     PlantSpec,
     Scenario,
     calculate_lcoe,
+    _annualized_fixed_cost,
+    _build_ledger,
+    _year,
 )
 
 NDArrayDate = npt.NDArray[np.datetime64]
@@ -127,7 +130,15 @@ class Plant:
         self, scenario: Scenario, financial: Union[FinancialAssumptions, None] = None
     ) -> LCOEResult:
         """Run the scenario calculator using this plant's assumptions."""
-        plant = PlantSpec(
+        return calculate_lcoe(
+            self._plant_spec(), scenario, financial or self._finance()
+        )
+
+    def _finance(self) -> FinancialAssumptions:
+        return FinancialAssumptions(self.cost_base.year, self.discount_rate)
+
+    def _plant_spec(self) -> PlantSpec:
+        return PlantSpec(
             capacity_mw=self.net_capacity_mw,
             efficiency=self.hhv_eff,
             start_year=self.cod.year,
@@ -145,10 +156,64 @@ class Plant:
             fuel_carbon_intensity_t_per_mwh=self.fuel_carbon_intensity,
             carbon_capture_rate=self.carbon_capture_rate,
         )
-        assumptions = financial or FinancialAssumptions(
-            self.cost_base.year, self.discount_rate
+
+    def _legacy_profile(self, value):
+        if isinstance(value, tuple):
+            dates, amounts = value
+            if np.isscalar(amounts):
+                self.check_dates_tuple(value)
+                return amounts
+            value = pd.Series(amounts, index=dates)
+        if isinstance(value, pd.Series):
+            first = self.cod.year
+            values = [(_year(key), amount) for key, amount in value.items()]
+            in_window = [
+                (year, amount)
+                for year, amount in values
+                if first <= year < first + self.lifetime
+            ]
+            return pd.Series(
+                [amount for _, amount in in_window],
+                index=[year for year, _ in in_window],
+                dtype=float,
+            )
+        return value
+
+    def _legacy_scenario(self, load, fuel, carbon, storage, hours) -> Scenario:
+        return Scenario(
+            self._legacy_profile(load),
+            self._legacy_profile(fuel),
+            self._legacy_profile(carbon),
+            storage,
+            hours,
         )
-        return calculate_lcoe(plant, scenario, assumptions)
+
+    def _legacy_cashflows(self, ledger: pd.DataFrame, discounted: bool) -> pd.DataFrame:
+        columns = {
+            "capacity_mw": "capacity_mw",
+            "generation_mwh": "production_GWth",
+            "capital_gbp": "capital_kgbp",
+            "fixed_opex_gbp": "fixed_opex_kgbp",
+            "variable_opex_gbp": "variable_opex_kgbp",
+            "fuel_gbp": "fuel_kgbp",
+            "carbon_emissions_gbp": "carbon_emissions_kgbp",
+            "carbon_transport_storage_gbp": "carbon_storage_kgbp",
+        }
+        result = ledger[list(columns)].rename(columns=columns)
+        result.iloc[:, 1:] = result.iloc[:, 1:] / 1000
+        if discounted:
+            result = result.mul(ledger.discount_factor, axis=0)
+        else:
+            result.loc[ledger.capacity_mw == 0, result.columns.drop("capital_kgbp")] = (
+                np.nan
+            )
+            result.loc[
+                ~ledger.index.isin([_year(key) for key in self.capital_cost]),
+                "capital_kgbp",
+            ] = np.nan
+        result.index = pd.to_datetime(result.index.astype(str), format="%Y")
+        result.index.name = None
+        return result
 
     def __str__(self) -> str:
         """
@@ -232,10 +297,13 @@ class Plant:
             dtype="datetime64[Y]",
         )
         if type(num) is dict:
-            if np.all([x.year for x in num.keys()] != np.int32(date_range + 1970)):
+            by_year = {key.year: value for key, value in num.items()}
+            expected = np.int32(date_range + 1970)
+            if len(by_year) != len(num) or set(by_year) != set(expected):
                 raise AttributeError("Input doesn't match plant lifetime!")
-            else:
-                return (date_range, np.fromiter(num.values(), dtype=float))
+            return date_range, np.array(
+                [by_year[year] for year in expected], dtype=float
+            )
 
         elif type(num) is float:
             return (date_range, np.full(years, num))
@@ -633,31 +701,15 @@ class Plant:
             A Pandas Dataframe indexed by year including cashflows
             for Capital, Fixed, Variable, Fuel and Carbon costs.
         """
-        production = ("production_GWth", self.energy_production_profile(load_factors))
-        capital = (
-            "capital_kgbp",
-            self.build_profile(
-                self.capital_cost, next(iter(self.capital_cost)), len(self.capital_cost)
-            ),
+        scenario = self._legacy_scenario(
+            load_factors,
+            fuel_prices,
+            carbon_prices,
+            co2_transport_storage_cost,
+            hours_in_year,
         )
-        fixed = ("fixed_opex_kgbp", self.fixed_cost_profile())
-        var = ("variable_opex_kgbp", self.variable_cost_profile(load_factors))
-        fuel = ("fuel_kgbp", self.fuel_costs_profile(fuel_prices, load_factors))
-        carbon_costs = self.carbon_cost_profile(
-            carbon_prices, load_factors, co2_transport_storage_cost
-        )
-        co2emit = ("carbon_emissions_kgbp", (carbon_costs[0], carbon_costs[1]))
-        co2_store = ("carbon_storage_kgbp", (carbon_costs[0], carbon_costs[2]))
-        capacity = (
-            "capacity_mw",
-            self.build_profile(self.net_capacity_mw, self.date_range[0], self.lifetime),
-        )
-
-        source = [capacity, production, capital, fixed, var, fuel, co2emit, co2_store]
-
-        return pd.DataFrame(
-            {name: (pd.Series(data[1], index=data[0])) for name, data in source},
-        )
+        ledger = _build_ledger(self._plant_spec(), scenario, self._finance())
+        return self._legacy_cashflows(ledger, discounted=False)
 
     def build_pv_cashflows(
         self,
@@ -698,16 +750,15 @@ class Plant:
             A Pandas Dataframe indexed by year including cashflows
             for Capital, Fixed, Variable, Fuel and Carbon costs.
         """
-        pvs = present_value_factor(self.cost_base, self.discount_rate)
-        pvs_df = pd.DataFrame(pvs[1], index=pvs[0], columns=["discount_rate"])
-        cf = self.build_cashflows(
-            load_factors, fuel_prices, carbon_prices, co2_transport_storage_cost
+        scenario = self._legacy_scenario(
+            load_factors,
+            fuel_prices,
+            carbon_prices,
+            co2_transport_storage_cost,
+            hours_in_year,
         )
-        cf.fillna(0, inplace=True)
-        pv_cf = cf.multiply(
-            pvs_df[pvs_df.index.isin(cf.index)]["discount_rate"], axis=0  # type: ignore
-        )
-        return pv_cf
+        ledger = _build_ledger(self._plant_spec(), scenario, self._finance())
+        return self._legacy_cashflows(ledger, discounted=True)
 
     def calculate_lcoe(
         self,
@@ -747,46 +798,22 @@ class Plant:
         Tuple
             Calculated Levelised Cost of Energy.
         """
-        pv_cf = self.build_pv_cashflows(
+        scenario = self._legacy_scenario(
             load_factors,
             fuel_prices,
             carbon_prices,
             co2_transport_storage_cost,
             hours_in_year,
         )
-        srmc_df = pv_cf[
-            [
-                "variable_opex_kgbp",
-                "fuel_kgbp",
-                "carbon_emissions_kgbp",
-                "carbon_storage_kgbp",
-            ]
-        ]
-        lrmc_df = pv_cf[["capital_kgbp", "fixed_opex_kgbp"]]
-        srmc = sum(srmc_df.stack().values) / sum(  # type: ignore
-            pv_cf.production_GWth.values
-        )
-        srmc_cap = (  # type: ignore
-            sum(srmc_df.stack().values)  # type: ignore
-            / sum(pv_cf.capacity_mw.values)  # type: ignore
-        )
-        lrmc = sum(lrmc_df.stack().values) / sum(  # type: ignore
-            pv_cf.production_GWth.values
-        )
-        lrmc_cap = (  # type: ignore
-            sum(lrmc_df.stack().values)  # type: ignore
-            / sum(pv_cf.capacity_mw.values)  # type: ignore
-        )
-        lcoe = srmc + lrmc
-        lcoe_cap = srmc_cap + lrmc_cap
-        full = (
-            pv_cf.drop(["production_GWth", "capacity_mw"], axis=1).sum()
-            / pv_cf.production_GWth.sum()
-        )
-        full_cap = (
-            pv_cf.drop(["production_GWth", "capacity_mw"], axis=1).sum()
-            / pv_cf.capacity_mw.sum()
-        )
+        result = self.calculate_scenario(scenario)
+        full = result.cost_breakdown_gbp_per_mwh
+        srmc = full.iloc[2:].sum()
+        lrmc = full.iloc[:2].sum()
+        ledger = result.annual_cashflows
+        capacity_years = (ledger.capacity_mw * ledger.discount_factor).sum() * 1000
+        full_cap = full * ledger.discounted_generation_mwh.sum() / capacity_years
+        srmc_cap = full_cap.iloc[2:].sum()
+        lrmc_cap = full_cap.iloc[:2].sum()
 
         LCONRG = namedtuple(
             "LCONRG",
@@ -812,24 +839,24 @@ class Plant:
             ],
         )
         return LCONRG(
-            lcoe,
+            result.lcoe_gbp_per_mwh,
             srmc,
             lrmc,
-            full.capital_kgbp,
-            full.fixed_opex_kgbp,
-            full.variable_opex_kgbp,
-            full.fuel_kgbp,
-            full.carbon_emissions_kgbp,
-            full.carbon_storage_kgbp,
-            lcoe_cap,
+            full.capital_gbp,
+            full.fixed_opex_gbp,
+            full.variable_opex_gbp,
+            full.fuel_gbp,
+            full.carbon_emissions_gbp,
+            full.carbon_transport_storage_gbp,
+            srmc_cap + lrmc_cap,
             srmc_cap,
             lrmc_cap,
-            full_cap.capital_kgbp,
-            full_cap.fixed_opex_kgbp,
-            full_cap.variable_opex_kgbp,
-            full_cap.fuel_kgbp,
-            full_cap.carbon_emissions_kgbp,
-            full_cap.carbon_storage_kgbp,
+            full_cap.capital_gbp,
+            full_cap.fixed_opex_gbp,
+            full_cap.variable_opex_gbp,
+            full_cap.fuel_gbp,
+            full_cap.carbon_emissions_gbp,
+            full_cap.carbon_transport_storage_gbp,
         )
 
     def calculate_annual_lcoe(
@@ -870,49 +897,22 @@ class Plant:
         pd.DataFrame
             A profile of annual Levelised Cost of Energy.
         """
-        pv_cf = self.build_pv_cashflows(
-            load_factors, fuel_prices, carbon_prices, co2_transport_storage_cost
+        scenario = self._legacy_scenario(
+            load_factors,
+            fuel_prices,
+            carbon_prices,
+            co2_transport_storage_cost,
+            hours_in_year,
         )
-        pv_cf["capital_annuity_kgbp"] = (
-            sum(pv_cf.capital_kgbp) / sum(pv_cf.production_GWth)
-        ) * pv_cf.production_GWth
-        pv_cf.drop("capital_kgbp", axis=1, inplace=True)
-        pv_profile = (
-            pv_cf.drop(["production_GWth", "capacity_mw"], axis=1)
-            .divide(pv_cf.production_GWth, axis=0)  # type: ignore
-            .sum(axis=1)
-        )
-        return pv_profile
+        annual = self.calculate_scenario(scenario).annual_lcoe_gbp_per_mwh.copy()
+        annual.index = pd.to_datetime(annual.index.astype(str), format="%Y")
+        annual.index.name = None
+        return annual.rename(None)
 
-    def calculate_kw_cost(
-        self,
-    ) -> float:
-        """Calculate the cost per kW of the plant."""
-        discount_rate = (
-            "discount_rate",
-            present_value_factor(self.cost_base, self.discount_rate),
-        )
-        capital = (
-            "capital_kgbp",
-            self.build_profile(
-                self.capital_cost, next(iter(self.capital_cost)), len(self.capital_cost)
-            ),
-        )
-        fixed = ("fixed_opex_kgbp", self.fixed_cost_profile())
-        capacity = (
-            "capacity",
-            self.build_profile(self.net_capacity_mw, self.cod, self.lifetime),
-        )
-        source = [capital, fixed, capacity, discount_rate]
-
-        cf = pd.DataFrame(
-            {name: (pd.Series(data[1], index=data[0])) for name, data in source},
-        )
-        cf.fillna(0, inplace=True)
-        pv_cf = cf.multiply(cf["discount_rate"], axis=0)  # type: ignore
-        return sum(pv_cf[["capital_kgbp", "fixed_opex_kgbp"]].sum()) / sum(
-            pv_cf.capacity
-        )
+    def calculate_kw_cost(self) -> float:
+        """Return annualized capital and fixed operating cost in GBP/kW-year."""
+        ledger = _build_ledger(self._plant_spec(), Scenario(0), self._finance())
+        return _annualized_fixed_cost(ledger)
 
     def pd_series_to_daterange_tuple(
         self, series: pd.Series

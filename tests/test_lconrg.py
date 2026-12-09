@@ -129,7 +129,8 @@ def test_present_value():
             0.4822530864197531,
         ],
     )
-    assert (pv_factors[0] == expected[0]).all() | (pv_factors[1] == expected[1]).all()
+    np.testing.assert_array_equal(pv_factors[0], expected[0][0])
+    np.testing.assert_allclose(pv_factors[1], expected[1])
 
 
 @pytest.mark.parametrize(
@@ -173,9 +174,10 @@ def test_fuel_costs_profile(example_Plant_data, opex, request):
             np.datetime64(datetime.date(2022, 1, 1), "Y") + np.timedelta64(5, "Y"),
             dtype="datetime64[Y]",
         ),
-        np.full(5, 111363.63636363635),
+        np.full(5, 700 * 8760 * 0.91 * 0.5 * 20 / 0.55 / 1000),
     )
-    assert (result[0] == expected[0]).all() | (result[1] == expected[1]).all()
+    np.testing.assert_array_equal(result[0], expected[0])
+    np.testing.assert_allclose(result[1], expected[1])
 
 
 """Test __str__ for Plant class."""
@@ -358,9 +360,10 @@ def test_fuel_costs_profile_tuple():
             np.datetime64(datetime.date(2022, 1, 1), "Y") + np.timedelta64(5, "Y"),
             dtype="datetime64[Y]",
         ),
-        np.full(5, 111363.63636363635),
+        np.full(5, 700 * 8760 * 0.91 * 0.5 * 20 / 0.55 / 1000),
     )
-    assert (result[0] == expected[0]).all() | (result[1] == expected[1]).all()
+    np.testing.assert_array_equal(result[0], expected[0])
+    np.testing.assert_allclose(result[1], expected[1])
 
 
 def test_build_cashflows():
@@ -513,4 +516,4 @@ def test_calculate_kw_cost():
     )
     result = plant.calculate_kw_cost()
     expected = 109.45066913662433
-    assert result == expected
+    assert result == pytest.approx(expected)

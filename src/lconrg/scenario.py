@@ -21,9 +21,32 @@ COST_COLUMNS = (
 )
 
 
+MONETARY_INPUTS = dict(
+    zip(
+        COST_COLUMNS,
+        (
+            "capital_cost_gbp",
+            "fixed_opex_gbp",
+            "variable_opex_gbp_per_mwh",
+            "fuel_price_gbp_per_mwh",
+            "carbon_price_gbp_per_tonne",
+            "co2_transport_storage_gbp_per_tonne",
+        ),
+    )
+)
+
+
+LIFECYCLE_COSTS = ("major_maintenance_gbp", "decommissioning_gbp", "residual_value_gbp")
+MONETARY_INPUTS.update({name: name for name in LIFECYCLE_COSTS})
+
+
 @dataclass(frozen=True)
 class PlantSpec:
-    """Plant characteristics and costs in GBP."""
+    """Plant characteristics and costs in GBP.
+
+    Set variable_opex_gbp_per_mwh for new cases. If omitted, the legacy
+    hourly rate is converted using nameplate capacity.
+    """
 
     capacity_mw: float
     efficiency: float
@@ -35,11 +58,19 @@ class PlantSpec:
     variable_opex_gbp_per_hour: Profile = 0.0
     fuel_carbon_intensity_t_per_mwh: float = 0.0
     carbon_capture_rate: float = 0.0
+    variable_opex_gbp_per_mwh: Union[Profile, None] = None
+    major_maintenance_gbp: Mapping[Year, float] = field(default_factory=dict)
+    decommissioning_gbp: Mapping[Year, float] = field(default_factory=dict)
+    residual_value_gbp: Mapping[Year, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Scenario:
-    """Operating assumptions, scalar or by operating year."""
+    """Operating assumptions, scalar or by operating year.
+
+    Load factor is the fraction of available hours spent generating.
+    The plant generates at rated net output whenever it is on.
+    """
 
     load_factor: Profile
     fuel_price_gbp_per_mwh: Profile = 0.0
@@ -54,6 +85,11 @@ class FinancialAssumptions:
 
     base_year: int
     discount_rate: float
+    inflation_rate: Union[float, None] = None
+    price_base_year: Union[int, None] = None
+    price_basis: str = "real"
+    price_basis_overrides: Mapping[str, str] = field(default_factory=dict)
+    discount_rate_basis: str = "nominal"
 
 
 @dataclass(frozen=True)
@@ -118,15 +154,9 @@ def _fraction(values: pd.Series, label: str) -> pd.Series:
     return values
 
 
-def calculate_lcoe(
+def _build_ledger(
     plant: PlantSpec, scenario: Scenario, financial: FinancialAssumptions
-) -> LCOEResult:
-    """Use annual costs and production discounted to the start of the base year.
-
-    Years before the base year are compounded forward. Capital is allocated
-    across producing years in proportion to discounted generation, as are
-    operating costs from idle years. Annual LCOE is undefined in idle years.
-    """
+) -> pd.DataFrame:
     capacity = _number(plant.capacity_mw, "Capacity")
     efficiency = _number(plant.efficiency, "Efficiency")
     intensity = _number(plant.fuel_carbon_intensity_t_per_mwh, "Fuel carbon intensity")
@@ -154,8 +184,18 @@ def calculate_lcoe(
 
     operating_years = pd.RangeIndex(start_year, start_year + lifetime, name="year")
     capital = _dated_values(plant.capital_cost_gbp, "Capital cost")
-    first_year = min(capital, default=start_year)
-    last_year = max(capital, default=start_year)
+    lifecycle = {}
+    for name in LIFECYCLE_COSTS:
+        amounts = _dated_values(getattr(plant, name), name)
+        if any(amount < 0 for amount in amounts.values()):
+            raise ValueError(f"{name} amounts must be nonnegative.")
+        if amounts:
+            lifecycle[name] = amounts
+    spending_years = set(capital).union(
+        *(amounts.keys() for amounts in lifecycle.values())
+    )
+    first_year = min(spending_years, default=start_year)
+    last_year = max(spending_years, default=start_year)
     ledger_years = pd.RangeIndex(
         min(start_year, first_year),
         max(start_year + lifetime, last_year + 1),
@@ -170,8 +210,21 @@ def calculate_lcoe(
     hours = _profile(scenario.hours_in_year, operating_years, "Hours in year")
     if (hours <= 0).any():
         raise ValueError("Hours in year must be positive.")
-    running_hours = hours * loads * availability
-    production = capacity * running_hours
+    operating_hours = hours * availability * loads
+    production = capacity * operating_hours
+    if plant.variable_opex_gbp_per_mwh is None:
+        variable_opex_rate = (
+            _profile(
+                plant.variable_opex_gbp_per_hour,
+                operating_years,
+                "Variable O&M (£/hour)",
+            )
+            / capacity
+        )
+    else:
+        variable_opex_rate = _profile(
+            plant.variable_opex_gbp_per_mwh, operating_years, "Variable O&M (£/MWh)"
+        )
     fuel = production / efficiency
     emitted = fuel * intensity * (1 - capture)
     stored = fuel * intensity * capture
@@ -186,8 +239,7 @@ def calculate_lcoe(
     )
     operating_costs = {
         "fixed_opex_gbp": _profile(plant.fixed_opex_gbp, operating_years, "Fixed opex"),
-        "variable_opex_gbp": running_hours
-        * _profile(plant.variable_opex_gbp_per_hour, operating_years, "Variable opex"),
+        "variable_opex_gbp": production * variable_opex_rate,
         "fuel_gbp": fuel
         * _profile(scenario.fuel_price_gbp_per_mwh, operating_years, "Fuel price"),
         "carbon_emissions_gbp": emitted
@@ -204,6 +256,53 @@ def calculate_lcoe(
     for name, values in operating_costs.items():
         ledger[name] = values.reindex(ledger_years, fill_value=0)
 
+    for name, amounts in lifecycle.items():
+        sign = -1 if name == "residual_value_gbp" else 1
+        ledger[name] = (
+            pd.Series(amounts, dtype=float).reindex(ledger_years, fill_value=0) * sign
+        )
+
+    if financial.inflation_rate is not None:
+        inflation = _number(financial.inflation_rate, "Inflation rate")
+        if inflation <= -1:
+            raise ValueError("Inflation rate must be greater than -100%.")
+        if financial.price_base_year is None:
+            raise ValueError("Set the price base year when enabling inflation.")
+        price_year = _year(financial.price_base_year)
+        bases = {"nominal", "real"}
+        overrides = dict(financial.price_basis_overrides)
+        legacy_basis = overrides.pop("variable_opex_gbp_per_hour", None)
+        if legacy_basis is not None:
+            overrides.setdefault("variable_opex_gbp_per_mwh", legacy_basis)
+        if (
+            financial.price_basis not in bases
+            or financial.discount_rate_basis not in bases
+        ):
+            raise ValueError("Price and discount rate bases must be real or nominal.")
+        if set(overrides) - set(MONETARY_INPUTS.values()) or any(
+            basis not in bases for basis in overrides.values()
+        ):
+            raise ValueError(
+                "Price basis overrides must map monetary input names to real or nominal."
+            )
+        with np.errstate(over="ignore", under="ignore"):
+            escalation = np.power(1 + inflation, ledger_years.to_numpy() - price_year)
+        if not (np.isfinite(escalation) & (escalation > 0)).all():
+            raise ValueError(
+                "The inflation rate and years produce invalid price factors."
+            )
+        for column, input_name in MONETARY_INPUTS.items():
+            if (
+                column in ledger
+                and overrides.get(input_name, financial.price_basis) == "real"
+            ):
+                ledger[column] = ledger[column] * escalation
+        if financial.discount_rate_basis == "real":
+            rate = (1 + rate) * (1 + inflation) - 1
+        ledger["price_basis"] = "nominal"
+        ledger["price_base_year"] = price_year
+        ledger["nominal_discount_rate"] = rate
+
     with np.errstate(over="ignore", under="ignore"):
         discount = np.power(1 + rate, base_year - ledger_years.to_numpy())
     if not (np.isfinite(discount) & (discount > 0)).all():
@@ -211,10 +310,30 @@ def calculate_lcoe(
             "The discount rate and years produce invalid discount factors."
         )
     ledger["discount_factor"] = discount
-    ledger["total_cost_gbp"] = ledger[list(COST_COLUMNS)].sum(axis=1)
+    cost_columns = [
+        name for name in (*COST_COLUMNS, *LIFECYCLE_COSTS) if name in ledger
+    ]
+    ledger["total_cost_gbp"] = ledger[cost_columns].sum(axis=1)
     ledger["discounted_cost_gbp"] = ledger.total_cost_gbp * discount
     ledger["discounted_generation_mwh"] = ledger.generation_mwh * discount
-    discounted_costs = ledger[list(COST_COLUMNS)].multiply(discount, axis=0).sum()
+    return ledger
+
+
+def calculate_lcoe(
+    plant: PlantSpec, scenario: Scenario, financial: FinancialAssumptions
+) -> LCOEResult:
+    """Use annual costs and production discounted to the start of the base year.
+
+    Years before the base year are compounded forward. Capital is allocated
+    across producing years in proportion to discounted generation, as are
+    operating costs from idle years. Annual LCOE is undefined in idle years.
+    """
+    ledger = _build_ledger(plant, scenario, financial)
+    discount = ledger.discount_factor
+    cost_columns = [
+        name for name in (*COST_COLUMNS, *LIFECYCLE_COSTS) if name in ledger
+    ]
+    discounted_costs = ledger[cost_columns].multiply(discount, axis=0).sum()
     discounted_generation = ledger.discounted_generation_mwh.sum()
     if not np.isfinite(discounted_generation) or discounted_generation <= 0:
         raise ValueError("Lifetime discounted generation must be positive and finite.")
@@ -225,15 +344,16 @@ def calculate_lcoe(
         raise ValueError(
             "The inputs produce costs outside the supported numeric range."
         )
-    operating = ledger[list(COST_COLUMNS[1:])].sum(axis=1)
+    operating = ledger[cost_columns[1:]].sum(axis=1)
     producing = ledger.generation_mwh > 0
     idle_cost = (operating[~producing] * ledger.discount_factor[~producing]).sum()
     spread_cost = (discounted_costs["capital_gbp"] + idle_cost) / discounted_generation
     annual = operating.div(ledger.generation_mwh.where(producing)) + spread_cost
     annual = annual.rename("annual_lcoe_gbp_per_mwh")
-    capacity_years = (ledger.capacity_mw * discount).sum() * 1000
-    fixed_cost = float(
-        (discounted_costs["capital_gbp"] + discounted_costs["fixed_opex_gbp"])
-        / capacity_years
-    )
-    return LCOEResult(lcoe, breakdown, ledger, annual, fixed_cost)
+    return LCOEResult(lcoe, breakdown, ledger, annual, _annualized_fixed_cost(ledger))
+
+
+def _annualized_fixed_cost(ledger: pd.DataFrame) -> float:
+    capacity_years = (ledger.capacity_mw * ledger.discount_factor).sum() * 1000
+    fixed_cost = (ledger.capital_gbp + ledger.fixed_opex_gbp) * ledger.discount_factor
+    return float(fixed_cost.sum() / capacity_years)
