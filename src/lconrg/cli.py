@@ -3,7 +3,7 @@
 import json
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Optional
+from typing import Any, Iterable, Optional
 
 import click
 import numpy as np
@@ -61,7 +61,7 @@ def _example() -> Case:
     )
 
 
-def _unique_json_keys(pairs):
+def _unique_json_keys(pairs: Iterable[tuple[str, Any]]) -> dict[str, Any]:
     values = {}
     for key, value in pairs:
         if key in values:
@@ -193,7 +193,8 @@ def _show(results: dict[str, LCOEResult]) -> None:
         ledger = result.annual_cashflows
         if "price_basis" in ledger:
             console.print(
-                f"{label} tariff: flat nominal · price base year {ledger.price_base_year.iloc[0]}",
+                f"{label} tariff: flat nominal · price base year "
+                f"{ledger.price_base_year.iloc[0]}",
                 style="dim",
             )
         energy = ledger.discounted_generation_mwh.sum() / 1000
@@ -310,7 +311,8 @@ def _capital_schedule(value: str) -> dict[int, float]:
             ) from exc
         if not 1 <= year <= 9999 or not np.isfinite(amount_gbp) or amount_gbp < 0:
             raise click.BadParameter(
-                f"Use a valid year and a finite, nonnegative amount in £m: {entry.strip()}."
+                "Use a valid year and a finite, nonnegative amount in £m: "
+                f"{entry.strip()}."
             )
         if year in schedule:
             raise click.BadParameter(f"Enter only one amount for {year}.")

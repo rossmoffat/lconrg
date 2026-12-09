@@ -14,3 +14,14 @@ jobs:
           version: "0.13.9"
           python-version: ${{ matrix.python-version }}
       - run: uv run --locked --group app pytest
+  lint:
+    runs-on: ubuntu-latest
+    name: Lint
+    steps:
+      - uses: actions/checkout@v4.1.6
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.9"
+          python-version: "3.9"
+      - run: uv run --locked --only-group lint ruff check .
+      - run: uv run --locked --only-group lint ruff format --check .

@@ -1,11 +1,21 @@
 """Calculate and compare LCOE using the lconrg calculation engine."""
 
+from __future__ import annotations
+
+from collections.abc import Mapping
 from math import isfinite
+from typing import IO
 
 import pandas as pd
 import streamlit as st
 
-from lconrg import FinancialAssumptions, PlantSpec, Scenario, calculate_lcoe
+from lconrg import (
+    FinancialAssumptions,
+    LCOEResult,
+    PlantSpec,
+    Scenario,
+    calculate_lcoe,
+)
 from lconrg.scenario import LIFECYCLE_COSTS, MONETARY_INPUTS
 
 PROFILE_DEFAULTS = {
@@ -30,7 +40,7 @@ COST_LABELS = {
 DEFAULT_CAPITAL_MILLIONS = {2028: 200.0, 2029: 280.0}
 
 
-def read_profiles(upload):
+def read_profiles(upload: str | IO) -> dict[str, pd.Series]:
     """Read any subset of the supported annual scenario profiles."""
     frame = pd.read_csv(upload)
     fields = frame.columns.drop("year", errors="ignore")
@@ -43,11 +53,20 @@ def read_profiles(upload):
     return {name: pd.to_numeric(frame[name], errors="coerce") for name in fields}
 
 
-def sync_input(source, target):
+def sync_input(source: str, target: str) -> None:
+    """Copy one widget's session value to its paired widget."""
     st.session_state[target] = st.session_state[source]
 
 
-def live_input(label, key, default, lower, upper, disabled=False, help=None):
+def live_input(
+    label: str,
+    key: str,
+    default: float,
+    lower: float,
+    upper: float,
+    disabled: bool = False,
+    help: str | None = None,
+) -> float:
     """Pair a slider with an exact input. Fuel prices can extend the slider range."""
     slider_key = f"{key}_slider"
     value = st.session_state.setdefault(key, default)
@@ -77,7 +96,8 @@ def live_input(label, key, default, lower, upper, disabled=False, help=None):
     )
 
 
-def scenario_inputs(key, start, lifetime):
+def scenario_inputs(key: str, start: int, lifetime: int) -> Scenario | None:
+    """Render operating inputs for one case and return its scenario."""
     with st.expander("Annual profiles"):
         st.caption(
             "Uploaded columns replace constant inputs. Use load factors from 0 to 1."
@@ -90,7 +110,7 @@ def scenario_inputs(key, start, lifetime):
             st.error(str(exc))
             profiles = None
 
-    def overridden(field, label):
+    def overridden(field: str, label: str) -> bool:
         active = profiles is not None and field in profiles
         if active:
             st.caption(
@@ -165,7 +185,10 @@ def scenario_inputs(key, start, lifetime):
     return Scenario(**{**values, **profiles}) if profiles is not None else None
 
 
-def calculate_case(plant, case, finance):
+def calculate_case(
+    plant: PlantSpec, case: Scenario | None, finance: FinancialAssumptions
+) -> LCOEResult | None:
+    """Calculate a case, showing validation errors instead of raising."""
     if case is not None:
         try:
             return calculate_lcoe(plant, case, finance)
@@ -174,20 +197,22 @@ def calculate_case(plant, case, finance):
     return None
 
 
-def copy_comparison_defaults():
+def copy_comparison_defaults() -> None:
     """Start an editable comparison from the base case's constant inputs."""
     if not st.session_state.copy_base:
         for field in ("load", "fuel", "carbon", "storage", "hours"):
             st.session_state[f"comparison_{field}"] = st.session_state[f"base_{field}"]
 
 
-def capital_frame(schedule):
+def capital_frame(schedule: Mapping[int, float]) -> pd.DataFrame:
+    """Tabulate a capital schedule in £m by year."""
     return pd.DataFrame(
         {"Year": list(schedule), "Spend (£m)": list(schedule.values())}
     ).astype({"Year": "int64", "Spend (£m)": "float64"})
 
 
-def read_capital_schedule(frame):
+def read_capital_schedule(frame: pd.DataFrame) -> dict[int, float]:
+    """Validate an edited capital table and return spend in £m by year."""
     schedule = {}
     for row, (year, spend) in enumerate(frame.itertuples(index=False, name=None), 1):
         if pd.isna(year) or pd.isna(spend):
@@ -204,7 +229,8 @@ def read_capital_schedule(frame):
     return schedule
 
 
-def capital_inputs():
+def capital_inputs() -> dict[int, float]:
+    """Render capital inputs and return the applied schedule in GBP."""
     applied = st.session_state.setdefault("applied_capital", DEFAULT_CAPITAL_MILLIONS)
     draft_error = st.session_state.get("capital_error")
     guided, annual = st.tabs(["Total and timing", "Annual schedule"])
@@ -233,7 +259,9 @@ def capital_inputs():
                 "First-year spend (£m)",
                 min_value=0.0,
                 value=200.0,
-                help="The rest of the total is split evenly across the remaining years.",
+                help=(
+                    "The rest of the total is split evenly across the remaining years."
+                ),
             )
             if not isfinite(first_spend) or first_spend > total:
                 st.error("Enter a first-year spend within the total capital cost.")
@@ -280,7 +308,8 @@ def capital_inputs():
     return {year: spend * 1_000_000 for year, spend in applied.items()}
 
 
-def lifecycle_inputs(start):
+def lifecycle_inputs(start: int) -> dict[str, dict[int, float]]:
+    """Render whole-life cost inputs and return schedules in GBP."""
     events = st.session_state.setdefault("lifecycle_events", {})
     st.caption(
         "Enter residual value as a positive amount. It is credited against costs."
@@ -428,7 +457,8 @@ with base_result_column:
 comparison_result = None
 if st.checkbox("Compare a second case"):
     st.caption(
-        "Both cases share the plant, cost schedule, discount base year and inflation settings."
+        "Both cases share the plant, cost schedule, discount base year "
+        "and inflation settings."
     )
     copy_base = st.checkbox(
         "Use base operating assumptions",
@@ -453,7 +483,8 @@ if st.checkbox("Compare a second case"):
     if comparison_result is not None:
         delta = None
         if base_result is not None:
-            delta = f"£{comparison_result.lcoe_gbp_per_mwh - base_result.lcoe_gbp_per_mwh:+,.2f}/MWh"
+            change = comparison_result.lcoe_gbp_per_mwh - base_result.lcoe_gbp_per_mwh
+            delta = f"£{change:+,.2f}/MWh"
         st.metric(
             "Comparison LCOE",
             f"£{comparison_result.lcoe_gbp_per_mwh:,.2f}/MWh",

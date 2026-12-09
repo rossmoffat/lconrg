@@ -64,8 +64,16 @@ Install uv, then run these commands from the repository root:
    uv run --locked pytest
 
 Use ``uv run --locked --python 3.10 pytest`` to test the other supported
-Python version. Use ``uv run --locked nox --list`` to list the optional
-lint, type-check, audit and documentation sessions.
+Python version. Lint and format with ruff:
+
+.. code-block:: console
+
+   uv run --locked --group lint ruff check .
+   uv run --locked --group lint ruff format .
+
+Use ``uv run --locked nox --list`` to list the optional lint, format,
+type-check, audit and documentation sessions. Install the pre-commit hooks
+with ``pre-commit install`` to run ruff on each commit.
 
 Streamlit app
 -------------

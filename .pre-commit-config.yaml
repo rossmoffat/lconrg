@@ -1,19 +1,14 @@
 repos:
--    repo: https://github.com/pre-commit/pre-commit-hooks
-     rev: v2.3.0
-     hooks:
-     -    id: check-yaml
-     -    id: end-of-file-fixer
-     -    id: trailing-whitespace
--    repo: local
-     hooks:
-     -    id: black
-          name: black
-          entry: uv run --locked --group lint black
-          language: system
-          types: [python]
-     -    id: flake8
-          name: flake8
-          entry: uv run --locked --group lint flake8
-          language: system
-          types: [python]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
