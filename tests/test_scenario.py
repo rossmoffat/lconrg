@@ -205,3 +205,33 @@ def test_nominal_lcoe_with_real_and_nominal_inputs():
     assert calculate_lcoe(annual, scenario, finance).lcoe_gbp_per_mwh == pytest.approx(
         expected
     )
+
+
+def test_whole_life_costs_reconcile_after_generation_ends():
+    result = calculate_lcoe(
+        PlantSpec(
+            1,
+            1,
+            2030,
+            2,
+            major_maintenance_gbp={2031: 30},
+            decommissioning_gbp={2033: 133.1},
+            residual_value_gbp={2033: 66.55},
+        ),
+        Scenario(1, hours_in_year=100),
+        FinancialAssumptions(2030, 0.1),
+    )
+    ledger = result.annual_cashflows
+    assert ledger.loc[2033, "generation_mwh"] == 0
+    assert ledger.loc[2033, "residual_value_gbp"] == -66.55
+    assert ledger.loc[2033, "discounted_cost_gbp"] == pytest.approx(50)
+    assert pd.isna(result.annual_lcoe_gbp_per_mwh.loc[2033])
+    expected = (30 / 1.1 + 50) / (100 + 100 / 1.1)
+    assert result.lcoe_gbp_per_mwh == pytest.approx(expected)
+    assert result.cost_breakdown_gbp_per_mwh.sum() == pytest.approx(expected)
+    weighted_annual = (
+        result.annual_lcoe_gbp_per_mwh * ledger.discounted_generation_mwh
+    ).sum()
+    assert weighted_annual / ledger.discounted_generation_mwh.sum() == pytest.approx(
+        expected
+    )
