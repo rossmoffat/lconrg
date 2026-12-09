@@ -171,7 +171,9 @@ def scenario_inputs(key: str, start: int, lifetime: int) -> Scenario | None:
         key=f"{key}_hours",
         disabled=overridden("hours_in_year", hours_label),
     )
-    values = dict(zip(PROFILE_DEFAULTS, (load / 100, fuel, carbon, storage, hours)))
+    values = dict(
+        zip(PROFILE_DEFAULTS, (load / 100, fuel, carbon, storage, hours), strict=True)
+    )
     template = pd.DataFrame(
         values, index=pd.RangeIndex(start, start + lifetime, name="year")
     )

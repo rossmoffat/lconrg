@@ -1,15 +1,15 @@
 """Calculate levelised costs from a single annual cashflow ledger."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from numbers import Integral, Real
-from typing import Mapping, Union
 
 import numpy as np
 import pandas as pd
 
-Year = Union[int, date, np.datetime64]
-Profile = Union[float, Mapping[Year, float], pd.Series]
+Year = int | date | np.datetime64
+Profile = float | Mapping[Year, float] | pd.Series
 
 COST_COLUMNS = (
     "capital_gbp",
@@ -32,6 +32,7 @@ MONETARY_INPUTS = dict(
             "carbon_price_gbp_per_tonne",
             "co2_transport_storage_gbp_per_tonne",
         ),
+        strict=True,
     )
 )
 
@@ -58,7 +59,7 @@ class PlantSpec:
     variable_opex_gbp_per_hour: Profile = 0.0
     fuel_carbon_intensity_t_per_mwh: float = 0.0
     carbon_capture_rate: float = 0.0
-    variable_opex_gbp_per_mwh: Union[Profile, None] = None
+    variable_opex_gbp_per_mwh: Profile | None = None
     major_maintenance_gbp: Mapping[Year, float] = field(default_factory=dict)
     decommissioning_gbp: Mapping[Year, float] = field(default_factory=dict)
     residual_value_gbp: Mapping[Year, float] = field(default_factory=dict)
@@ -85,8 +86,8 @@ class FinancialAssumptions:
 
     base_year: int
     discount_rate: float
-    inflation_rate: Union[float, None] = None
-    price_base_year: Union[int, None] = None
+    inflation_rate: float | None = None
+    price_base_year: int | None = None
     price_basis: str = "real"
     price_basis_overrides: Mapping[str, str] = field(default_factory=dict)
     discount_rate_basis: str = "nominal"
@@ -120,7 +121,7 @@ def _number(value: float, label: str) -> float:
 
 
 def _dated_values(
-    profile: Union[Mapping[Year, float], pd.Series], label: str
+    profile: Mapping[Year, float] | pd.Series, label: str
 ) -> dict[int, float]:
     values = {}
     for key, value in profile.items():

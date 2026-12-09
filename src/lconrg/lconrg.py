@@ -2,7 +2,7 @@
 
 from collections import namedtuple
 from datetime import date
-from typing import Any, Tuple, Union
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -22,7 +22,7 @@ from .scenario import (
 NDArrayDate = npt.NDArray[np.datetime64]
 NDArrayFloat = npt.NDArray[np.float64]
 NDArrayInt = npt.NDArray[np.int32]
-LegacyProfile = Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series]
+LegacyProfile = float | tuple[NDArrayDate, NDArrayFloat] | pd.Series
 
 
 class Plant:
@@ -32,13 +32,13 @@ class Plant:
         self,
         fuel: str,
         hhv_eff: float,
-        availability: Union[float, dict[date, float]],
+        availability: float | dict[date, float],
         cod_date: date,
         lifetime: int,
-        net_capacity_mw: Union[float, int],
-        capital_cost: dict[date, Union[float, int]],
-        fixed_opex_kgbp: Union[float, int, dict[date, Union[float, int]]],
-        variable_opex_gbp_hr: Union[float, int, dict[date, Union[float, int]]],
+        net_capacity_mw: float | int,
+        capital_cost: dict[date, float | int],
+        fixed_opex_kgbp: float | int | dict[date, float | int],
+        variable_opex_gbp_hr: float | int | dict[date, float | int],
         cost_base_date: date,
         discount_rate: float,
         fuel_carbon_intensity: float,
@@ -128,7 +128,7 @@ class Plant:
         )
 
     def calculate_scenario(
-        self, scenario: Scenario, financial: Union[FinancialAssumptions, None] = None
+        self, scenario: Scenario, financial: FinancialAssumptions | None = None
     ) -> LCOEResult:
         """Run the scenario calculator using this plant's assumptions."""
         return calculate_lcoe(
@@ -158,7 +158,7 @@ class Plant:
             carbon_capture_rate=self.carbon_capture_rate,
         )
 
-    def _legacy_profile(self, value: LegacyProfile) -> Union[float, pd.Series]:
+    def _legacy_profile(self, value: LegacyProfile) -> float | pd.Series:
         if isinstance(value, tuple):
             dates, amounts = value
             if np.isscalar(amounts):
@@ -232,7 +232,7 @@ class Plant:
         str
             Summary of Plant class
         """
-        capex = str()
+        capex = ""
 
         for key, values in self.capital_cost.items():
             capex += f"        {key:%Y}: {values}\n"
@@ -267,10 +267,10 @@ class Plant:
 
     def build_profile(
         self,
-        num: Union[float, int, dict[date, Union[float, int]]],
+        num: float | int | dict[date, float | int],
         start_date: date,
         years: int,
-    ) -> Tuple[NDArrayDate, NDArrayFloat]:
+    ) -> tuple[NDArrayDate, NDArrayFloat]:
         """
         Check input and return profile of prices.
 
@@ -323,7 +323,7 @@ class Plant:
             raise TypeError(f"Unexpected type: {type(num)}")
 
     def check_dates_tuple(
-        self, data: Union[tuple[date, float], tuple[NDArrayDate, NDArrayFloat]]
+        self, data: tuple[date, float] | tuple[NDArrayDate, NDArrayFloat]
     ) -> None:
         """
         Check a tuple of numpy arrays for date alignment.
@@ -375,7 +375,7 @@ class Plant:
 
     def energy_production_profile(
         self,
-        load_factors: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
+        load_factors: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
         hours_in_year: int = 8760,
     ) -> tuple[NDArrayDate, NDArrayFloat]:
         """
@@ -432,8 +432,8 @@ class Plant:
 
     def fuel_costs_profile(
         self,
-        fuel_prices: Union[float, int, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        load_factors: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
+        fuel_prices: float | int | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        load_factors: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
         hours_in_year: int = 8760,
     ) -> tuple[NDArrayDate, NDArrayFloat]:
         """
@@ -508,9 +508,9 @@ class Plant:
 
     def carbon_cost_profile(
         self,
-        carbon_prices: Union[float, int, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        load_factors: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        co2_transport_storage_cost: Union[float, int],
+        carbon_prices: float | int | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        load_factors: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        co2_transport_storage_cost: float | int,
         hours_in_year: int = 8760,
     ) -> tuple[NDArrayDate, NDArrayFloat, NDArrayFloat]:
         """
@@ -599,7 +599,7 @@ class Plant:
 
     def variable_cost_profile(
         self,
-        load_factors: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
+        load_factors: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
         hours_in_year: int = 8760,
     ) -> tuple[NDArrayDate, NDArrayFloat]:
         """
@@ -672,9 +672,9 @@ class Plant:
 
     def build_cashflows(
         self,
-        load_factors: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        fuel_prices: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        carbon_prices: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
+        load_factors: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        fuel_prices: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        carbon_prices: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
         co2_transport_storage_cost: float,
         hours_in_year: int = 8760,
     ) -> pd.DataFrame:
@@ -721,9 +721,9 @@ class Plant:
 
     def build_pv_cashflows(
         self,
-        load_factors: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        fuel_prices: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        carbon_prices: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
+        load_factors: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        fuel_prices: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        carbon_prices: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
         co2_transport_storage_cost: float,
         hours_in_year: int = 8760,
     ) -> pd.DataFrame:
@@ -770,12 +770,12 @@ class Plant:
 
     def calculate_lcoe(
         self,
-        load_factors: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        fuel_prices: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        carbon_prices: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
+        load_factors: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        fuel_prices: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        carbon_prices: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
         co2_transport_storage_cost: float,
         hours_in_year: int = 8760,
-    ) -> Tuple:
+    ) -> tuple:
         """
         Calculate the Levelised Cost of Energy.
 
@@ -869,9 +869,9 @@ class Plant:
 
     def calculate_annual_lcoe(
         self,
-        load_factors: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        fuel_prices: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
-        carbon_prices: Union[float, tuple[NDArrayDate, NDArrayFloat], pd.Series],
+        load_factors: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        fuel_prices: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
+        carbon_prices: float | tuple[NDArrayDate, NDArrayFloat] | pd.Series,
         co2_transport_storage_cost: float,
         hours_in_year: int = 8760,
     ) -> pd.Series:
