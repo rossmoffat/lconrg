@@ -21,6 +21,21 @@ COST_COLUMNS = (
 )
 
 
+MONETARY_INPUTS = dict(
+    zip(
+        COST_COLUMNS,
+        (
+            "capital_cost_gbp",
+            "fixed_opex_gbp",
+            "variable_opex_gbp_per_mwh",
+            "fuel_price_gbp_per_mwh",
+            "carbon_price_gbp_per_tonne",
+            "co2_transport_storage_gbp_per_tonne",
+        ),
+    )
+)
+
+
 @dataclass(frozen=True)
 class PlantSpec:
     """Plant characteristics and costs in GBP.
@@ -63,6 +78,11 @@ class FinancialAssumptions:
 
     base_year: int
     discount_rate: float
+    inflation_rate: Union[float, None] = None
+    price_base_year: Union[int, None] = None
+    price_basis: str = "real"
+    price_basis_overrides: Mapping[str, str] = field(default_factory=dict)
+    discount_rate_basis: str = "nominal"
 
 
 @dataclass(frozen=True)
@@ -218,6 +238,44 @@ def _build_ledger(
     }
     for name, values in operating_costs.items():
         ledger[name] = values.reindex(ledger_years, fill_value=0)
+
+    if financial.inflation_rate is not None:
+        inflation = _number(financial.inflation_rate, "Inflation rate")
+        if inflation <= -1:
+            raise ValueError("Inflation rate must be greater than -100%.")
+        if financial.price_base_year is None:
+            raise ValueError("Set the price base year when enabling inflation.")
+        price_year = _year(financial.price_base_year)
+        bases = {"nominal", "real"}
+        overrides = dict(financial.price_basis_overrides)
+        legacy_basis = overrides.pop("variable_opex_gbp_per_hour", None)
+        if legacy_basis is not None:
+            overrides.setdefault("variable_opex_gbp_per_mwh", legacy_basis)
+        if (
+            financial.price_basis not in bases
+            or financial.discount_rate_basis not in bases
+        ):
+            raise ValueError("Price and discount rate bases must be real or nominal.")
+        if set(overrides) - set(MONETARY_INPUTS.values()) or any(
+            basis not in bases for basis in overrides.values()
+        ):
+            raise ValueError(
+                "Price basis overrides must map monetary input names to real or nominal."
+            )
+        with np.errstate(over="ignore", under="ignore"):
+            escalation = np.power(1 + inflation, ledger_years.to_numpy() - price_year)
+        if not (np.isfinite(escalation) & (escalation > 0)).all():
+            raise ValueError(
+                "The inflation rate and years produce invalid price factors."
+            )
+        for column, input_name in MONETARY_INPUTS.items():
+            if overrides.get(input_name, financial.price_basis) == "real":
+                ledger[column] = ledger[column] * escalation
+        if financial.discount_rate_basis == "real":
+            rate = (1 + rate) * (1 + inflation) - 1
+        ledger["price_basis"] = "nominal"
+        ledger["price_base_year"] = price_year
+        ledger["nominal_discount_rate"] = rate
 
     with np.errstate(over="ignore", under="ignore"):
         discount = np.power(1 + rate, base_year - ledger_years.to_numpy())

@@ -145,3 +145,28 @@ Missing or duplicate operating years raise a validation error. All cashflow
 years are discounted, including spend before the discount base year. Custom
 hours affect the whole calculation. Annual LCOE is undefined when there is
 no generation. These corrections can change legacy results.
+
+Price basis and inflation
+------------------------
+
+With inflation enabled, LCOE is the flat nominal tariff in GBP per net MWh.
+Fuel quantities and fuel prices use the HHV basis. Use the financial
+settings shown below in a JSON case or pass the same fields to
+``FinancialAssumptions``. A real input escalates once from the price base
+year irrespective of whether it is a scalar or an annual profile. Declare
+already nominal inputs explicitly in mixed cases. The discount base year is
+independent of the price base year. Real discount rates are converted to
+nominal rates using the same inflation rate. Leave inflation unset to keep
+the original calculation.
+
+.. code-block:: json
+
+   {
+     "base_year": 2029,
+     "discount_rate": 0.08,
+     "discount_rate_basis": "nominal",
+     "inflation_rate": 0.02,
+     "price_base_year": 2029,
+     "price_basis": "real",
+     "price_basis_overrides": {"fuel_price_gbp_per_mwh": "nominal"}
+   }

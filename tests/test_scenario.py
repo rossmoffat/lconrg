@@ -178,3 +178,30 @@ def test_legacy_ledger_matches_reference_with_shuffled_forecast():
         plant.calculate_lcoe(load, fuel.drop(2031), 0, 0, 100)
     with pytest.raises(ValueError, match="more than one value for 2030"):
         plant.calculate_lcoe(load, pd.concat([fuel, fuel.loc[[2030]]]), 0, 0, 100)
+
+
+def test_nominal_lcoe_with_real_and_nominal_inputs():
+    plant = PlantSpec(1, 1, 2030, 2, capital_cost_gbp={2030: 10}, fixed_opex_gbp=100)
+    finance = FinancialAssumptions(
+        2030,
+        0.05,
+        inflation_rate=0.1,
+        price_base_year=2030,
+        discount_rate_basis="real",
+        price_basis_overrides={
+            "capital_cost_gbp": "nominal",
+            "fuel_price_gbp_per_mwh": "nominal",
+        },
+    )
+    scenario = Scenario(1, fuel_price_gbp_per_mwh={2030: 2, 2031: 3}, hours_in_year=100)
+    result = calculate_lcoe(plant, scenario, finance)
+    assert result.annual_cashflows.fixed_opex_gbp.tolist() == pytest.approx([100, 110])
+    assert result.annual_cashflows.fuel_gbp.tolist() == pytest.approx([200, 300])
+    expected = (310 + 410 / 1.155) / (100 + 100 / 1.155)
+    assert result.lcoe_gbp_per_mwh == pytest.approx(expected)
+    from dataclasses import replace
+
+    annual = replace(plant, fixed_opex_gbp={2030: 100, 2031: 100})
+    assert calculate_lcoe(annual, scenario, finance).lcoe_gbp_per_mwh == pytest.approx(
+        expected
+    )
