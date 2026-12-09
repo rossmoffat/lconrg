@@ -299,7 +299,11 @@ def _capital_schedule(value: str) -> dict[int, float]:
     type=click.Path(dir_okay=False, path_type=Path),
     help="Save annual cashflows to a new file.",
 )
-def wizard(csv_path: Optional[Path]) -> None:
+@click.option(
+    "--actual-operating-hours", type=click.FloatRange(min=0),
+    help="Bill variable O&M on this many actual hours per year. Defaults to equivalent full-load hours.",
+)
+def wizard(csv_path: Optional[Path], actual_operating_hours: Optional[float]) -> None:
     """Build a case interactively with sensible defaults."""
     Console().print(
         Panel(
@@ -343,7 +347,7 @@ def wizard(csv_path: Optional[Path]) -> None:
         "Fixed O&M (£m/year)", default=12.0, type=click.FloatRange(min=0)
     )
     variable = click.prompt(
-        "Variable O&M (£/running hour)", default=350.0, type=click.FloatRange(min=0)
+        "Variable O&M (£/billable hour)", default=350.0, type=click.FloatRange(min=0)
     )
     intensity = click.prompt(
         "Fuel carbon intensity (tCO₂/MWh HHV)",
@@ -355,7 +359,7 @@ def wizard(csv_path: Optional[Path]) -> None:
     )
     click.secho("\nOperating assumptions", fg="cyan", bold=True)
     load = click.prompt(
-        "Load factor (%)", default=60.0, type=click.FloatRange(0, 100, min_open=True)
+        "Load during available hours (%)", default=60.0, type=click.FloatRange(0, 100, min_open=True)
     )
     fuel_price = click.prompt("Fuel price (£/MWh HHV)", default=24.0)
     carbon_price = click.prompt("Carbon price (£/tCO₂)", default=65.0)
@@ -390,6 +394,7 @@ def wizard(csv_path: Optional[Path]) -> None:
             carbon_price_gbp_per_tonne=carbon_price,
             co2_transport_storage_gbp_per_tonne=storage,
             hours_in_year=hours,
+            actual_operating_hours=actual_operating_hours,
         ),
         FinancialAssumptions(base_year, discount / 100),
     )

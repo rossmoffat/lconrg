@@ -26,7 +26,11 @@ def read_profiles(upload):
     """Read any subset of the supported annual scenario profiles."""
     frame = pd.read_csv(upload)
     fields = frame.columns.drop("year", errors="ignore")
-    if "year" not in frame or fields.empty or set(fields) - PROFILE_DEFAULTS.keys():
+    if (
+        "year" not in frame
+        or fields.empty
+        or set(fields) - (PROFILE_DEFAULTS.keys() | {"actual_operating_hours"})
+    ):
         raise ValueError("Use the annual profile template for the column names.")
     year = pd.to_numeric(frame["year"], errors="raise")
     if year.isna().any() or not (year.mod(1) == 0).all():
@@ -35,9 +39,9 @@ def read_profiles(upload):
     return {name: pd.to_numeric(frame[name], errors="coerce") for name in fields}
 
 
-def scenario_inputs(key, start, lifetime):
+def scenario_inputs(key, start, lifetime, availability):
     row = st.columns(2)
-    load = row[0].number_input("Load factor (%)", 0.0, 100.0, 60.0, key=f"{key}_load")
+    load = row[0].number_input("Load during available hours (%)", 0.0, 100.0, 60.0, key=f"{key}_load")
     fuel = row[1].number_input("Fuel (£/MWh HHV)", value=24.0, key=f"{key}_fuel")
     row = st.columns(2)
     carbon = row[0].number_input("Carbon (£/tCO₂)", value=65.0, key=f"{key}_carbon")
@@ -46,6 +50,15 @@ def scenario_inputs(key, start, lifetime):
     )
     hours = st.number_input("Hours per year", 1, 8784, 8760, key=f"{key}_hours")
     values = dict(zip(PROFILE_DEFAULTS, (load / 100, fuel, carbon, storage, hours)))
+    if st.checkbox("Bill variable O&M on actual operating hours", key=f"{key}_actual"):
+        values["actual_operating_hours"] = st.number_input(
+            "Actual operating hours per year",
+            min_value=0.0,
+            value=hours * availability / 100,
+            key=f"{key}_actual_hours",
+        )
+    else:
+        st.caption("Variable O&M uses equivalent full-load hours.")
     with st.expander("Annual profiles"):
         st.caption(
             "Uploaded columns override the constant values above. Use load factors from 0 to 1."
@@ -73,7 +86,9 @@ def scenario_inputs(key, start, lifetime):
 def copy_comparison_defaults():
     """Start an editable comparison from the base case's constant inputs."""
     if not st.session_state.copy_base:
-        for field in ("load", "fuel", "carbon", "storage", "hours"):
+        for field in ("load", "fuel", "carbon", "storage", "hours", "actual", "actual_hours"):
+            if f"base_{field}" not in st.session_state:
+                continue
             st.session_state[f"comparison_{field}"] = st.session_state[f"base_{field}"]
 
 
@@ -108,7 +123,7 @@ with st.sidebar:
         )
         fixed = st.number_input("Fixed O&M (£m/year)", min_value=0.0, value=12.0)
         variable = st.number_input(
-            "Variable O&M (£/running hour)", min_value=0.0, value=350.0
+            "Variable O&M (£/billable hour)", min_value=0.0, value=350.0
         )
     with st.expander("Carbon, discounting and capture"):
         intensity = st.number_input(
@@ -148,7 +163,7 @@ plant = PlantSpec(
 base, comparison = st.columns(2)
 with base:
     st.subheader("Base case")
-    base_case = scenario_inputs("base", start, lifetime)
+    base_case = scenario_inputs("base", start, lifetime, availability)
 with comparison:
     st.subheader("Comparison")
     copy_base = st.checkbox(
@@ -158,7 +173,9 @@ with comparison:
         on_change=copy_comparison_defaults,
     )
     alternative = (
-        base_case if copy_base else scenario_inputs("comparison", start, lifetime)
+        base_case
+        if copy_base
+        else scenario_inputs("comparison", start, lifetime, availability)
     )
     same_rate = st.checkbox("Use base discount rate", value=True)
     alt_rate = (

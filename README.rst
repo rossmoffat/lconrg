@@ -117,3 +117,9 @@ The JSON input uses the same units as the Python API. Fractions such as
 load factor and discount rate are written as decimals. You can replace a
 constant operating assumption with a mapping of year to value. Use
 ``--csv`` to export the annual cashflow ledger for every case in the run.
+
+Load factor is average output as a fraction of rated output during available
+hours. At 60% load and 90% availability, the annual capacity factor is 54%.
+Variable O&M defaults to equivalent full-load hours. Supply
+``actual_operating_hours`` in Python or JSON, or enable actual hours in the
+wizard or Streamlit, to bill by clock hours instead.

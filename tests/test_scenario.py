@@ -124,3 +124,19 @@ def test_reference_lcoe_and_capacity_cost():
     assert pd.isna(result.annual_lcoe_gbp_per_mwh.loc[2031])
     fixed_cost = (99 + 30 / 1.1 + 20 / 1.21) / (1000 / 1.1 + 1000 / 1.21)
     assert result.annualized_fixed_cost_gbp_per_kw_year == pytest.approx(fixed_cost)
+
+
+def test_actual_hours_change_hourly_cost_without_changing_generation():
+    plant = PlantSpec(1, 0.5, 2030, 1, variable_opex_gbp_per_hour=10)
+    finance = FinancialAssumptions(2030, 0)
+    default = calculate_lcoe(plant, Scenario(0.5, hours_in_year=1000), finance)
+    actual = calculate_lcoe(
+        plant, Scenario(0.5, hours_in_year=1000, actual_operating_hours=1000), finance
+    )
+    assert actual.annual_cashflows.loc[2030, "generation_mwh"] == 500
+    assert default.annual_cashflows.loc[2030, "variable_opex_gbp"] == 5000
+    assert actual.annual_cashflows.loc[2030, "variable_opex_gbp"] == 10000
+    with pytest.raises(ValueError, match="Actual operating hours in 2030"):
+        calculate_lcoe(
+            plant, Scenario(0.5, hours_in_year=1000, actual_operating_hours=499), finance
+        )
