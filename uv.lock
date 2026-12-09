@@ -832,8 +832,11 @@ name = "lconrg"
 version = "2024.5.26"
 source = { editable = "." }
 dependencies = [
+    { name = "click", version = "8.1.8", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10'" },
+    { name = "click", version = "8.5.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10'" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "rich" },
 ]
 
 [package.dev-dependencies]
@@ -878,8 +881,10 @@ quality = [
 
 [package.metadata]
 requires-dist = [
+    { name = "click", specifier = ">=8.1.8,<9" },
     { name = "numpy", specifier = ">=1.22,<2" },
     { name = "pandas", specifier = ">=1.4.1,<2" },
+    { name = "rich", specifier = ">=13.9,<16" },
 ]
 
 [package.metadata.requires-dev]
@@ -921,7 +926,6 @@ version = "1.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pyyaml", version = "6.0.3", source = { registry = "https://pypi.org/simple" } },
-    { name = "pyyaml", version = "6.0.4", source = { registry = "https://pypi.org/simple" }, marker = "python_version < '0'" },
     { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/02/c0/098e5c91ff1537f00c85a6438b6cb1863d17144680cc91f47c87f104a200/libcst-1.9.0.tar.gz", hash = "sha256:087b58a9afe076bb08e2d726478e1f16cb928d67ffa9092817e033c335de522a", size = 914739, upload-time = "2026-07-29T21:28:43.153Z" }
