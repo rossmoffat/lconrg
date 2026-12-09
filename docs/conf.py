@@ -2,7 +2,7 @@
 
 project = "LCONRG"
 author = "Ross Moffat"
-copyright = f"2022, {author}"
+copyright = f"2022–2026, {author}"
 extensions = [
     "sphinx.ext.doctest",
     "sphinx.ext.autodoc",

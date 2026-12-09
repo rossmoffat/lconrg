@@ -1,9 +1,22 @@
-src/lconrg/Untitled-1.py
-__pycache__
-coverage.xml
-.vscode
-.DS_store
-
+# Python
+__pycache__/
 .venv/
+
+# Tooling caches
 .nox/
-/dist/release/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Test and coverage output
+.coverage
+.coverage.*
+coverage.xml
+
+# Build output
+dist/
+docs/_build/
+
+# Editors and OS
+.vscode/
+.DS_Store
