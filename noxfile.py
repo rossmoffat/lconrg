@@ -82,7 +82,9 @@ def xdoctest(session: Session) -> None:
 def docs(session: Session) -> None:
     """Build the Sphinx documentation."""
     install_locked(session, "docs")
-    session.run("sphinx-build", "docs", "docs/_build", *session.posargs)
+    session.run(
+        "sphinx-build", "-W", "--keep-going", "docs", "docs/_build", *session.posargs
+    )
 
 
 @nox.session(python="3.12")
