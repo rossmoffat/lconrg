@@ -1,6 +1,6 @@
 [project]
 name = "lconrg-uk"
-version = "2026.12.10"
+version = "2026.12.11"
 description = "Levelised cost of energy calculator"
 readme = "README.rst"
 license = "MIT"
