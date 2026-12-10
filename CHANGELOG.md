@@ -24,6 +24,9 @@ and this project uses calendar versioning.
 - CI: runs on pull requests, merges coverage into the test workflow,
   requires 70% coverage, adds a weekly dependency audit and Dependabot,
   and pins every GitHub Action to a commit SHA.
+- Releases: the release workflow checks that the tag matches the project
+  version, runs the full test suite, and publishes to PyPI with trusted
+  publishing from a protected `pypi` environment instead of an API token.
 
 ### Security
 

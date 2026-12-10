@@ -2,17 +2,55 @@ name: Release
 on:
   release:
     types: [published]
+
+permissions:
+  contents: read
+
 jobs:
-  release:
+  verify:
     runs-on: ubuntu-latest
+    name: Check tag matches version
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.13"
           python-version: "3.12"
-      - run: uv run --locked pytest
-      - run: uv build --python 3.12 --out-dir dist/release
-      - run: uv publish dist/release/*
+      - name: Compare the release tag with project.version
         env:
-          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(uv version --short)"
+          if [ "${TAG#v}" != "$version" ]; then
+            echo "::error::Release tag '$TAG' does not match project version '$version'."
+            exit 1
+          fi
+          echo "Releasing version $version."
+
+  test:
+    name: Test
+    uses: ./.github/workflows/tests.yml
+    secrets: inherit
+
+  publish:
+    needs: [verify, test]
+    runs-on: ubuntu-latest
+    name: Build and publish to PyPI
+    environment:
+      name: pypi
+      url: https://pypi.org/project/lconrg/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.12"
+      - run: uv build --out-dir dist
+      - run: uv publish --trusted-publishing always dist/*
