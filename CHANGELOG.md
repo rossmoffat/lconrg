@@ -7,6 +7,12 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+### Added
+
+- Reuse annual fuel, carbon and CO₂ transport and storage prices from a market
+  CSV in Python, CLI JSON cases and Streamlit. Each forecast declares one
+  monetary basis and can cover plants with different operating years.
+
 ### Changed
 
 - lconrg now supports pandas 3 as well as pandas 2.2 and later. CI tests

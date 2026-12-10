@@ -18,6 +18,21 @@ Scenario API
 
 .. autoclass:: lconrg.LCOEResult
 
+Case and market forecast files
+------------------------------
+
+See :ref:`shared-market-forecast` for a worked example using the same CSV in
+a JSON case, Python and Streamlit.
+
+.. autofunction:: lconrg.load_case
+
+.. autoclass:: lconrg.Case
+
+.. autofunction:: lconrg.load_market_profile
+
+.. autoclass:: lconrg.MarketProfile
+   :members: apply
+
 Legacy Plant API (deprecated)
 -----------------------------
 

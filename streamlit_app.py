@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from math import isfinite
 from typing import IO, Any, TypedDict
 
 import pandas as pd
 import streamlit as st
+from streamlit.runtime.uploaded_file_manager import UploadedFile
 
 from lconrg import (
     FinancialAssumptions,
@@ -16,6 +18,7 @@ from lconrg import (
     Scenario,
     calculate_lcoe,
 )
+from lconrg.market import MarketProfile, load_market_profile
 from lconrg.scenario import (
     COST_LABELS,
     LIFECYCLE_COSTS,
@@ -103,21 +106,71 @@ def live_input(
     )
 
 
-def scenario_inputs(key: str, start: int, lifetime: int) -> Scenario | None:
-    """Render operating inputs for one case and return its scenario."""
+MarketInputs = tuple[Scenario, MarketProfile | None]
+MARKET_LABELS = {
+    "fuel_price_gbp_per_mwh": "Fuel (£/MWh HHV)",
+    "carbon_price_gbp_per_tonne": "Carbon (£/tCO₂ emitted)",
+    "co2_transport_storage_gbp_per_tonne": "Transport and storage (£/tCO₂ captured)",
+}
+
+
+def market_uploader(key: str) -> UploadedFile | None:
+    """Select a market forecast to apply to the case's operating years."""
+    return st.file_uploader(
+        "Market forecast CSV",
+        type="csv",
+        key=f"{key}_market_upload",
+        help="Use year, price_basis, price_base_year and one or more market prices.",
+    )
+
+
+def market_inputs(
+    upload: UploadedFile, start: int, lifetime: int, profiles: Mapping[str, pd.Series]
+) -> MarketProfile:
+    """Select and preview this case's prices, rejecting competing uploaded columns."""
+    upload.seek(0)
+    market = load_market_profile(upload, start_year=start, lifetime_years=lifetime)
+    overlap = sorted(market.prices.keys() & profiles.keys())
+    if overlap:
+        raise ValueError(
+            f"{upload.name}: both CSV files supply {', '.join(overlap)}. "
+            "Supply each price in a single file."
+        )
+    basis = (
+        f"real ({market.price_base_year} GBP)"
+        if market.price_basis == "real"
+        else "nominal (each year's GBP)"
+    )
+    st.caption(f"{upload.name} · {basis} · {start}–{start + lifetime - 1}")
+    preview = pd.DataFrame(market.prices).rename(columns=MARKET_LABELS).sort_index()
+    st.dataframe(preview.rename_axis("Year"))
+    return market
+
+
+def scenario_inputs(
+    key: str, start: int, lifetime: int, market_upload: UploadedFile | None
+) -> MarketInputs | None:
+    """Collect scalar and uploaded assumptions for one case's operating window."""
+    market = None
     with st.expander("Annual profiles"):
         st.caption(
             "Uploaded columns replace constant inputs. Use load factors from 0 to 1."
         )
         upload = st.file_uploader("Annual profile CSV", type="csv", key=f"{key}_upload")
         template_slot = st.empty()
-        try:
-            profiles = read_profiles(upload) if upload is not None else {}
-        except (ValueError, TypeError) as exc:
-            st.error(str(exc))
-            profiles = None
+
+    try:
+        profiles = read_profiles(upload) if upload is not None else {}
+        if market_upload is not None:
+            market = market_inputs(market_upload, start, lifetime, profiles)
+    except (ValueError, OSError, TypeError) as exc:
+        st.error(str(exc))
+        profiles = None
 
     def overridden(field: str, label: str) -> bool:
+        if market is not None and field in market.prices:
+            st.caption(f"{label} · Using market forecast.")
+            return True
         active = profiles is not None and field in profiles
         if active:
             st.caption(
@@ -194,15 +247,18 @@ def scenario_inputs(key: str, start: int, lifetime: int) -> Scenario | None:
     if profiles is None:
         return None
     inputs: dict[str, Any] = {**values, **profiles}
-    return Scenario(**inputs)
+    return Scenario(**inputs), market
 
 
 def calculate_case(
-    plant: PlantSpec, case: Scenario | None, finance: FinancialAssumptions
+    plant: PlantSpec, inputs: MarketInputs | None, finance: FinancialAssumptions
 ) -> LCOEResult | None:
     """Calculate a case, showing validation errors instead of raising."""
-    if case is not None:
+    if inputs is not None:
+        case, market = inputs
         try:
+            if market is not None:
+                case, finance = market.apply(case, finance)
             result = calculate_lcoe(plant, case, finance)
         except ValueError as exc:
             st.error(str(exc))
@@ -451,7 +507,8 @@ plant = PlantSpec(
 
 with base_inputs_column:
     st.subheader("Base case operating assumptions")
-    base_case = scenario_inputs("base", start, lifetime)
+    base_upload = market_uploader("base")
+    base_case = scenario_inputs("base", start, lifetime, base_upload)
 with base_result_column:
     st.subheader("Base case result")
     base_result = calculate_case(
@@ -480,7 +537,7 @@ with base_result_column:
 comparison_result = None
 if st.checkbox("Compare a second case"):
     st.caption(
-        "Both cases share the plant, cost schedule, discount base year "
+        "Cases share plant characteristics, cost schedules, the discount base year "
         "and inflation settings."
     )
     copy_base = st.checkbox(
@@ -489,9 +546,28 @@ if st.checkbox("Compare a second case"):
         key="copy_base",
         on_change=copy_comparison_defaults,
     )
-    alternative = (
-        base_case if copy_base else scenario_inputs("comparison", start, lifetime)
-    )
+    comparison_plant = plant
+    alternative = base_case
+    if not copy_base:
+        row = st.columns(2)
+        alt_start = row[0].number_input(
+            "Comparison first operating year", MIN_YEAR, MAX_YEAR, start
+        )
+        alt_lifetime = row[1].number_input(
+            "Comparison operating life", 1, 100, lifetime
+        )
+        comparison_plant = replace(
+            plant, start_year=alt_start, lifetime_years=alt_lifetime
+        )
+        use_base_market = base_upload is not None and st.checkbox(
+            "Use base market forecast", value=True, key="reuse_market"
+        )
+        comparison_upload = (
+            base_upload if use_base_market else market_uploader("comparison")
+        )
+        alternative = scenario_inputs(
+            "comparison", alt_start, alt_lifetime, comparison_upload
+        )
     same_rate = st.checkbox("Use base discount rate", value=True)
     alt_rate = (
         base_rate
@@ -499,7 +575,7 @@ if st.checkbox("Compare a second case"):
         else st.number_input("Comparison discount rate (%)", -99.0, 100.0, 8.0)
     )
     comparison_result = calculate_case(
-        plant,
+        comparison_plant,
         alternative,
         FinancialAssumptions(base_year, alt_rate / 100, **finance_options),
     )

@@ -1,10 +1,8 @@
 """Terminal interface for the LCOE scenario calculator."""
 
 import json
-from collections.abc import Iterable
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Any
 
 import click
 import numpy as np
@@ -15,6 +13,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import FinancialAssumptions, LCOEResult, PlantSpec, Scenario, __version__
+from .case import Case, load_case
 from .scenario import (
     COST_LABELS,
     MAX_YEAR,
@@ -28,15 +27,6 @@ PRICE_LABELS = {
     "carbon_price_gbp_per_tonne": "carbon",
     "co2_transport_storage_gbp_per_tonne": "CO₂ transport and storage",
 }
-
-
-@dataclass(frozen=True)
-class Case:
-    """Inputs for a reproducible CLI calculation."""
-
-    plant: PlantSpec
-    scenario: Scenario
-    financial: FinancialAssumptions
 
 
 def _example() -> Case:
@@ -60,52 +50,6 @@ def _example() -> Case:
         ),
         FinancialAssumptions(base_year=2029, discount_rate=0.08),
     )
-
-
-def _unique_json_keys(pairs: Iterable[tuple[str, Any]]) -> dict[str, Any]:
-    values = {}
-    for key, value in pairs:
-        if key in values:
-            raise ValueError(f"Repeated JSON key: {key!r}.")
-        values[key] = value
-    return values
-
-
-def _read_case(path: Path) -> Case:
-    try:
-        data = json.loads(
-            path.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_keys
-        )
-        if not isinstance(data, dict) or set(data) != {
-            "plant",
-            "scenario",
-            "financial",
-        }:
-            raise ValueError("Expected plant, scenario and financial sections.")
-        for section_name, section in data.items():
-            if not isinstance(section, dict):
-                raise ValueError("Each section must be a JSON object.")
-            for field, value in section.items():
-                if section_name != "financial" and isinstance(value, dict):
-                    years = {}
-                    for key, item in value.items():
-                        year = int(key)
-                        if year in years:
-                            raise ValueError(
-                                f"{field} has more than one value for {year}."
-                            )
-                        years[year] = item
-                    section[field] = years
-        plant = PlantSpec(**data["plant"])
-        if not isinstance(plant.capital_cost_gbp, dict):
-            raise ValueError("capital_cost_gbp must map years to amounts.")
-        return Case(
-            plant,
-            Scenario(**data["scenario"]),
-            FinancialAssumptions(**data["financial"]),
-        )
-    except (OSError, ValueError, TypeError) as exc:
-        raise click.ClickException(f"{path}: {exc}") from exc
 
 
 def _evaluate(case: Case, name: str) -> LCOEResult:
@@ -306,10 +250,17 @@ def example() -> None:
     "--json", "as_json", is_flag=True, help="Print the results as JSON for scripts."
 )
 def run(case: Path, compare: Path | None, csv_path: Path | None, as_json: bool) -> None:
-    """Calculate LCOE from a saved JSON CASE."""
-    _report(
-        _read_case(case), _read_case(compare) if compare else None, csv_path, as_json
-    )
+    """Calculate LCOE from a saved JSON CASE.
+
+    Set scenario.market_data_csv in the case to load a shared forecast.
+    Relative paths are resolved against the JSON file's directory.
+    """
+    try:
+        base = load_case(case)
+        comparison = load_case(compare) if compare else None
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    _report(base, comparison, csv_path, as_json)
 
 
 def _capital_schedule(value: str) -> dict[int, float]:

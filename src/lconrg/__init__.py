@@ -8,6 +8,8 @@ try:
 except PackageNotFoundError:  # pragma: no cover
     __version__ = "unknown"
 
+from .case import Case, load_case
+from .market import MarketProfile, load_market_profile
 from .scenario import (
     FinancialAssumptions,
     LCOEResult,
@@ -17,9 +19,13 @@ from .scenario import (
 )
 
 __all__ = [
+    "Case",
     "FinancialAssumptions",
     "LCOEResult",
+    "MarketProfile",
     "PlantSpec",
     "Scenario",
     "calculate_lcoe",
+    "load_case",
+    "load_market_profile",
 ]
