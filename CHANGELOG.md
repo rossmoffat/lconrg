@@ -7,6 +7,8 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+## [2026.12.11]
+
 ### Added
 
 - Reuse annual fuel, carbon and CO₂ transport and storage prices from a market
@@ -108,4 +110,5 @@ command is still `lconrg`. Releases up to 2024.5.26 remain on PyPI as
   It previously rejected values such as `20.5` as not an integer.
 - The Read the Docs badge in the README now points to the `lconrg` project.
 
+[2026.12.11]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.11
 [2026.12.10]: https://github.com/rossmoffat/lconrg/releases/tag/2026.12.10
