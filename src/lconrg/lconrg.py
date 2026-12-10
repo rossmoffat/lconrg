@@ -1,7 +1,16 @@
-"""Levelised Cost of eNeRGy."""
+"""Legacy Plant API for the Levelised Cost of eNeRGy.
 
+.. deprecated::
+   ``Plant`` and ``present_value_factor`` are deprecated and will be removed
+   in a future major release. Use :func:`lconrg.calculate_lcoe` with
+   :class:`lconrg.PlantSpec`, :class:`lconrg.Scenario` and
+   :class:`lconrg.FinancialAssumptions` instead.
+"""
+
+import warnings
 from collections import namedtuple
 from datetime import date
+from numbers import Real
 from typing import Any
 
 import numpy as np
@@ -25,8 +34,28 @@ NDArrayInt = npt.NDArray[np.int32]
 LegacyProfile = float | tuple[NDArrayDate, NDArrayFloat] | pd.Series
 
 
+PLANT_DEPRECATION = (
+    "Plant is deprecated and will be removed in a future major release; "
+    "use lconrg.calculate_lcoe with PlantSpec/Scenario/FinancialAssumptions."
+)
+PRESENT_VALUE_DEPRECATION = (
+    "present_value_factor is deprecated and will be removed in a future major "
+    "release; use lconrg.calculate_lcoe, whose annual_cashflows include the "
+    "discount factor."
+)
+
+
 class Plant:
-    """A class to hold the information about the plant being modelled."""
+    """A class to hold the information about the plant being modelled.
+
+    .. deprecated::
+       Use :func:`lconrg.calculate_lcoe` with :class:`lconrg.PlantSpec`,
+       :class:`lconrg.Scenario` and :class:`lconrg.FinancialAssumptions`.
+       ``Plant`` will be removed in a future major release.
+
+    Inputs are checked when the plant is created. Changing attributes
+    afterwards bypasses those checks.
+    """
 
     def __init__(
         self,
@@ -93,16 +122,18 @@ class Plant:
             Where the HHV Efficiency or Availability Factor is negative or
             greater than 1
         """
-        # TODO: refactor below to ensure that changing the value subsequently is caught.
+        warnings.warn(PLANT_DEPRECATION, DeprecationWarning, stacklevel=2)
         if not 0 <= hhv_eff <= 1:
             raise ValueError("hhv_eff is out of range!")
 
-        if type(availability) is float:
-            if not 0 <= availability <= 1:
-                raise ValueError("Availability factor is out of range!")
-        elif type(availability) is dict:
-            if not all(0 < x < 1 for x in availability.values()):
-                raise ValueError("Availability factor is out of range!")
+        if isinstance(availability, dict):
+            factors = list(availability.values())
+        elif isinstance(availability, Real) and not isinstance(availability, bool):
+            factors = [availability]
+        else:
+            factors = []  # build_profile raises TypeError for other types.
+        if not all(0 <= factor <= 1 for factor in factors):
+            raise ValueError("Availability factor is out of range!")
 
         self.fuel = fuel
         self.hhv_eff = hhv_eff
@@ -804,7 +835,16 @@ class Plant:
         Returns
         -------
         Tuple
-            Calculated Levelised Cost of Energy.
+            Calculated Levelised Cost of Energy, as a named tuple with
+            fields in GBP/MWh (``*_gbp_mwh``) and GBP/kW-year (``*_gbp_kw``).
+
+        Notes
+        -----
+        The ``lrmc_*`` fields are capital plus fixed O&M, and the ``srmc_*``
+        fields are the variable components: variable O&M, fuel, carbon
+        emissions and CO2 storage. This split differs from the usual
+        economic meaning of long-run and short-run marginal cost, where the
+        long-run figure would include the variable costs too.
         """
         scenario = self._legacy_scenario(
             load_factors,
@@ -954,6 +994,10 @@ def present_value_factor(
     """
     Create an annual discount factor profile.
 
+    .. deprecated::
+       Use :func:`lconrg.calculate_lcoe`; its ``annual_cashflows`` include
+       the discount factor for every year.
+
     Parameters
     ----------
     base_date: date
@@ -969,6 +1013,7 @@ def present_value_factor(
         A pair of numpy arrays, the first representing the date and the second
         the corresponding discount factor.
     """
+    warnings.warn(PRESENT_VALUE_DEPRECATION, DeprecationWarning, stacklevel=2)
     date_range: NDArrayDate = np.arange(
         np.datetime64(base_date, "Y"),
         np.datetime64(base_date, "Y") + np.timedelta64(no_of_years, "Y"),

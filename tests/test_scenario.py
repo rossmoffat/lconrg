@@ -8,6 +8,11 @@ import pytest
 from lconrg import FinancialAssumptions, PlantSpec, Scenario, calculate_lcoe
 from lconrg.lconrg import Plant
 
+# The legacy Plant API is deprecated; these tests still cover its behaviour.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:(Plant|present_value_factor) is deprecated:DeprecationWarning"
+)
+
 
 def test_discounted_ledger_matches_hand_calculation():
     plant = PlantSpec(

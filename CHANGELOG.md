@@ -7,6 +7,13 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+### Deprecated
+
+- `lconrg.lconrg.Plant` and `present_value_factor` now emit a
+  `DeprecationWarning` and will be removed in a future major release. Use
+  `calculate_lcoe` with `PlantSpec`, `Scenario` and `FinancialAssumptions`.
+  The README shows how to migrate.
+
 ### Removed
 
 - **Breaking:** Python 3.9 and 3.10 are no longer supported. lconrg now
@@ -45,6 +52,9 @@ and this project uses calendar versioning.
 
 ### Fixed
 
+- `Plant` now checks integer availability values, so values such as `5` are
+  rejected when the plant is created, and accepts year-by-year availability
+  of exactly 0 or 1, which it previously rejected.
 - `lconrg wizard` now accepts decimal CO₂ transport and storage prices.
   It previously rejected values such as `20.5` as not an integer.
 - The Read the Docs badge in the README now points to the `lconrg` project.

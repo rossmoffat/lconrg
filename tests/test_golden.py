@@ -182,9 +182,9 @@ def _scenario_values(name):
 
 
 def _legacy_values():
-    plant = _legacy_plant()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
+        plant = _legacy_plant()
         result = plant.calculate_lcoe(*LEGACY_ARGS)
         annual = plant.calculate_annual_lcoe(*LEGACY_ARGS).dropna()
     values = {f"lcoe.{key}": value for key, value in result._asdict().items()}

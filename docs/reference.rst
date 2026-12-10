@@ -18,15 +18,15 @@ Scenario API
 
 .. autoclass:: lconrg.LCOEResult
 
-Legacy Plant API
-----------------
+Legacy Plant API (deprecated)
+-----------------------------
 
-.. note::
-
-   The ``Plant`` class predates the scenario API and uses kGBP inputs and
-   outputs. New code should use :func:`lconrg.calculate_lcoe`.
+.. deprecated::
+   ``Plant`` and ``present_value_factor`` are deprecated and will be removed
+   in a future major release. They predate the scenario API and use kGBP
+   inputs and outputs. Use :func:`lconrg.calculate_lcoe` instead.
    ``Plant.calculate_scenario`` runs the scenario calculator with an
-   existing plant's inputs.
+   existing plant's inputs while you migrate.
 
 .. automodule:: lconrg.lconrg
    :members:
