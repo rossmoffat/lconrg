@@ -12,10 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     name: Dependency audit
     steps:
-      - uses: actions/checkout@v4.1.6
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.13.9"
           python-version: "3.12"
