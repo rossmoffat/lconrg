@@ -35,7 +35,7 @@ lint = [
     "ruff>=0.17,<0.18",
 ]
 quality = [
-    "mypy>=1.11,<2",
+    "mypy>=2.4.1,<3",
     "pandas-stubs>=2.2,<3",
     "pip-audit>=2,<3",
     "xdoctest>=1.1,<2",
