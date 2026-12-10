@@ -82,6 +82,15 @@ Use ``uv run --locked nox --list`` to list the optional lint, format,
 type-check, audit and documentation sessions. Install the pre-commit hooks
 with ``pre-commit install`` to run ruff on each commit.
 
+Releasing
+~~~~~~~~~
+
+Set ``project.version`` in ``pyproject.toml``, merge, then publish a GitHub
+release whose tag equals that version (a leading ``v`` is allowed). The
+release workflow checks the tag, runs the full test suite and publishes to
+PyPI with trusted publishing once a maintainer approves the ``pypi``
+environment. No API token is stored in the repository.
+
 Streamlit app
 -------------
 
