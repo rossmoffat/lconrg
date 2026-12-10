@@ -82,3 +82,16 @@ convention = "numpy"
 [tool.pytest.ini_options]
 # Treat warnings as errors so deprecations surface before they break.
 filterwarnings = ["error"]
+
+[tool.mypy]
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["lconrg.scenario", "lconrg.cli"]
+disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["nox.*"]
+ignore_missing_imports = true

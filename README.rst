@@ -72,6 +72,12 @@ version. Lint and format with ruff:
    uv run --locked --group lint ruff check .
    uv run --locked --group lint ruff format .
 
+Type-check with mypy:
+
+.. code-block:: console
+
+   uv run --locked --group quality --group app mypy src noxfile.py docs/conf.py streamlit_app.py
+
 Use ``uv run --locked nox --list`` to list the optional lint, format,
 type-check, audit and documentation sessions. Install the pre-commit hooks
 with ``pre-commit install`` to run ruff on each commit.

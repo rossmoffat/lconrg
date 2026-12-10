@@ -19,9 +19,13 @@ and this project uses calendar versioning.
   Streamlit 1.50 or later. Results are unchanged.
 - Development: ruff replaces flake8, black and their plugins for linting
   and formatting, and CI now runs a lint job.
+- Development: mypy settings moved into `pyproject.toml`, the code
+  type-checks cleanly, and CI now runs a type-check job.
 
 ### Fixed
 
+- `lconrg wizard` now accepts decimal CO₂ transport and storage prices.
+  It previously rejected values such as `20.5` as not an integer.
 - The Read the Docs badge in the README now points to the `lconrg` project.
 
 ### Removed

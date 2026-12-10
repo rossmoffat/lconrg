@@ -355,11 +355,9 @@ def wizard(
             border_style="cyan",
         )
     )
-    lifecycle = {
-        "major_maintenance_gbp": _capital_schedule(major_maintenance),
-        "decommissioning_gbp": _capital_schedule(decommissioning),
-        "residual_value_gbp": _capital_schedule(residual_value),
-    }
+    maintenance_gbp = _capital_schedule(major_maintenance)
+    decommissioning_gbp = _capital_schedule(decommissioning)
+    residual_value_gbp = _capital_schedule(residual_value)
     defaults = _example()
     click.secho("Plant and costs", fg="cyan", bold=True)
     capacity = click.prompt(
@@ -416,7 +414,8 @@ def wizard(
     carbon_price = click.prompt("Carbon price (£/tCO₂)", default=65.0)
     storage = click.prompt(
         "CO₂ transport and storage (£/tCO₂)",
-        default=defaults.scenario.co2_transport_storage_gbp_per_tonne,
+        default=10.0,
+        type=float,
     )
     hours = click.prompt("Hours per year", default=8760, type=click.IntRange(1, 8784))
     click.secho("\nFinancing", fg="cyan", bold=True)
@@ -438,7 +437,9 @@ def wizard(
             variable_opex_gbp_per_mwh=variable,
             fuel_carbon_intensity_t_per_mwh=intensity,
             carbon_capture_rate=capture / 100,
-            **lifecycle,
+            major_maintenance_gbp=maintenance_gbp,
+            decommissioning_gbp=decommissioning_gbp,
+            residual_value_gbp=residual_value_gbp,
         ),
         Scenario(
             load_factor=load / 100,

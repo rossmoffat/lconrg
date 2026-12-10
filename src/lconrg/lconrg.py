@@ -122,7 +122,7 @@ class Plant:
         self.fuel_carbon_intensity = fuel_carbon_intensity
         self.carbon_capture_rate = carbon_capture_rate
         self.date_range = np.arange(
-            self.cod,
+            np.datetime64(self.cod, "Y"),
             np.datetime64(self.cod, "Y") + np.timedelta64(self.lifetime, "Y"),
             dtype="datetime64[Y]",
         )
@@ -300,7 +300,7 @@ class Plant:
             The input type is neither a float, nor a Tuple.
         """
         date_range = np.arange(
-            start_date,
+            np.datetime64(start_date, "Y"),
             np.datetime64(start_date, "Y") + np.timedelta64(years, "Y"),
             dtype="datetime64[Y]",
         )
@@ -970,7 +970,7 @@ def present_value_factor(
         the corresponding discount factor.
     """
     date_range: NDArrayDate = np.arange(
-        base_date,
+        np.datetime64(base_date, "Y"),
         np.datetime64(base_date, "Y") + np.timedelta64(no_of_years, "Y"),
         dtype="datetime64[Y]",
     )
