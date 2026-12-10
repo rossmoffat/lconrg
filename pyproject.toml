@@ -1,6 +1,6 @@
 [project]
-name = "lconrg"
-version = "2024.5.26"
+name = "lconrg-uk"
+version = "2026.12.10"
 description = "Levelised cost of energy calculator"
 readme = "README.rst"
 license = "MIT"
@@ -45,6 +45,10 @@ quality = [
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# The distribution is lconrg-uk on PyPI; the import package stays lconrg.
+module-name = "lconrg"
 
 [tool.coverage.paths]
 source = ["src", "*/site-packages"]

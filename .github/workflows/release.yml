@@ -40,7 +40,7 @@ jobs:
     name: Build and publish to PyPI
     environment:
       name: pypi
-      url: https://pypi.org/project/lconrg/
+      url: https://pypi.org/project/lconrg-uk/
     permissions:
       contents: read
       id-token: write

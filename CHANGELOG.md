@@ -7,18 +7,27 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+## [2026.12.10] - 2026-12-10
+
+**Breaking:** the package is now published on PyPI as `lconrg-uk`. Install
+it with `pip install lconrg-uk`. It still imports as `lconrg` and the
+command is still `lconrg`. Releases up to 2024.5.26 remain on PyPI as
+`lconrg`, which is no longer updated.
+
+### Removed
+
+- **Breaking:** Python 3.9 and 3.10 are no longer supported. lconrg now
+  requires Python 3.11, 3.12 or 3.13. Users on older Python versions can
+  keep using `pip install "lconrg==2024.5.26"`.
+- Build artifacts (`dist/`) and coverage data (`.coverage`) are no longer
+  tracked in git.
+
 ### Deprecated
 
 - `lconrg.lconrg.Plant` and `present_value_factor` now emit a
   `DeprecationWarning` and will be removed in a future major release. Use
   `calculate_lcoe` with `PlantSpec`, `Scenario` and `FinancialAssumptions`.
   The README shows how to migrate.
-
-### Removed
-
-- **Breaking:** Python 3.9 and 3.10 are no longer supported. lconrg now
-  requires Python 3.11, 3.12 or 3.13. Users on older Python versions can
-  keep using release 2024.5.26.
 
 ### Added
 
@@ -87,7 +96,4 @@ and this project uses calendar versioning.
   It previously rejected values such as `20.5` as not an integer.
 - The Read the Docs badge in the README now points to the `lconrg` project.
 
-### Removed
-
-- Build artifacts (`dist/`) and coverage data (`.coverage`) are no longer
-  tracked in git.
+[2026.12.10]: https://github.com/rossmoffat/lconrg/releases/tag/2026.12.10
