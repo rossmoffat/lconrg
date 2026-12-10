@@ -110,11 +110,11 @@ def _plain(output):
     return " ".join(output.split())
 
 
-def test_demo_labels_annualized_capital_and_fixed_om():
+def test_demo_labels_annualised_capital_and_fixed_om():
     result = CliRunner().invoke(main, ["demo"])
     assert result.exit_code == 0, result.output
     output = _plain(result.output)
-    assert "Base annualized capital + fixed O&M: £83.52/kW-year" in output
+    assert "Base annualised capital + fixed O&M: £83.52/kW-year" in output
     assert "negative" not in output
 
 

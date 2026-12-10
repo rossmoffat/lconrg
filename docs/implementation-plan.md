@@ -302,11 +302,11 @@ Change any of these only after the maintainer agrees.
 
 **Tasks**
 - **Leave the calculation and the field name `annualized_fixed_cost_gbp_per_kw_year` unchanged**, so the API does not break.
-- Update the `LCOEResult` docstring and `_annualized_fixed_cost` to say the figure is the annualized **capital and fixed O&M** cost. It excludes major maintenance, decommissioning, residual value, variable costs and fuel.
+- Update the `LCOEResult` docstring and `_annualised_fixed_cost` to say the figure is the annualised **capital and fixed O&M** cost. It excludes major maintenance, decommissioning, residual value, variable costs and fuel.
 - Change the CLI JSON summary key. Pick one option and state which in the PR:
-  - Keep the existing key and add `"annualized_fixed_cost_scope": "capital_and_fixed_opex"`, **or**
+  - Keep the existing key and add `"annualised_fixed_cost_scope": "capital_and_fixed_opex"`, **or**
   - Leave the key alone and only update the documentation.
-- Change every user-facing label (CLI table and footer, Streamlit metric if one is shown, README) to "Annualized capital + fixed O&M (£/kW-year)".
+- Change every user-facing label (CLI table and footer, Streamlit metric if one is shown, README) to "Annualised capital + fixed O&M (£/kW-year)".
 - Negative prices:
   - README: add a short note that negative fuel, carbon and CO₂ storage prices are accepted, because they occur in some markets, and can give a negative LCOE.
   - CLI `_show`: print a dim note when any price input in a case is negative, whether a single value or any year of a profile.

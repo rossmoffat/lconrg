@@ -22,7 +22,7 @@ from .scenario import (
     LCOEResult,
     PlantSpec,
     Scenario,
-    _annualized_fixed_cost,
+    _annualised_fixed_cost,
     _build_ledger,
     _year,
     calculate_lcoe,
@@ -958,9 +958,9 @@ class Plant:
         return annual.rename(None)
 
     def calculate_kw_cost(self) -> float:
-        """Return annualized capital and fixed operating cost in GBP/kW-year."""
+        """Return annualised capital and fixed operating cost in GBP/kW-year."""
         ledger = _build_ledger(self._plant_spec(), Scenario(0), self._finance())
-        return _annualized_fixed_cost(ledger)
+        return _annualised_fixed_cost(ledger)
 
     def pd_series_to_daterange_tuple(
         self, series: pd.Series

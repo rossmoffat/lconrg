@@ -206,7 +206,7 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
         energy = ledger.discounted_generation_mwh.sum() / 1000
         console.print(f"{label} discounted generation: {energy:,.1f} GWh", style="dim")
         console.print(
-            f"{label} annualized capital + fixed O&M: "
+            f"{label} annualised capital + fixed O&M: "
             f"£{result.annualized_fixed_cost_gbp_per_kw_year:,.2f}/kW-year",
             style="dim",
         )

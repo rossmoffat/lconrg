@@ -67,10 +67,10 @@ producing years in proportion to their discounted generation. As a result,
 the generation-weighted average of the annual LCOE equals the lifetime
 LCOE.
 
-Annualized capital + fixed O&M
+Annualised capital + fixed O&M
 ------------------------------
 
-``annualized_fixed_cost_gbp_per_kw_year`` reports the annualized capital +
+``annualized_fixed_cost_gbp_per_kw_year`` reports the annualised capital +
 fixed O&M (£/kW-year): discounted capital and fixed O&M divided by
 discounted capacity-years. It covers capital and fixed O&M only. Major
 maintenance, decommissioning, residual value, variable O&M, fuel, carbon

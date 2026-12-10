@@ -22,7 +22,7 @@ and this project uses calendar versioning.
 
 ### Added
 
-- The CLI report shows each case's annualized capital + fixed O&M in
+- The CLI report shows each case's annualised capital + fixed O&M in
   £/kW-year, and both the CLI and the Streamlit app show a note when a case
   uses a negative fuel, carbon or CO₂ transport and storage price in any
   year.
@@ -44,10 +44,12 @@ and this project uses calendar versioning.
 
 ### Documentation
 
-- The annualized £/kW-year result is now labelled "annualized capital +
+- The annualised £/kW-year result is now labelled "annualised capital +
   fixed O&M" in the docstrings, README and methodology, which state the
   costs it excludes. The field `annualized_fixed_cost_gbp_per_kw_year`
   and its value are unchanged.
+- User-facing text uses British spelling throughout ("annualised",
+  "behaviour", "Licence").
 - The README and methodology note that negative fuel, carbon and CO₂
   transport and storage prices are accepted and can give a negative LCOE.
 

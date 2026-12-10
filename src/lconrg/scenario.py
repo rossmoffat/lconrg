@@ -131,7 +131,7 @@ class FinancialAssumptions:
 class LCOEResult:
     """All reported costs come from the same annual ledger.
 
-    ``annualized_fixed_cost_gbp_per_kw_year`` is the annualized capital and
+    ``annualized_fixed_cost_gbp_per_kw_year`` is the annualised capital and
     fixed O&M cost: discounted capital and fixed O&M divided by discounted
     capacity-years. It excludes major maintenance, decommissioning, residual
     value, variable O&M, fuel, carbon and CO₂ transport and storage.
@@ -390,11 +390,11 @@ def calculate_lcoe(
     spread_cost = (discounted_costs["capital_gbp"] + idle_cost) / discounted_generation
     annual = operating.div(ledger.generation_mwh.where(producing)) + spread_cost
     annual = annual.rename("annual_lcoe_gbp_per_mwh")
-    return LCOEResult(lcoe, breakdown, ledger, annual, _annualized_fixed_cost(ledger))
+    return LCOEResult(lcoe, breakdown, ledger, annual, _annualised_fixed_cost(ledger))
 
 
-def _annualized_fixed_cost(ledger: pd.DataFrame) -> float:
-    """Return annualized capital and fixed O&M in GBP/kW-year.
+def _annualised_fixed_cost(ledger: pd.DataFrame) -> float:
+    """Return annualised capital and fixed O&M in GBP/kW-year.
 
     Other whole-life and operating costs are excluded.
     """

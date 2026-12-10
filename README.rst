@@ -48,7 +48,7 @@ generation use GBP and MWh. Discounting uses the year difference from the
 base year, so earlier years are compounded forward. Annual LCOE is undefined
 in years without generation. Capital and idle-year operating costs are
 allocated across producing years in proportion to discounted generation.
-``annualized_fixed_cost_gbp_per_kw_year`` reports the annualized capital +
+``annualized_fixed_cost_gbp_per_kw_year`` reports the annualised capital +
 fixed O&M (£/kW-year): discounted capital and fixed O&M divided by
 discounted capacity-years. It excludes major maintenance, decommissioning,
 residual value, variable O&M, fuel, carbon and CO₂ transport and storage.
@@ -211,7 +211,7 @@ to GBP and the dates to years:
 The legacy methods share the scenario calculation, as follows:
 
 =======================  ===================================================
-Legacy input or output   Shared calculation behavior
+Legacy input or output   Shared calculation behaviour
 =======================  ===================================================
 Scalar assumptions       Applied to every operating year
 Dated NumPy pair         Aligned by year. A dated scalar remains a constant
