@@ -450,18 +450,10 @@ def test_build_cashflows():
     assert result.columns.tolist() == expected_columns
 
     # Test that the DataFrame has the expected index
-    expected_index = pd.Index(
-        np.array(
-            [
-                datetime.date(2020, 1, 1),
-                datetime.date(2021, 1, 1),
-                datetime.date(2022, 1, 1),
-                datetime.date(2023, 1, 1),
-                datetime.date(2024, 1, 1),
-            ]
-        )
-    )
-    assert result.index.equals(expected_index)
+    # Explicit timestamps: pandas 3 deprecates inferring them from dates.
+    assert result.index.tolist() == [
+        pd.Timestamp(year, 1, 1) for year in range(2020, 2025)
+    ]
 
     # Test that the DataFrame values are as expected
     expected_values = np.array(
