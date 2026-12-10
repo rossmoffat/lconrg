@@ -7,6 +7,12 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+### Changed
+
+- lconrg now supports pandas 3 as well as pandas 2.2 and later. CI tests
+  both. Results are unchanged.
+- Development: mypy 2 and pandas-stubs 3 for type checking.
+
 ## [2026.12.10] - 2026-12-10
 
 **Breaking:** the package is now published on PyPI as `lconrg-uk`. Install

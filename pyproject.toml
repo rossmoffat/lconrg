@@ -10,7 +10,7 @@ requires-python = ">=3.11,<3.14"
 dependencies = [
     "click>=8.1.8,<9",
     "numpy>=2.0,<3",
-    "pandas>=2.2,<3",
+    "pandas>=2.2,<4",
     "rich>=13.9,<16",
 ]
 
@@ -36,8 +36,8 @@ lint = [
     "ruff>=0.17,<0.18",
 ]
 quality = [
-    "mypy>=1.11,<2",
-    "pandas-stubs>=2.2,<3",
+    "mypy>=1.11,<3",
+    "pandas-stubs>=2.2,<4",
     "pip-audit>=2,<3",
     "xdoctest>=1.1,<2",
 ]
