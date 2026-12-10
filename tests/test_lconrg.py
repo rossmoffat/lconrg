@@ -12,6 +12,11 @@ from lconrg.lconrg import (
     present_value_factor,
 )
 
+# The legacy Plant API is deprecated; these tests still cover its behaviour.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:(Plant|present_value_factor) is deprecated:DeprecationWarning"
+)
+
 
 def test_version():
     """Tests the version number is accurate."""
