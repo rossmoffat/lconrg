@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from numbers import Integral, Real
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -45,6 +46,20 @@ MONETARY_INPUTS = dict(
 
 
 LIFECYCLE_COSTS = ("major_maintenance_gbp", "decommissioning_gbp", "residual_value_gbp")
+COST_LABELS = {
+    "capital_gbp": "Capital",
+    "fixed_opex_gbp": "Fixed O&M",
+    "variable_opex_gbp": "Variable O&M",
+    "fuel_gbp": "Fuel",
+    "carbon_emissions_gbp": "Carbon emissions",
+    "major_maintenance_gbp": "Major maintenance",
+    "decommissioning_gbp": "Decommissioning",
+    "residual_value_gbp": "Residual value",
+    "carbon_transport_storage_gbp": "CO₂ transport and storage",
+}
+# Year range accepted by the CLI and app inputs. The calculation accepts any year.
+MIN_YEAR = 1800
+MAX_YEAR = 2400
 MONETARY_INPUTS.update({name: name for name in LIFECYCLE_COSTS})
 
 
@@ -193,9 +208,20 @@ def _fraction(values: pd.Series, label: str) -> pd.Series:
     return values
 
 
-def _build_ledger(  # noqa: C901 - one ledger pass; split planned in step 10
-    plant: PlantSpec, scenario: Scenario, financial: FinancialAssumptions
-) -> pd.DataFrame:
+class _PlantInputs(NamedTuple):
+    capacity: float
+    efficiency: float
+    intensity: float
+    capture: float
+    rate: float
+    start_year: int
+    base_year: int
+    lifetime: int
+
+
+def _validate_plant_and_finance(
+    plant: PlantSpec, financial: FinancialAssumptions
+) -> _PlantInputs:
     capacity = _number(plant.capacity_mw, "Capacity")
     efficiency = _number(plant.efficiency, "Efficiency")
     intensity = _number(plant.fuel_carbon_intensity_t_per_mwh, "Fuel carbon intensity")
@@ -220,8 +246,21 @@ def _build_ledger(  # noqa: C901 - one ledger pass; split planned in step 10
         )
     if rate <= -1:
         raise ValueError("Discount rate must be greater than -100%.")
+    return _PlantInputs(
+        capacity,
+        efficiency,
+        intensity,
+        capture,
+        rate,
+        start_year,
+        base_year,
+        int(lifetime),
+    )
 
-    operating_years = pd.RangeIndex(start_year, start_year + lifetime, name="year")
+
+def _lifecycle_schedules(
+    plant: PlantSpec,
+) -> tuple[dict[int, float], dict[str, dict[int, float]]]:
     capital = _dated_values(plant.capital_cost_gbp, "Capital cost")
     lifecycle = {}
     for name in LIFECYCLE_COSTS:
@@ -230,16 +269,33 @@ def _build_ledger(  # noqa: C901 - one ledger pass; split planned in step 10
             raise ValueError(f"{name} amounts must be nonnegative.")
         if amounts:
             lifecycle[name] = amounts
+    return capital, lifecycle
+
+
+def _ledger_years(
+    start_year: int,
+    lifetime: int,
+    capital: dict[int, float],
+    lifecycle: dict[str, dict[int, float]],
+) -> pd.RangeIndex:
     spending_years = set(capital).union(
         *(amounts.keys() for amounts in lifecycle.values())
     )
     first_year = min(spending_years, default=start_year)
     last_year = max(spending_years, default=start_year)
-    ledger_years = pd.RangeIndex(
+    return pd.RangeIndex(
         min(start_year, first_year),
         max(start_year + lifetime, last_year + 1),
         name="year",
     )
+
+
+def _operating_costs(
+    plant: PlantSpec,
+    scenario: Scenario,
+    inputs: _PlantInputs,
+    operating_years: pd.RangeIndex,
+) -> tuple[pd.Series, dict[str, pd.Series]]:
     loads = _fraction(
         _profile(scenario.load_factor, operating_years, "Load factor"), "Load factor"
     )
@@ -249,8 +305,7 @@ def _build_ledger(  # noqa: C901 - one ledger pass; split planned in step 10
     hours = _profile(scenario.hours_in_year, operating_years, "Hours in year")
     if (hours <= 0).any():
         raise ValueError("Hours in year must be positive.")
-    operating_hours = hours * availability * loads
-    production = capacity * operating_hours
+    production = inputs.capacity * (hours * availability * loads)
     if plant.variable_opex_gbp_per_mwh is None:
         variable_opex_rate = (
             _profile(
@@ -258,25 +313,16 @@ def _build_ledger(  # noqa: C901 - one ledger pass; split planned in step 10
                 operating_years,
                 "Variable O&M (£/hour)",
             )
-            / capacity
+            / inputs.capacity
         )
     else:
         variable_opex_rate = _profile(
             plant.variable_opex_gbp_per_mwh, operating_years, "Variable O&M (£/MWh)"
         )
-    fuel = production / efficiency
-    emitted = fuel * intensity * (1 - capture)
-    stored = fuel * intensity * capture
-
-    ledger = pd.DataFrame(index=ledger_years)
-    ledger["capacity_mw"] = pd.Series(capacity, index=operating_years).reindex(
-        ledger_years, fill_value=0
-    )
-    ledger["generation_mwh"] = production.reindex(ledger_years, fill_value=0)
-    ledger["capital_gbp"] = pd.Series(capital, dtype=float).reindex(
-        ledger_years, fill_value=0
-    )
-    operating_costs = {
+    fuel = production / inputs.efficiency
+    emitted = fuel * inputs.intensity * (1 - inputs.capture)
+    stored = fuel * inputs.intensity * inputs.capture
+    costs = {
         "fixed_opex_gbp": _profile(plant.fixed_opex_gbp, operating_years, "Fixed opex"),
         "variable_opex_gbp": production * variable_opex_rate,
         "fuel_gbp": fuel
@@ -292,68 +338,106 @@ def _build_ledger(  # noqa: C901 - one ledger pass; split planned in step 10
             "CO₂ storage price",
         ),
     }
+    return production, costs
+
+
+def _price_basis_overrides(financial: FinancialAssumptions) -> dict[str, str]:
+    bases = {"nominal", "real"}
+    overrides = dict(financial.price_basis_overrides)
+    legacy_basis = overrides.pop("variable_opex_gbp_per_hour", None)
+    if legacy_basis is not None:
+        overrides.setdefault("variable_opex_gbp_per_mwh", legacy_basis)
+    if financial.price_basis not in bases or financial.discount_rate_basis not in bases:
+        raise ValueError("Price and discount rate bases must be real or nominal.")
+    if set(overrides) - set(MONETARY_INPUTS.values()) or any(
+        basis not in bases for basis in overrides.values()
+    ):
+        raise ValueError(
+            "Price basis overrides must map monetary input names to real or nominal."
+        )
+    return overrides
+
+
+def _apply_inflation(
+    ledger: pd.DataFrame,
+    financial: FinancialAssumptions,
+    inflation_rate: float,
+    rate: float,
+) -> float:
+    """Escalate real inputs to nominal in place; return the nominal discount rate."""
+    inflation = _number(inflation_rate, "Inflation rate")
+    if inflation <= -1:
+        raise ValueError("Inflation rate must be greater than -100%.")
+    if financial.price_base_year is None:
+        raise ValueError("Set the price base year when enabling inflation.")
+    price_year = _year(financial.price_base_year)
+    overrides = _price_basis_overrides(financial)
+    with np.errstate(over="ignore", under="ignore"):
+        escalation = np.power(1 + inflation, ledger.index.to_numpy() - price_year)
+    if not (np.isfinite(escalation) & (escalation > 0)).all():
+        raise ValueError("The inflation rate and years produce invalid price factors.")
+    for column, input_name in MONETARY_INPUTS.items():
+        if (
+            column in ledger
+            and overrides.get(input_name, financial.price_basis) == "real"
+        ):
+            ledger[column] = ledger[column] * escalation
+    if financial.discount_rate_basis == "real":
+        rate = (1 + rate) * (1 + inflation) - 1
+    ledger["price_basis"] = "nominal"
+    ledger["price_base_year"] = price_year
+    ledger["nominal_discount_rate"] = rate
+    return rate
+
+
+def _discount_factors(rate: float, base_year: int, years: pd.RangeIndex) -> np.ndarray:
+    with np.errstate(over="ignore", under="ignore"):
+        discount = np.power(1 + rate, base_year - years.to_numpy())
+    if not (np.isfinite(discount) & (discount > 0)).all():
+        raise ValueError(
+            "The discount rate and years produce invalid discount factors."
+        )
+    return discount
+
+
+def _cost_columns(ledger: pd.DataFrame) -> list[str]:
+    return [name for name in (*COST_COLUMNS, *LIFECYCLE_COSTS) if name in ledger]
+
+
+def _build_ledger(
+    plant: PlantSpec, scenario: Scenario, financial: FinancialAssumptions
+) -> pd.DataFrame:
+    inputs = _validate_plant_and_finance(plant, financial)
+    start_year, lifetime = inputs.start_year, inputs.lifetime
+    operating_years = pd.RangeIndex(start_year, start_year + lifetime, name="year")
+    capital, lifecycle = _lifecycle_schedules(plant)
+    ledger_years = _ledger_years(start_year, lifetime, capital, lifecycle)
+    production, operating_costs = _operating_costs(
+        plant, scenario, inputs, operating_years
+    )
+
+    ledger = pd.DataFrame(index=ledger_years)
+    ledger["capacity_mw"] = pd.Series(inputs.capacity, index=operating_years).reindex(
+        ledger_years, fill_value=0
+    )
+    ledger["generation_mwh"] = production.reindex(ledger_years, fill_value=0)
+    ledger["capital_gbp"] = pd.Series(capital, dtype=float).reindex(
+        ledger_years, fill_value=0
+    )
     for name, values in operating_costs.items():
         ledger[name] = values.reindex(ledger_years, fill_value=0)
-
     for name, amounts in lifecycle.items():
         sign = -1 if name == "residual_value_gbp" else 1
         ledger[name] = (
             pd.Series(amounts, dtype=float).reindex(ledger_years, fill_value=0) * sign
         )
 
+    rate = inputs.rate
     if financial.inflation_rate is not None:
-        inflation = _number(financial.inflation_rate, "Inflation rate")
-        if inflation <= -1:
-            raise ValueError("Inflation rate must be greater than -100%.")
-        if financial.price_base_year is None:
-            raise ValueError("Set the price base year when enabling inflation.")
-        price_year = _year(financial.price_base_year)
-        bases = {"nominal", "real"}
-        overrides = dict(financial.price_basis_overrides)
-        legacy_basis = overrides.pop("variable_opex_gbp_per_hour", None)
-        if legacy_basis is not None:
-            overrides.setdefault("variable_opex_gbp_per_mwh", legacy_basis)
-        if (
-            financial.price_basis not in bases
-            or financial.discount_rate_basis not in bases
-        ):
-            raise ValueError("Price and discount rate bases must be real or nominal.")
-        if set(overrides) - set(MONETARY_INPUTS.values()) or any(
-            basis not in bases for basis in overrides.values()
-        ):
-            raise ValueError(
-                "Price basis overrides must map monetary input names "
-                "to real or nominal."
-            )
-        with np.errstate(over="ignore", under="ignore"):
-            escalation = np.power(1 + inflation, ledger_years.to_numpy() - price_year)
-        if not (np.isfinite(escalation) & (escalation > 0)).all():
-            raise ValueError(
-                "The inflation rate and years produce invalid price factors."
-            )
-        for column, input_name in MONETARY_INPUTS.items():
-            if (
-                column in ledger
-                and overrides.get(input_name, financial.price_basis) == "real"
-            ):
-                ledger[column] = ledger[column] * escalation
-        if financial.discount_rate_basis == "real":
-            rate = (1 + rate) * (1 + inflation) - 1
-        ledger["price_basis"] = "nominal"
-        ledger["price_base_year"] = price_year
-        ledger["nominal_discount_rate"] = rate
-
-    with np.errstate(over="ignore", under="ignore"):
-        discount = np.power(1 + rate, base_year - ledger_years.to_numpy())
-    if not (np.isfinite(discount) & (discount > 0)).all():
-        raise ValueError(
-            "The discount rate and years produce invalid discount factors."
-        )
+        rate = _apply_inflation(ledger, financial, financial.inflation_rate, rate)
+    discount = _discount_factors(rate, inputs.base_year, ledger_years)
     ledger["discount_factor"] = discount
-    cost_columns = [
-        name for name in (*COST_COLUMNS, *LIFECYCLE_COSTS) if name in ledger
-    ]
-    ledger["total_cost_gbp"] = ledger[cost_columns].sum(axis=1)
+    ledger["total_cost_gbp"] = ledger[_cost_columns(ledger)].sum(axis=1)
     ledger["discounted_cost_gbp"] = ledger.total_cost_gbp * discount
     ledger["discounted_generation_mwh"] = ledger.generation_mwh * discount
     return ledger
@@ -370,9 +454,7 @@ def calculate_lcoe(
     """
     ledger = _build_ledger(plant, scenario, financial)
     discount = ledger.discount_factor
-    cost_columns = [
-        name for name in (*COST_COLUMNS, *LIFECYCLE_COSTS) if name in ledger
-    ]
+    cost_columns = _cost_columns(ledger)
     discounted_costs = ledger[cost_columns].multiply(discount, axis=0).sum()
     discounted_generation = ledger.discounted_generation_mwh.sum()
     if not np.isfinite(discounted_generation) or discounted_generation <= 0:

@@ -98,7 +98,9 @@ def test_capital_entry_modes_reproduce_default_schedule(app):
         240e6,
     ]
 
-    edit_capital_schedule(app)
+    edit_capital_schedule(
+        app, edited_rows={0: {"Spend (£m)": 200.0}, 1: {"Spend (£m)": 280.0}}
+    )
     assert not app.exception
     assert app.metric[0].value == "£83.46/MWh"
     assert annual_ledger(app).equals(original)
@@ -168,3 +170,26 @@ def test_negative_price_shows_info(app):
     app.number_input(key="base_carbon").set_value(-20.0).run()
     assert not app.exception
     assert any(NEGATIVE_PRICE_NOTE in info.value for info in app.info)
+
+
+def test_annual_tab_shows_applied_schedule(app):
+    app.radio[0].set_value("Equal split").run()
+    click_button(app, "Apply total and timing")
+    annual = next(tab for tab in app.tabs if tab.label == "Annual schedule")
+    editor = next(iter(annual.children.values())).children
+    table = next(child.value for child in editor.values() if child.type == "dataframe")
+    assert table.to_dict("list") == {"Year": [2028, 2029], "Spend (£m)": [240.0, 240.0]}
+
+    edit_capital_schedule(app, added_rows=[{"Year": 2030, "Spend (£m)": 20.0}])
+    click_button(app, "Apply annual schedule")
+    assert not app.error
+    assert app.session_state["applied_capital"] == {
+        2028: 240.0,
+        2029: 240.0,
+        2030: 20.0,
+    }
+
+
+def test_capital_years_use_shared_limits(app):
+    edit_capital_schedule(app, added_rows=[{"Year": 2401, "Spend (£m)": 1.0}])
+    assert "Row 3 needs a whole year from 1800 to 2400." in app.error[0].value

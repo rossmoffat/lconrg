@@ -140,3 +140,13 @@ def test_negative_comparison_fuel_price_note_names_the_case():
     output = _plain(result.output)
     assert "Comparison note: negative fuel prices" in output
     assert "Base note" not in output
+
+
+@pytest.mark.parametrize("schedule", ["1799=10", "2401=10"])
+def test_wizard_capital_years_use_shared_limits(schedule):
+    import click
+
+    from lconrg.cli import _capital_schedule
+
+    with pytest.raises(click.BadParameter, match="from 1800 to 2400"):
+        _capital_schedule(schedule)
