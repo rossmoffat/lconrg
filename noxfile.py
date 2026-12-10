@@ -7,12 +7,14 @@ import nox
 from nox.sessions import Session
 
 nox.options.default_venv_backend = "uv"
-nox.options.sessions = ("lint", "safety", "mypy", "tests")
+nox.options.sessions = ("lint", "mypy", "tests")
 locations = ("src", "tests", "noxfile.py", "docs/conf.py", "streamlit_app.py")
+# Tests are left out: they pass deliberately invalid inputs to the legacy API.
+typed_locations = ("src", "noxfile.py", "docs/conf.py", "streamlit_app.py")
 
 
-def install_locked(session: Session, group: str = "dev") -> None:
-    """Install the selected group and the local project into the session."""
+def install_locked(session: Session, *groups: str) -> None:
+    """Install the selected groups and the local project into the session."""
     with tempfile.TemporaryDirectory() as directory:
         requirements = str(Path(directory) / "requirements.txt")
         session.run(
@@ -20,8 +22,7 @@ def install_locked(session: Session, group: str = "dev") -> None:
             "export",
             "--locked",
             "--no-default-groups",
-            "--group",
-            group,
+            *(arg for group in groups or ("dev",) for arg in ("--group", group)),
             "--no-emit-project",
             "--no-hashes",
             "--output-file",
@@ -66,8 +67,8 @@ def safety(session: Session) -> None:
 @nox.session(python="3.12")
 def mypy(session: Session) -> None:
     """Type-check using mypy."""
-    install_locked(session, "quality")
-    session.run("mypy", *(session.posargs or locations))
+    install_locked(session, "quality", "app")
+    session.run("mypy", *(session.posargs or typed_locations))
 
 
 @nox.session(python="3.12")

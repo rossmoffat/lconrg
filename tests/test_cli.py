@@ -79,8 +79,8 @@ def test_wizard_preserves_sparse_capital_and_custom_operating_assumptions(tmp_pa
         "",
         "",
         "",
-        "20",
-        "1000",  # Default load and prices, £20/t and 1000 hr.
+        "20.5",
+        "1000",  # Default load and prices, £20.50/t and 1000 hr.
         "2031",
         "10",  # Discount base year and rate.
         "n",  # No comparison.
@@ -102,5 +102,5 @@ def test_wizard_preserves_sparse_capital_and_custom_operating_assumptions(tmp_pa
     generation = 700 * 0.91 * 0.60 * 1000
     assert ledger.loc[2030, "generation_mwh"] == pytest.approx(generation)
     assert ledger.loc[2030, "carbon_transport_storage_gbp"] == pytest.approx(
-        generation / 0.55 * 0.185 * 0.50 * 20
+        generation / 0.55 * 0.185 * 0.50 * 20.5
     )

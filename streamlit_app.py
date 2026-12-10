@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from math import isfinite
-from typing import IO
+from typing import IO, Any, TypedDict
 
 import pandas as pd
 import streamlit as st
@@ -38,6 +38,16 @@ COST_LABELS = {
 }
 
 DEFAULT_CAPITAL_MILLIONS = {2028: 200.0, 2029: 280.0}
+
+
+class FinanceOptions(TypedDict, total=False):
+    """Optional inflation settings passed to FinancialAssumptions."""
+
+    inflation_rate: float
+    price_base_year: int
+    price_basis: str
+    discount_rate_basis: str
+    price_basis_overrides: dict[str, str]
 
 
 def read_profiles(upload: str | IO) -> dict[str, pd.Series]:
@@ -83,16 +93,17 @@ def live_input(
         on_change=sync_input,
         args=(slider_key, key),
     )
-    bounds = {"min_value": lower, "max_value": upper} if key == "base_load" else {}
+    bounded = key == "base_load"
     return row[1].number_input(
         f"{label} exact value",
+        min_value=lower if bounded else None,
+        max_value=upper if bounded else None,
         key=key,
         step=0.01,
         disabled=disabled,
         label_visibility="collapsed",
         on_change=sync_input,
         args=(key, slider_key),
-        **bounds,
     )
 
 
@@ -184,7 +195,10 @@ def scenario_inputs(key: str, start: int, lifetime: int) -> Scenario | None:
         "text/csv",
         key=f"{key}_template",
     )
-    return Scenario(**{**values, **profiles}) if profiles is not None else None
+    if profiles is None:
+        return None
+    inputs: dict[str, Any] = {**values, **profiles}
+    return Scenario(**inputs)
 
 
 def calculate_case(
@@ -330,14 +344,14 @@ def lifecycle_inputs(start: int) -> dict[str, dict[int, float]]:
         else:
             st.error("Enter a finite amount.")
     if events:
-        row = st.columns([3, 1], vertical_alignment="bottom")
-        selected = row[0].selectbox(
+        remove_row = st.columns([3, 1], vertical_alignment="bottom")
+        selected = remove_row[0].selectbox(
             "Cost to remove",
             sorted(events, key=lambda item: (item[1], item[0])),
             index=None,
             format_func=lambda item: f"{item[1]} · {COST_LABELS[item[0]]}",
         )
-        if row[1].button("Remove cost", disabled=selected is None):
+        if remove_row[1].button("Remove cost", disabled=selected is None):
             del events[selected]
             st.rerun()
         st.dataframe(
@@ -382,7 +396,7 @@ with st.sidebar:
         capture = st.number_input("Carbon capture (%)", 0.0, 100.0, 0.0)
         base_year = st.number_input("Discount base year", 1800, 2400, 2029)
     base_rate = st.number_input("Base discount rate (%)", -99.0, 100.0, 8.0)
-    finance_options = {}
+    finance_options: FinanceOptions = {}
     if st.checkbox("Apply inflation"):
         inflation = st.number_input("Inflation rate (%)", min_value=-99.0, value=2.0)
         price_year = st.number_input("Price base year", value=base_year)
@@ -392,13 +406,13 @@ with st.sidebar:
         exceptions = st.multiselect(
             f"Inputs already in {exception_basis} terms", list(MONETARY_INPUTS.values())
         )
-        finance_options = dict(
-            inflation_rate=inflation / 100,
-            price_base_year=price_year,
-            price_basis=price_basis,
-            discount_rate_basis=discount_basis,
-            price_basis_overrides={name: exception_basis for name in exceptions},
-        )
+        finance_options = {
+            "inflation_rate": inflation / 100,
+            "price_base_year": price_year,
+            "price_basis": price_basis,
+            "discount_rate_basis": discount_basis,
+            "price_basis_overrides": {name: exception_basis for name in exceptions},
+        }
 
 with cost_settings:
     with st.expander("Capital and operating costs"):
@@ -425,7 +439,9 @@ plant = PlantSpec(
     variable_opex_gbp_per_mwh=variable,
     fuel_carbon_intensity_t_per_mwh=intensity,
     carbon_capture_rate=capture / 100,
-    **lifecycle,
+    major_maintenance_gbp=lifecycle["major_maintenance_gbp"],
+    decommissioning_gbp=lifecycle["decommissioning_gbp"],
+    residual_value_gbp=lifecycle["residual_value_gbp"],
 )
 
 with base_inputs_column:

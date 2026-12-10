@@ -9,7 +9,14 @@ import numpy as np
 import pandas as pd
 
 Year = int | date | np.datetime64
-Profile = float | Mapping[Year, float] | pd.Series
+# Mapping keys are invariant, so list each key type that callers use.
+YearMapping = (
+    Mapping[int, float]
+    | Mapping[date, float]
+    | Mapping[np.datetime64, float]
+    | Mapping[Year, float]
+)
+Profile = float | YearMapping | pd.Series
 
 COST_COLUMNS = (
     "capital_gbp",
@@ -54,15 +61,15 @@ class PlantSpec:
     start_year: int
     lifetime_years: int
     availability: Profile = 1.0
-    capital_cost_gbp: Mapping[Year, float] = field(default_factory=dict)
+    capital_cost_gbp: YearMapping = field(default_factory=dict)
     fixed_opex_gbp: Profile = 0.0
     variable_opex_gbp_per_hour: Profile = 0.0
     fuel_carbon_intensity_t_per_mwh: float = 0.0
     carbon_capture_rate: float = 0.0
     variable_opex_gbp_per_mwh: Profile | None = None
-    major_maintenance_gbp: Mapping[Year, float] = field(default_factory=dict)
-    decommissioning_gbp: Mapping[Year, float] = field(default_factory=dict)
-    residual_value_gbp: Mapping[Year, float] = field(default_factory=dict)
+    major_maintenance_gbp: YearMapping = field(default_factory=dict)
+    decommissioning_gbp: YearMapping = field(default_factory=dict)
+    residual_value_gbp: YearMapping = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -104,7 +111,7 @@ class LCOEResult:
     annualized_fixed_cost_gbp_per_kw_year: float
 
 
-def _year(value: Year) -> int:
+def _year(value: object) -> int:
     if isinstance(value, Integral) and not isinstance(value, bool):
         return int(value)
     if isinstance(value, date):
@@ -120,9 +127,7 @@ def _number(value: float, label: str) -> float:
     return float(value)
 
 
-def _dated_values(
-    profile: Mapping[Year, float] | pd.Series, label: str
-) -> dict[int, float]:
+def _dated_values(profile: YearMapping | pd.Series, label: str) -> dict[int, float]:
     values = {}
     for key, value in profile.items():
         year = _year(key)
