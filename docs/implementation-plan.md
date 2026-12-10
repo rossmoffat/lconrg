@@ -351,6 +351,14 @@ Change any of these only after the maintainer agrees.
 ## Step 11 — Prepare the next release
 
 **Tasks**
+- **Rename the PyPI distribution to `lconrg-uk`** (decided during step 09: the maintainer can't recover the PyPI account that owns `lconrg`, so a new account publishes under a new name). The import package stays `lconrg` and the CLI command stays `lconrg`.
+  - `pyproject.toml`: set `project.name = "lconrg-uk"` and `[tool.uv.build-backend] module-name = "lconrg"`, then relock with `uv lock`.
+  - `src/lconrg/__init__.py`: read the version with `version("lconrg-uk")`, not `version(__name__)`.
+  - `release.yml`: change the environment URL to `https://pypi.org/project/lconrg-uk/`.
+  - README: update the PyPI badge and link, the install command (`pip install lconrg-uk`), and add a note that earlier releases were published as `lconrg`, which stays at 2024.5.26.
+  - CHANGELOG: add a **Breaking** entry for the new install name.
+  - Check that `uv build` produces `lconrg_uk-*.whl`, and that the installed wheel has `import lconrg` and `lconrg --version` working.
+  - **Maintainer actions:** on the new PyPI account, add a *pending* trusted publisher for project `lconrg-uk` (owner rossmoffat, repo lconrg, workflow `release.yml`, environment `pypi`), and delete the old `PYPI_TOKEN` secret.
 - Bump `project.version` with the repository's calendar versioning (for example `2026.12.x`), matching the planned release date.
 - Finish `CHANGELOG.md`. Collect the Unreleased entries under the new version, and put "Removed: Python 3.9/3.10 support" and "Deprecated: Plant" at the top.
 - Run the full local check: `uv run --locked nox`, `uv build`, and install the wheel in a clean Python 3.13 environment. Then smoke-test `lconrg demo` and `python -c "import lconrg; print(lconrg.__version__)"`.
