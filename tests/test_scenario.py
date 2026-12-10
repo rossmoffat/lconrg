@@ -7,6 +7,7 @@ import pytest
 
 from lconrg import FinancialAssumptions, PlantSpec, Scenario, calculate_lcoe
 from lconrg.lconrg import Plant
+from lconrg.scenario import negative_prices
 
 # The legacy Plant API is deprecated; these tests still cover its behaviour.
 pytestmark = pytest.mark.filterwarnings(
@@ -130,7 +131,7 @@ def test_reference_lcoe_and_capacity_cost():
     assert result.annual_lcoe_gbp_per_mwh.loc[2030] == pytest.approx(expected)
     assert pd.isna(result.annual_lcoe_gbp_per_mwh.loc[2031])
     fixed_cost = (99 + 30 / 1.1 + 20 / 1.21) / (1000 / 1.1 + 1000 / 1.21)
-    assert result.annualized_fixed_cost_gbp_per_kw_year == pytest.approx(fixed_cost)
+    assert result.annualised_fixed_cost_gbp_per_kw_year == pytest.approx(fixed_cost)
 
 
 def test_variable_opex_is_charged_per_generated_mwh():
@@ -240,3 +241,18 @@ def test_whole_life_costs_reconcile_after_generation_ends():
     assert weighted_annual / ledger.discounted_generation_mwh.sum() == pytest.approx(
         expected
     )
+
+
+def test_negative_prices_checks_scalars_mappings_and_series():
+    assert negative_prices(Scenario(load_factor=0.5, fuel_price_gbp_per_mwh=10)) == []
+    scenario = Scenario(
+        load_factor=0.5,
+        fuel_price_gbp_per_mwh=-1.0,
+        carbon_price_gbp_per_tonne={2030: 5.0, 2031: -2.0},
+        co2_transport_storage_gbp_per_tonne=pd.Series([1.0, -0.5], index=[2030, 2031]),
+    )
+    assert negative_prices(scenario) == [
+        "fuel_price_gbp_per_mwh",
+        "carbon_price_gbp_per_tonne",
+        "co2_transport_storage_gbp_per_tonne",
+    ]

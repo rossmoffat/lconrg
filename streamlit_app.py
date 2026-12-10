@@ -16,7 +16,7 @@ from lconrg import (
     Scenario,
     calculate_lcoe,
 )
-from lconrg.scenario import LIFECYCLE_COSTS, MONETARY_INPUTS
+from lconrg.scenario import LIFECYCLE_COSTS, MONETARY_INPUTS, negative_prices
 
 PROFILE_DEFAULTS = {
     "load_factor": 0.60,
@@ -207,9 +207,16 @@ def calculate_case(
     """Calculate a case, showing validation errors instead of raising."""
     if case is not None:
         try:
-            return calculate_lcoe(plant, case, finance)
+            result = calculate_lcoe(plant, case, finance)
         except ValueError as exc:
             st.error(str(exc))
+            return None
+        if negative_prices(case):
+            st.info(
+                "Negative prices are included as entered. They are valid in some "
+                "markets and reduce the LCOE, which can then be negative."
+            )
+        return result
     return None
 
 

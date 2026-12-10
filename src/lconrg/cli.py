@@ -15,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import FinancialAssumptions, LCOEResult, PlantSpec, Scenario, __version__
-from .scenario import calculate_lcoe
+from .scenario import calculate_lcoe, negative_prices
 
 COST_LABELS = {
     "capital_gbp": "Capital",
@@ -27,6 +27,11 @@ COST_LABELS = {
     "decommissioning_gbp": "Decommissioning",
     "residual_value_gbp": "Residual value",
     "carbon_transport_storage_gbp": "CO₂ transport & storage",
+}
+PRICE_LABELS = {
+    "fuel_price_gbp_per_mwh": "fuel",
+    "carbon_price_gbp_per_tonne": "carbon",
+    "co2_transport_storage_gbp_per_tonne": "CO₂ transport and storage",
 }
 
 
@@ -132,8 +137,8 @@ def _summary(result: LCOEResult) -> dict:
         "discounted_generation_mwh": float(
             result.annual_cashflows.discounted_generation_mwh.sum()
         ),
-        "annualized_fixed_cost_gbp_per_kw_year": (
-            result.annualized_fixed_cost_gbp_per_kw_year
+        "annualised_fixed_cost_gbp_per_kw_year": (
+            result.annualised_fixed_cost_gbp_per_kw_year
         ),
         "cost_breakdown_gbp_per_mwh": result.cost_breakdown_gbp_per_mwh.to_dict(),
     }
@@ -144,7 +149,7 @@ def _difference(value: float) -> Text:
     return Text(f"{value:+,.2f}" if round(value, 2) else "0.00", style=style)
 
 
-def _show(results: dict[str, LCOEResult]) -> None:
+def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
     console = Console(highlight=False)
     base = results["Base"]
     comparison = results.get("Comparison")
@@ -200,14 +205,31 @@ def _show(results: dict[str, LCOEResult]) -> None:
             )
         energy = ledger.discounted_generation_mwh.sum() / 1000
         console.print(f"{label} discounted generation: {energy:,.1f} GWh", style="dim")
+        console.print(
+            f"{label} annualised capital + fixed O&M: "
+            f"£{result.annualised_fixed_cost_gbp_per_kw_year:,.2f}/kW-year",
+            style="dim",
+        )
+        negative = negative_prices(cases[label].scenario)
+        if negative:
+            names = ", ".join(PRICE_LABELS[name] for name in negative)
+            console.print(
+                f"{label} note: negative {names} prices are included as entered "
+                "and reduce the LCOE.",
+                style="dim",
+            )
 
 
 def _report(
     base: Case, comparison: Case | None, csv_path: Path | None, as_json: bool
 ) -> None:
-    results = {"Base": _evaluate(base, "Base case")}
+    cases = {"Base": base}
     if comparison is not None:
-        results["Comparison"] = _evaluate(comparison, "Comparison")
+        cases["Comparison"] = comparison
+    results = {
+        label: _evaluate(case, "Base case" if label == "Base" else label)
+        for label, case in cases.items()
+    }
     if csv_path is not None:
         ledgers = {
             label: result.annual_cashflows.join(result.annual_lcoe_gbp_per_mwh)
@@ -231,7 +253,7 @@ def _report(
             )
         )
     else:
-        _show(results)
+        _show(results, cases)
 
 
 @click.group(

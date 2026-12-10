@@ -99,7 +99,7 @@ Change any of these only after the maintainer agrees.
 - For each case, check against hard-coded expected values:
   - `lcoe_gbp_per_mwh`.
   - Every `cost_breakdown_gbp_per_mwh` item.
-  - `annualized_fixed_cost_gbp_per_kw_year`.
+  - `annualised_fixed_cost_gbp_per_kw_year`.
   - The total of `discounted_cost_gbp` and `discounted_generation_mwh`.
   - 2–3 sample values from `annual_lcoe_gbp_per_mwh`.
 - Use `pytest.approx(rel=1e-9)`.
@@ -301,12 +301,12 @@ Change any of these only after the maintainer agrees.
 ## Step 09 — £/kW-year labelling and negative prices
 
 **Tasks**
-- **Leave the calculation and the field name `annualized_fixed_cost_gbp_per_kw_year` unchanged**, so the API does not break.
-- Update the `LCOEResult` docstring and `_annualized_fixed_cost` to say the figure is the annualized **capital and fixed O&M** cost. It excludes major maintenance, decommissioning, residual value, variable costs and fuel.
+- **Leave the calculation unchanged.** (Decision during step 09: rename the field and JSON key from `annualized_…` to `annualised_fixed_cost_gbp_per_kw_year`, with no alias, as a breaking change.)
+- Update the `LCOEResult` docstring and `_annualised_fixed_cost` to say the figure is the annualised **capital and fixed O&M** cost. It excludes major maintenance, decommissioning, residual value, variable costs and fuel.
 - Change the CLI JSON summary key. Pick one option and state which in the PR:
-  - Keep the existing key and add `"annualized_fixed_cost_scope": "capital_and_fixed_opex"`, **or**
+  - Keep the existing key and add `"annualised_fixed_cost_scope": "capital_and_fixed_opex"`, **or**
   - Leave the key alone and only update the documentation.
-- Change every user-facing label (CLI table and footer, Streamlit metric if one is shown, README) to "Annualized capital + fixed O&M (£/kW-year)".
+- Change every user-facing label (CLI table and footer, Streamlit metric if one is shown, README) to "Annualised capital + fixed O&M (£/kW-year)".
 - Negative prices:
   - README: add a short note that negative fuel, carbon and CO₂ storage prices are accepted, because they occur in some markets, and can give a negative LCOE.
   - CLI `_show`: print a dim note when any price input in a case is negative, whether a single value or any year of a profile.
@@ -351,6 +351,14 @@ Change any of these only after the maintainer agrees.
 ## Step 11 — Prepare the next release
 
 **Tasks**
+- **Rename the PyPI distribution to `lconrg-uk`** (decided during step 09: the maintainer can't recover the PyPI account that owns `lconrg`, so a new account publishes under a new name). The import package stays `lconrg` and the CLI command stays `lconrg`.
+  - `pyproject.toml`: set `project.name = "lconrg-uk"` and `[tool.uv.build-backend] module-name = "lconrg"`, then relock with `uv lock`.
+  - `src/lconrg/__init__.py`: read the version with `version("lconrg-uk")`, not `version(__name__)`.
+  - `release.yml`: change the environment URL to `https://pypi.org/project/lconrg-uk/`.
+  - README: update the PyPI badge and link, the install command (`pip install lconrg-uk`), and add a note that earlier releases were published as `lconrg`, which stays at 2024.5.26.
+  - CHANGELOG: add a **Breaking** entry for the new install name.
+  - Check that `uv build` produces `lconrg_uk-*.whl`, and that the installed wheel has `import lconrg` and `lconrg --version` working.
+  - **Maintainer actions:** on the new PyPI account, add a *pending* trusted publisher for project `lconrg-uk` (owner rossmoffat, repo lconrg, workflow `release.yml`, environment `pypi`), and delete the old `PYPI_TOKEN` secret.
 - Bump `project.version` with the repository's calendar versioning (for example `2026.12.x`), matching the planned release date.
 - Finish `CHANGELOG.md`. Collect the Unreleased entries under the new version, and put "Removed: Python 3.9/3.10 support" and "Deprecated: Plant" at the top.
 - Run the full local check: `uv run --locked nox`, `uv build`, and install the wheel in a clean Python 3.13 environment. Then smoke-test `lconrg demo` and `python -c "import lconrg; print(lconrg.__version__)"`.

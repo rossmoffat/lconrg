@@ -87,6 +87,33 @@ class Scenario:
     hours_in_year: Profile = 8760.0
 
 
+PRICE_FIELDS = (
+    "fuel_price_gbp_per_mwh",
+    "carbon_price_gbp_per_tonne",
+    "co2_transport_storage_gbp_per_tonne",
+)
+
+
+def negative_prices(scenario: Scenario) -> list[str]:
+    """Name the price inputs that are negative in any year.
+
+    Negative fuel, carbon and CO₂ transport and storage prices are valid
+    inputs: they occur in some markets and can give a negative LCOE.
+    """
+    names = []
+    for name in PRICE_FIELDS:
+        value = getattr(scenario, name)
+        if isinstance(value, pd.Series):
+            values = value.to_numpy(dtype=float)
+        elif isinstance(value, Mapping):
+            values = np.asarray(list(value.values()), dtype=float)
+        else:
+            values = np.asarray([value], dtype=float)
+        if (values < 0).any():
+            names.append(name)
+    return names
+
+
 @dataclass(frozen=True)
 class FinancialAssumptions:
     """Base year for discounting and annual discount rate as a fraction."""
@@ -102,13 +129,19 @@ class FinancialAssumptions:
 
 @dataclass(frozen=True)
 class LCOEResult:
-    """All reported costs come from the same annual ledger."""
+    """All reported costs come from the same annual ledger.
+
+    ``annualised_fixed_cost_gbp_per_kw_year`` is the annualised capital and
+    fixed O&M cost: discounted capital and fixed O&M divided by discounted
+    capacity-years. It excludes major maintenance, decommissioning, residual
+    value, variable O&M, fuel, carbon and CO₂ transport and storage.
+    """
 
     lcoe_gbp_per_mwh: float
     cost_breakdown_gbp_per_mwh: pd.Series
     annual_cashflows: pd.DataFrame
     annual_lcoe_gbp_per_mwh: pd.Series
-    annualized_fixed_cost_gbp_per_kw_year: float
+    annualised_fixed_cost_gbp_per_kw_year: float
 
 
 def _year(value: object) -> int:
@@ -357,10 +390,14 @@ def calculate_lcoe(
     spread_cost = (discounted_costs["capital_gbp"] + idle_cost) / discounted_generation
     annual = operating.div(ledger.generation_mwh.where(producing)) + spread_cost
     annual = annual.rename("annual_lcoe_gbp_per_mwh")
-    return LCOEResult(lcoe, breakdown, ledger, annual, _annualized_fixed_cost(ledger))
+    return LCOEResult(lcoe, breakdown, ledger, annual, _annualised_fixed_cost(ledger))
 
 
-def _annualized_fixed_cost(ledger: pd.DataFrame) -> float:
+def _annualised_fixed_cost(ledger: pd.DataFrame) -> float:
+    """Return annualised capital and fixed O&M in GBP/kW-year.
+
+    Other whole-life and operating costs are excluded.
+    """
     capacity_years = (ledger.capacity_mw * ledger.discount_factor).sum() * 1000
     fixed_cost = (ledger.capital_gbp + ledger.fixed_opex_gbp) * ledger.discount_factor
     return float(fixed_cost.sum() / capacity_years)

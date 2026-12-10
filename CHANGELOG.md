@@ -20,7 +20,17 @@ and this project uses calendar versioning.
   requires Python 3.11, 3.12 or 3.13. Users on older Python versions can
   keep using release 2024.5.26.
 
+### Added
+
+- The CLI report shows each case's annualised capital + fixed O&M in
+  £/kW-year, and both the CLI and the Streamlit app show a note when a case
+  uses a negative fuel, carbon or CO₂ transport and storage price in any
+  year.
+
 ### Changed
+
+- **Breaking:** `LCOEResult.annualized_fixed_cost_gbp_per_kw_year` and the
+  matching CLI JSON key are renamed `annualised_fixed_cost_gbp_per_kw_year`.
 
 - lconrg now requires numpy 2 and pandas 2, and the Streamlit app requires
   Streamlit 1.50 or later. Results are unchanged.
@@ -36,6 +46,14 @@ and this project uses calendar versioning.
   publishing from a protected `pypi` environment instead of an API token.
 
 ### Documentation
+
+- The annualised £/kW-year result is now labelled "annualised capital +
+  fixed O&M" in the docstrings, README and methodology, which state the
+  costs it excludes. Its value is unchanged.
+- User-facing text uses British spelling throughout ("annualised",
+  "behaviour", "Licence").
+- The README and methodology note that negative fuel, carbon and CO₂
+  transport and storage prices are accepted and can give a negative LCOE.
 
 - Rebuilt the documentation on Sphinx 8 with a quick start, usage guide
   (Python API, CLI reference and Streamlit app), methodology page and an

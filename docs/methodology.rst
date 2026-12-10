@@ -67,10 +67,21 @@ producing years in proportion to their discounted generation. As a result,
 the generation-weighted average of the annual LCOE equals the lifetime
 LCOE.
 
-Annualized fixed cost
----------------------
+Annualised capital + fixed O&M
+------------------------------
 
-The result also reports an annualized fixed cost in GBP per kW-year:
-discounted capital and fixed O&M divided by discounted capacity-years. It
-covers capital and fixed O&M only. Major maintenance, decommissioning,
-residual value, variable O&M and fuel are not included.
+``annualised_fixed_cost_gbp_per_kw_year`` reports the annualised capital +
+fixed O&M (£/kW-year): discounted capital and fixed O&M divided by
+discounted capacity-years. It covers capital and fixed O&M only. Major
+maintenance, decommissioning, residual value, variable O&M, fuel, carbon
+and CO₂ transport and storage are not included. The field name is kept for
+compatibility.
+
+Negative prices
+---------------
+
+Negative fuel, carbon and CO₂ transport and storage prices are accepted
+without validation errors, because they occur in some markets. They reduce
+the LCOE, which can then be negative. The CLI prints a note and the app
+shows an information message when a case uses a negative price in any
+year.
