@@ -21,6 +21,14 @@ and this project uses calendar versioning.
   and formatting, and CI now runs a lint job.
 - Development: mypy settings moved into `pyproject.toml`, the code
   type-checks cleanly, and CI now runs a type-check job.
+- CI: runs on pull requests, merges coverage into the test workflow,
+  requires 70% coverage, adds a weekly dependency audit and Dependabot.
+
+### Security
+
+- Upgraded locked development and app dependencies with published
+  vulnerabilities: filelock 4.4.1, virtualenv 21.17.1 and pillow 13.0.0.
+  The library's own dependencies were not affected.
 
 ### Fixed
 
