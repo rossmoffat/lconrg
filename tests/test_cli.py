@@ -104,3 +104,39 @@ def test_wizard_preserves_sparse_capital_and_custom_operating_assumptions(tmp_pa
     assert ledger.loc[2030, "carbon_transport_storage_gbp"] == pytest.approx(
         generation / 0.55 * 0.185 * 0.50 * 20.5
     )
+
+
+def _plain(output):
+    return " ".join(output.split())
+
+
+def test_demo_labels_annualized_capital_and_fixed_om():
+    result = CliRunner().invoke(main, ["demo"])
+    assert result.exit_code == 0, result.output
+    output = _plain(result.output)
+    assert "Base annualized capital + fixed O&M: £83.52/kW-year" in output
+    assert "negative" not in output
+
+
+def test_negative_price_profile_year_adds_note(tmp_path):
+    runner = CliRunner()
+    data = json.loads(runner.invoke(main, ["example"]).stdout)
+    data["scenario"]["carbon_price_gbp_per_tonne"] = {
+        str(year): -5 if year == 2040 else 65 for year in range(2030, 2055)
+    }
+    case = tmp_path / "negative.json"
+    case.write_text(json.dumps(data), encoding="utf-8")
+
+    result = runner.invoke(main, ["run", str(case)])
+    assert result.exit_code == 0, result.output
+    assert "Base note: negative carbon prices are included as entered" in _plain(
+        result.output
+    )
+
+
+def test_negative_comparison_fuel_price_note_names_the_case():
+    result = CliRunner().invoke(main, ["demo", "--fuel-price", "-10"])
+    assert result.exit_code == 0, result.output
+    output = _plain(result.output)
+    assert "Comparison note: negative fuel prices" in output
+    assert "Base note" not in output

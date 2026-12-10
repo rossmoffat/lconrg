@@ -158,3 +158,13 @@ def test_comparison_is_opt_in(app):
         next(metric for metric in app.metric if metric.label == "Comparison LCOE").value
         == "£94.37/MWh"
     )
+
+
+NEGATIVE_PRICE_NOTE = "Negative prices are included as entered."
+
+
+def test_negative_price_shows_info(app):
+    assert not any(NEGATIVE_PRICE_NOTE in info.value for info in app.info)
+    app.number_input(key="base_carbon").set_value(-20.0).run()
+    assert not app.exception
+    assert any(NEGATIVE_PRICE_NOTE in info.value for info in app.info)
