@@ -78,6 +78,16 @@ Type-check with mypy:
 
    uv run --locked --group quality --group app mypy src noxfile.py docs/conf.py streamlit_app.py
 
+Build the documentation with:
+
+.. code-block:: console
+
+   uv run --locked --group docs sphinx-build -W docs docs/_build
+
+``docs/requirements.txt`` is generated for Read the Docs. After changing the
+``docs`` group, regenerate it with ``uv export --locked --no-default-groups
+--group docs --no-emit-project --output-file docs/requirements.txt``.
+
 Use ``uv run --locked nox --list`` to list the optional lint, format,
 type-check, audit and documentation sessions. Install the pre-commit hooks
 with ``pre-commit install`` to run ruff on each commit.

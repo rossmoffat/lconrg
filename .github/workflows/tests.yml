@@ -73,3 +73,20 @@ jobs:
           version: "0.13.13"
           python-version: "3.12"
       - run: uv run --locked --group quality --group app mypy src noxfile.py docs/conf.py streamlit_app.py
+  docs:
+    runs-on: ubuntu-latest
+    name: Docs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.12"
+      - name: Check docs/requirements.txt matches uv.lock
+        run: |
+          uv export --locked --no-default-groups --group docs --no-emit-project \
+            --output-file docs/requirements.txt
+          git diff --exit-code docs/requirements.txt
+      - run: uv run --locked --group docs sphinx-build -W --keep-going docs docs/_build

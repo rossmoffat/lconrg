@@ -28,10 +28,19 @@ and this project uses calendar versioning.
   version, runs the full test suite, and publishes to PyPI with trusted
   publishing from a protected `pypi` environment instead of an API token.
 
+### Documentation
+
+- Rebuilt the documentation on Sphinx 8 with a quick start, usage guide
+  (Python API, CLI reference and Streamlit app), methodology page and an
+  API reference covering the scenario API and the legacy `Plant` class.
+  The docs dependencies are generated from `uv.lock` and checked in CI.
+
 ### Security
 
 - Upgraded locked development and app dependencies with published
   vulnerabilities: filelock 4.4.1, virtualenv 21.17.1 and pillow 13.0.0.
+- Replaced the docs requirements, which pinned Jinja2 2.11.3 and other
+  releases with published vulnerabilities.
   The library's own dependencies were not affected.
 
 ### Fixed
