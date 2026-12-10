@@ -46,6 +46,20 @@ MONETARY_INPUTS = dict(
 
 
 LIFECYCLE_COSTS = ("major_maintenance_gbp", "decommissioning_gbp", "residual_value_gbp")
+COST_LABELS = {
+    "capital_gbp": "Capital",
+    "fixed_opex_gbp": "Fixed O&M",
+    "variable_opex_gbp": "Variable O&M",
+    "fuel_gbp": "Fuel",
+    "carbon_emissions_gbp": "Carbon emissions",
+    "major_maintenance_gbp": "Major maintenance",
+    "decommissioning_gbp": "Decommissioning",
+    "residual_value_gbp": "Residual value",
+    "carbon_transport_storage_gbp": "CO₂ transport and storage",
+}
+# Year range accepted by the CLI and app inputs. The calculation accepts any year.
+MIN_YEAR = 1800
+MAX_YEAR = 2400
 MONETARY_INPUTS.update({name: name for name in LIFECYCLE_COSTS})
 
 

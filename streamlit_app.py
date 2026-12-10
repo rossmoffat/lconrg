@@ -16,7 +16,14 @@ from lconrg import (
     Scenario,
     calculate_lcoe,
 )
-from lconrg.scenario import LIFECYCLE_COSTS, MONETARY_INPUTS, negative_prices
+from lconrg.scenario import (
+    COST_LABELS,
+    LIFECYCLE_COSTS,
+    MAX_YEAR,
+    MIN_YEAR,
+    MONETARY_INPUTS,
+    negative_prices,
+)
 
 PROFILE_DEFAULTS = {
     "load_factor": 0.60,
@@ -24,17 +31,6 @@ PROFILE_DEFAULTS = {
     "carbon_price_gbp_per_tonne": 65.0,
     "co2_transport_storage_gbp_per_tonne": 10.0,
     "hours_in_year": 8760.0,
-}
-COST_LABELS = {
-    "capital_gbp": "Capital",
-    "fixed_opex_gbp": "Fixed O&M",
-    "variable_opex_gbp": "Variable O&M",
-    "fuel_gbp": "Fuel",
-    "carbon_emissions_gbp": "Carbon emissions",
-    "major_maintenance_gbp": "Major maintenance",
-    "decommissioning_gbp": "Decommissioning",
-    "residual_value_gbp": "Residual value",
-    "carbon_transport_storage_gbp": "CO₂ transport and storage",
 }
 
 DEFAULT_CAPITAL_MILLIONS = {2028: 200.0, 2029: 280.0}
@@ -242,8 +238,10 @@ def read_capital_schedule(frame: pd.DataFrame) -> dict[int, float]:
             raise ValueError(
                 f"Row {row} needs a year and an amount. Enter 0 for zero spend."
             )
-        if not isfinite(year) or year % 1 or not 1800 <= year <= 2400:
-            raise ValueError(f"Row {row} needs a whole year from 1800 to 2400.")
+        if not isfinite(year) or year % 1 or not MIN_YEAR <= year <= MAX_YEAR:
+            raise ValueError(
+                f"Row {row} needs a whole year from {MIN_YEAR} to {MAX_YEAR}."
+            )
         if not isfinite(spend * 1_000_000) or spend < 0:
             raise ValueError(f"Row {row} needs a finite, nonnegative amount.")
         if year in schedule:
@@ -262,8 +260,8 @@ def capital_inputs() -> dict[int, float]:
         total = row[0].number_input(
             "Total capital cost (£m)", min_value=0.0, value=480.0
         )
-        first = row[1].number_input("First spending year", 1800, 2400, 2028)
-        years = row[2].number_input("Spending years", 1, 601, 2)
+        first = row[1].number_input("First spending year", MIN_YEAR, MAX_YEAR, 2028)
+        years = row[2].number_input("Spending years", 1, MAX_YEAR - MIN_YEAR + 1, 2)
         allocation = st.radio(
             "Spend allocation",
             ["First-year amount", "Equal split"],
@@ -271,8 +269,8 @@ def capital_inputs() -> dict[int, float]:
             disabled=years == 1,
         )
         proposed = None
-        if first + years - 1 > 2400:
-            st.error("The last spending year must be 2400 or earlier.")
+        if first + years - 1 > MAX_YEAR:
+            st.error(f"The last spending year must be {MAX_YEAR} or earlier.")
         elif not isfinite(total * 1_000_000):
             st.error("Enter a finite total capital cost.")
         elif years == 1 or allocation == "Equal split":
@@ -303,10 +301,10 @@ def capital_inputs() -> dict[int, float]:
     with annual:
         with st.form("annual_capital"):
             draft = st.data_editor(
-                capital_frame(DEFAULT_CAPITAL_MILLIONS),
+                capital_frame(applied),
                 column_config={
                     "Year": st.column_config.NumberColumn(
-                        min_value=1800, max_value=2400, step=1
+                        min_value=MIN_YEAR, max_value=MAX_YEAR, step=1
                     ),
                     "Spend (£m)": st.column_config.NumberColumn(min_value=0.0),
                 },
@@ -342,7 +340,7 @@ def lifecycle_inputs(start: int) -> dict[str, dict[int, float]]:
         kind = row[0].selectbox(
             "Cost type", LIFECYCLE_COSTS, format_func=COST_LABELS.__getitem__
         )
-        year = row[1].number_input("Cost year", 1, 9999, start)
+        year = row[1].number_input("Cost year", MIN_YEAR, MAX_YEAR, start)
         amount = row[2].number_input("Amount (£m)", min_value=0.0, value=0.0)
         save = st.form_submit_button("Add or update cost")
     if save:
@@ -388,7 +386,7 @@ cost_settings = st.container()
 
 with st.sidebar:
     st.header("Plant and finance")
-    start = st.number_input("First operating year", 1900, 2300, 2030)
+    start = st.number_input("First operating year", MIN_YEAR, MAX_YEAR, 2030)
     lifetime = st.number_input("Operating life (years)", 1, 100, 25)
     capacity = st.number_input("Net capacity (MW)", min_value=0.01, value=700.0)
     efficiency = st.number_input("HHV efficiency (%)", 0.01, 100.0, 55.0)
@@ -401,12 +399,12 @@ with st.sidebar:
             format="%.3f",
         )
         capture = st.number_input("Carbon capture (%)", 0.0, 100.0, 0.0)
-        base_year = st.number_input("Discount base year", 1800, 2400, 2029)
+        base_year = st.number_input("Discount base year", MIN_YEAR, MAX_YEAR, 2029)
     base_rate = st.number_input("Base discount rate (%)", -99.0, 100.0, 8.0)
     finance_options: FinanceOptions = {}
     if st.checkbox("Apply inflation"):
         inflation = st.number_input("Inflation rate (%)", min_value=-99.0, value=2.0)
-        price_year = st.number_input("Price base year", value=base_year)
+        price_year = st.number_input("Price base year", MIN_YEAR, MAX_YEAR, base_year)
         price_basis = st.selectbox("Default monetary input basis", ["real", "nominal"])
         discount_basis = st.selectbox("Discount rate basis", ["nominal", "real"])
         exception_basis = "nominal" if price_basis == "real" else "real"

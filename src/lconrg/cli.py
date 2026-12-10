@@ -15,19 +15,14 @@ from rich.table import Table
 from rich.text import Text
 
 from . import FinancialAssumptions, LCOEResult, PlantSpec, Scenario, __version__
-from .scenario import calculate_lcoe, negative_prices
+from .scenario import (
+    COST_LABELS,
+    MAX_YEAR,
+    MIN_YEAR,
+    calculate_lcoe,
+    negative_prices,
+)
 
-COST_LABELS = {
-    "capital_gbp": "Capital",
-    "fixed_opex_gbp": "Fixed O&M",
-    "variable_opex_gbp": "Variable O&M",
-    "fuel_gbp": "Fuel",
-    "carbon_emissions_gbp": "Carbon emissions",
-    "major_maintenance_gbp": "Major maintenance",
-    "decommissioning_gbp": "Decommissioning",
-    "residual_value_gbp": "Residual value",
-    "carbon_transport_storage_gbp": "CO₂ transport & storage",
-}
 PRICE_LABELS = {
     "fuel_price_gbp_per_mwh": "fuel",
     "carbon_price_gbp_per_tonne": "carbon",
@@ -330,9 +325,14 @@ def _capital_schedule(value: str) -> dict[int, float]:
             raise click.BadParameter(
                 "Enter YEAR=AMOUNT pairs, for example 2027=100, 2029=250."
             ) from exc
-        if not 1 <= year <= 9999 or not np.isfinite(amount_gbp) or amount_gbp < 0:
+        if (
+            not MIN_YEAR <= year <= MAX_YEAR
+            or not np.isfinite(amount_gbp)
+            or amount_gbp < 0
+        ):
             raise click.BadParameter(
-                "Use a valid year and a finite, nonnegative amount in £m: "
+                f"Use a year from {MIN_YEAR} to {MAX_YEAR} and a finite, "
+                "nonnegative amount in £m: "
                 f"{entry.strip()}."
             )
         if year in schedule:
@@ -393,7 +393,7 @@ def wizard(
     start = click.prompt(
         "First operating year",
         default=defaults.plant.start_year,
-        type=click.IntRange(1800, 2500),
+        type=click.IntRange(MIN_YEAR, MAX_YEAR),
     )
     lifetime = click.prompt(
         "Operating life (years)",
@@ -442,7 +442,9 @@ def wizard(
     hours = click.prompt("Hours per year", default=8760, type=click.IntRange(1, 8784))
     click.secho("\nFinancing", fg="cyan", bold=True)
     base_year = click.prompt(
-        "Discount base year", default=start - 1, type=click.IntRange(1, 9999)
+        "Discount base year",
+        default=start - 1,
+        type=click.IntRange(MIN_YEAR, MAX_YEAR),
     )
     discount = click.prompt(
         "Discount rate (%)", default=8.0, type=click.FloatRange(min=-100, min_open=True)

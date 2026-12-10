@@ -31,7 +31,17 @@ and this project uses calendar versioning.
 
 - **Breaking:** `LCOEResult.annualized_fixed_cost_gbp_per_kw_year` and the
   matching CLI JSON key are renamed `annualised_fixed_cost_gbp_per_kw_year`.
-
+- The CLI wizard and the Streamlit app now accept years from 1800 to 2400
+  in every year input (`lconrg.scenario.MIN_YEAR` and `MAX_YEAR`). Before,
+  the limits varied: the wizard allowed 1800–2500 for the first operating
+  year and 1–9999 for capital years and the discount base year; the app
+  allowed 1900–2300 for the first operating year, 1–9999 for whole-life
+  cost years and had no limit on the price base year. The calculation
+  itself still accepts any year.
+- The CLI and the app share one set of cost labels, so the CLI now shows
+  "CO₂ transport and storage" in place of "CO₂ transport & storage".
+- The Streamlit annual capital editor starts from the schedule currently
+  applied, not the default schedule.
 - lconrg now requires numpy 2 and pandas 2, and the Streamlit app requires
   Streamlit 1.50 or later. Results are unchanged.
 - Development: ruff replaces flake8, black and their plugins for linting
