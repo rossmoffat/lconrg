@@ -22,7 +22,8 @@ and this project uses calendar versioning.
 - Development: mypy settings moved into `pyproject.toml`, the code
   type-checks cleanly, and CI now runs a type-check job.
 - CI: runs on pull requests, merges coverage into the test workflow,
-  requires 70% coverage, adds a weekly dependency audit and Dependabot.
+  requires 70% coverage, adds a weekly dependency audit and Dependabot,
+  and pins every GitHub Action to a commit SHA.
 
 ### Security
 
