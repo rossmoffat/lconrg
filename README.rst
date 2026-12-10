@@ -170,6 +170,13 @@ load factor and discount rate are written as decimals. You can replace a
 constant operating assumption with a mapping of year to value. Use
 ``--csv`` to export the annual cashflow ledger for every case in the run.
 
+Several plants can share an annual market forecast. Set
+``scenario.market_data_csv`` to a path relative to the JSON case, upload the
+CSV in Streamlit, or use ``lconrg.load_market_profile`` in Python. Each case
+selects its operating years from the same file. The
+`shared forecast example <https://lconrg.readthedocs.io/en/latest/usage.html#shared-market-forecast>`_
+covers the CSV headers, price basis, and all three entry points.
+
 Load factor is the share of available hours the plant runs. The model assumes
 rated net output whenever the plant runs. For example, at 60% load factor and
 90% availability it generates for 54% of the year's hours. Variable O&M is

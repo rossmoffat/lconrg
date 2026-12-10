@@ -7,6 +7,12 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+### Added
+
+- Reuse annual fuel, carbon and CO₂ transport and storage prices from a market
+  CSV in Python, CLI JSON cases and Streamlit. Each forecast declares one
+  monetary basis and can cover plants with different operating years.
+
 ## [2026.12.10] - 2026-12-10
 
 **Breaking:** the package is now published on PyPI as `lconrg-uk`. Install
