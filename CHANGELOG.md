@@ -13,6 +13,12 @@ and this project uses calendar versioning.
   CSV in Python, CLI JSON cases and Streamlit. Each forecast declares one
   monetary basis and can cover plants with different operating years.
 
+### Changed
+
+- lconrg now supports pandas 3 as well as pandas 2.2 and later. CI tests
+  both. Results are unchanged.
+- Development: mypy 2 and pandas-stubs 3 for type checking.
+
 ## [2026.12.10] - 2026-12-10
 
 **Breaking:** the package is now published on PyPI as `lconrg-uk`. Install
