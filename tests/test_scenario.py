@@ -131,7 +131,7 @@ def test_reference_lcoe_and_capacity_cost():
     assert result.annual_lcoe_gbp_per_mwh.loc[2030] == pytest.approx(expected)
     assert pd.isna(result.annual_lcoe_gbp_per_mwh.loc[2031])
     fixed_cost = (99 + 30 / 1.1 + 20 / 1.21) / (1000 / 1.1 + 1000 / 1.21)
-    assert result.annualized_fixed_cost_gbp_per_kw_year == pytest.approx(fixed_cost)
+    assert result.annualised_fixed_cost_gbp_per_kw_year == pytest.approx(fixed_cost)
 
 
 def test_variable_opex_is_charged_per_generated_mwh():

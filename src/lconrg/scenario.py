@@ -131,7 +131,7 @@ class FinancialAssumptions:
 class LCOEResult:
     """All reported costs come from the same annual ledger.
 
-    ``annualized_fixed_cost_gbp_per_kw_year`` is the annualised capital and
+    ``annualised_fixed_cost_gbp_per_kw_year`` is the annualised capital and
     fixed O&M cost: discounted capital and fixed O&M divided by discounted
     capacity-years. It excludes major maintenance, decommissioning, residual
     value, variable O&M, fuel, carbon and CO₂ transport and storage.
@@ -141,7 +141,7 @@ class LCOEResult:
     cost_breakdown_gbp_per_mwh: pd.Series
     annual_cashflows: pd.DataFrame
     annual_lcoe_gbp_per_mwh: pd.Series
-    annualized_fixed_cost_gbp_per_kw_year: float
+    annualised_fixed_cost_gbp_per_kw_year: float
 
 
 def _year(value: object) -> int:

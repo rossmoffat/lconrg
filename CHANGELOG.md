@@ -29,6 +29,9 @@ and this project uses calendar versioning.
 
 ### Changed
 
+- **Breaking:** `LCOEResult.annualized_fixed_cost_gbp_per_kw_year` and the
+  matching CLI JSON key are renamed `annualised_fixed_cost_gbp_per_kw_year`.
+
 - lconrg now requires numpy 2 and pandas 2, and the Streamlit app requires
   Streamlit 1.50 or later. Results are unchanged.
 - Development: ruff replaces flake8, black and their plugins for linting
@@ -46,8 +49,7 @@ and this project uses calendar versioning.
 
 - The annualised £/kW-year result is now labelled "annualised capital +
   fixed O&M" in the docstrings, README and methodology, which state the
-  costs it excludes. The field `annualized_fixed_cost_gbp_per_kw_year`
-  and its value are unchanged.
+  costs it excludes. Its value is unchanged.
 - User-facing text uses British spelling throughout ("annualised",
   "behaviour", "Licence").
 - The README and methodology note that negative fuel, carbon and CO₂

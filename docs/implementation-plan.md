@@ -99,7 +99,7 @@ Change any of these only after the maintainer agrees.
 - For each case, check against hard-coded expected values:
   - `lcoe_gbp_per_mwh`.
   - Every `cost_breakdown_gbp_per_mwh` item.
-  - `annualized_fixed_cost_gbp_per_kw_year`.
+  - `annualised_fixed_cost_gbp_per_kw_year`.
   - The total of `discounted_cost_gbp` and `discounted_generation_mwh`.
   - 2–3 sample values from `annual_lcoe_gbp_per_mwh`.
 - Use `pytest.approx(rel=1e-9)`.
@@ -301,7 +301,7 @@ Change any of these only after the maintainer agrees.
 ## Step 09 — £/kW-year labelling and negative prices
 
 **Tasks**
-- **Leave the calculation and the field name `annualized_fixed_cost_gbp_per_kw_year` unchanged**, so the API does not break.
+- **Leave the calculation unchanged.** (Decision during step 09: rename the field and JSON key from `annualized_…` to `annualised_fixed_cost_gbp_per_kw_year`, with no alias, as a breaking change.)
 - Update the `LCOEResult` docstring and `_annualised_fixed_cost` to say the figure is the annualised **capital and fixed O&M** cost. It excludes major maintenance, decommissioning, residual value, variable costs and fuel.
 - Change the CLI JSON summary key. Pick one option and state which in the PR:
   - Keep the existing key and add `"annualised_fixed_cost_scope": "capital_and_fixed_opex"`, **or**

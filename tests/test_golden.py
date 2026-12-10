@@ -168,8 +168,8 @@ def _scenario_values(name):
     annual = result.annual_lcoe_gbp_per_mwh.dropna()
     values = {
         "lcoe_gbp_per_mwh": result.lcoe_gbp_per_mwh,
-        "annualized_fixed_cost_gbp_per_kw_year": (
-            result.annualized_fixed_cost_gbp_per_kw_year
+        "annualised_fixed_cost_gbp_per_kw_year": (
+            result.annualised_fixed_cost_gbp_per_kw_year
         ),
         "discounted_cost_gbp": ledger.discounted_cost_gbp.sum(),
         "discounted_generation_mwh": ledger.discounted_generation_mwh.sum(),
@@ -206,7 +206,7 @@ def _cli_json(tmp_path):
 EXPECTED = {
     "cli_example": {
         "lcoe_gbp_per_mwh": 83.46219149700968,
-        "annualized_fixed_cost_gbp_per_kw_year": 83.52096344253746,
+        "annualised_fixed_cost_gbp_per_kw_year": 83.52096344253746,
         "discounted_cost_gbp": 2982931985.63955,
         "discounted_generation_mwh": 35739919.263280116,
         "breakdown.capital_gbp": 13.878039184873034,
@@ -221,7 +221,7 @@ EXPECTED = {
     },
     "annual_profiles": {
         "lcoe_gbp_per_mwh": 124.7452848894866,
-        "annualized_fixed_cost_gbp_per_kw_year": 141.059455239851,
+        "annualised_fixed_cost_gbp_per_kw_year": 141.059455239851,
         "discounted_cost_gbp": 1555544158.1987922,
         "discounted_generation_mwh": 12469763.162406243,
         "breakdown.capital_gbp": 29.772016931263135,
@@ -236,7 +236,7 @@ EXPECTED = {
     },
     "inflation": {
         "lcoe_gbp_per_mwh": 86.94221997388073,
-        "annualized_fixed_cost_gbp_per_kw_year": 105.84723054256504,
+        "annualised_fixed_cost_gbp_per_kw_year": 105.84723054256504,
         "discounted_cost_gbp": 4468811770.069048,
         "discounted_generation_mwh": 51399789.09454547,
         "breakdown.capital_gbp": 14.18426859528069,
@@ -251,7 +251,7 @@ EXPECTED = {
     },
     "whole_life": {
         "lcoe_gbp_per_mwh": 103.69370287903168,
-        "annualized_fixed_cost_gbp_per_kw_year": 124.70127697464508,
+        "annualised_fixed_cost_gbp_per_kw_year": 124.70127697464508,
         "discounted_cost_gbp": 2174628490.044359,
         "discounted_generation_mwh": 20971654.301720377,
         "breakdown.capital_gbp": 24.914581963004107,
@@ -269,7 +269,7 @@ EXPECTED = {
     },
     "sparse_capital": {
         "lcoe_gbp_per_mwh": 147.47742750617553,
-        "annualized_fixed_cost_gbp_per_kw_year": 93.36434265623814,
+        "annualised_fixed_cost_gbp_per_kw_year": 93.36434265623814,
         "discounted_cost_gbp": 914457288.4764959,
         "discounted_generation_mwh": 6200659.341160554,
         "breakdown.capital_gbp": 28.074092948308678,
@@ -309,7 +309,7 @@ EXPECTED = {
         "Base": {
             "lcoe_gbp_per_mwh": 83.46219149700968,
             "discounted_generation_mwh": 35739919.263280116,
-            "annualized_fixed_cost_gbp_per_kw_year": 83.52096344253746,
+            "annualised_fixed_cost_gbp_per_kw_year": 83.52096344253746,
             "cost_breakdown_gbp_per_mwh": {
                 "capital_gbp": 13.878039184873034,
                 "fixed_opex_gbp": 3.5841523121366565,

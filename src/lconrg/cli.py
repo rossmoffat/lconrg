@@ -137,8 +137,8 @@ def _summary(result: LCOEResult) -> dict:
         "discounted_generation_mwh": float(
             result.annual_cashflows.discounted_generation_mwh.sum()
         ),
-        "annualized_fixed_cost_gbp_per_kw_year": (
-            result.annualized_fixed_cost_gbp_per_kw_year
+        "annualised_fixed_cost_gbp_per_kw_year": (
+            result.annualised_fixed_cost_gbp_per_kw_year
         ),
         "cost_breakdown_gbp_per_mwh": result.cost_breakdown_gbp_per_mwh.to_dict(),
     }
@@ -207,7 +207,7 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
         console.print(f"{label} discounted generation: {energy:,.1f} GWh", style="dim")
         console.print(
             f"{label} annualised capital + fixed O&M: "
-            f"£{result.annualized_fixed_cost_gbp_per_kw_year:,.2f}/kW-year",
+            f"£{result.annualised_fixed_cost_gbp_per_kw_year:,.2f}/kW-year",
             style="dim",
         )
         negative = negative_prices(cases[label].scenario)
