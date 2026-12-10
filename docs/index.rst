@@ -23,7 +23,10 @@ LCONRG needs Python 3.11, 3.12 or 3.13:
 
 .. code-block:: console
 
-   $ pip install lconrg
+   $ pip install lconrg-uk
+
+The package imports as ``lconrg`` and installs the ``lconrg`` command.
+Releases up to 2024.5.26 were published on PyPI as ``lconrg``.
 
 Quick start
 -----------

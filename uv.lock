@@ -449,8 +449,8 @@ wheels = [
 ]
 
 [[package]]
-name = "lconrg"
-version = "2024.5.26"
+name = "lconrg-uk"
+version = "2026.12.10"
 source = { editable = "." }
 dependencies = [
     { name = "click" },

@@ -7,14 +7,25 @@ Levelised Cost of eNeRGy Calculator
 .. image:: https://codecov.io/gh/rossmoffat/lconrg/branch/master/graph/badge.svg
     :target: https://codecov.io/gh/rossmoffat/lconrg
     :alt: Code Coverage
-.. image:: https://img.shields.io/pypi/v/lconrg.svg
-    :target: https://pypi.org/project/lconrg/
+.. image:: https://img.shields.io/pypi/v/lconrg-uk.svg
+    :target: https://pypi.org/project/lconrg-uk/
     :alt: PyPI
 .. image:: https://readthedocs.org/projects/lconrg/badge/
     :target: https://lconrg.readthedocs.io/
     :alt: Read the Docs
 
 This is a python package for calculating the levelised cost of energy for a given set of input parameters.
+
+Installation
+------------
+
+.. code-block:: console
+
+   pip install lconrg-uk
+
+The package installs as ``lconrg-uk`` but imports as ``lconrg``, and the
+command-line tool is ``lconrg``. Releases up to 2024.5.26 were published on
+PyPI as ``lconrg``; that project is no longer updated.
 
 Scenario calculator
 -------------------

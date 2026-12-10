@@ -1,6 +1,9 @@
 """Set of tests for lconrg module."""
 
 import datetime
+import tomllib
+from importlib.metadata import version
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -19,8 +22,11 @@ pytestmark = pytest.mark.filterwarnings(
 
 
 def test_version():
-    """Tests the version number is accurate."""
-    assert __version__ == "2024.5.26"
+    """The version comes from the installed lconrg-uk distribution."""
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    project = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]
+    assert project["name"] == "lconrg-uk"
+    assert __version__ == version("lconrg-uk") == project["version"]
 
 
 @pytest.fixture
