@@ -1,0 +1,463 @@
+"""Run opt-in browser smoke or warmed latency checks against Streamlit."""
+
+# ruff: noqa: S101 -- this file is a standalone test runner.
+
+import argparse
+import csv
+import io
+import json
+import os
+import platform
+import re
+import statistics
+import sys
+from math import ceil
+from pathlib import Path
+from time import perf_counter
+from typing import Any
+
+from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
+
+from qa.studio_data import json_upload, sample_upload
+
+METRIC = '.st-key-studio_metric [data-testid="stMetricValue"]'
+REVISION = re.compile(r"^Working revision (\d+)(?:$| ·)")
+WIDTHS = (320, 390, 768, 1440)
+GAS_LABEL = "Gas curve multiplier (%)"
+LOAD_LABEL = "Operating load factor (%)"
+
+# Start at Enter in the browser; exclude Python polling time.
+TIMING = """
+({target, initialMetric, targetRevision, metricSelector}) => {
+  window.__studioQA?.stop?.();
+  let started, ack = null, observing = true;
+  const signalled = node => node.getClientRects().length > 0 &&
+      getComputedStyle(node).visibility === "visible";
+  const status = () => Array.from(document.querySelectorAll(
+      '[data-testid="stStatusWidget"], [role="status"]'))
+      .some(node => signalled(node) &&
+          /running|applying|updating/i.test(node.textContent));
+  const observer = new MutationObserver(check);
+  function stop() {
+      observing = false;
+      observer.disconnect();
+      document.removeEventListener("keydown", capture, true);
+  }
+  function capture(event) {
+      if (event.target !== target || event.key !== "Enter") return;
+      started = performance.now();
+      observer.observe(document.body, {subtree: true, childList: true,
+                                      attributes: true, characterData: true});
+  }
+  function check() {
+      if (!observing || started === undefined) return;
+      const metric = document.querySelector(metricSelector)?.innerText.trim();
+      const revision = new RegExp(
+          `(?:^|\\n)Working revision ${targetRevision}(?:$| ·|\\n)`
+      ).test(document.body.innerText);
+      const didUpdate = metric && metric !== initialMetric && revision;
+      if (ack === null && (status() || didUpdate)) {
+          const kind = status() ? "busy_status" : "revision_visible";
+          ack = {kind};
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+              ack.ms = performance.now() - started;
+          }));
+      }
+      if (didUpdate) {
+          stop();
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+              window.__studioQA.result = {
+                  ack_ms: ack.ms, ack_kind: ack.kind,
+                  metric_ms: performance.now() - started,
+                  metric, revision: targetRevision
+              };
+          }));
+      }
+  }
+  window.__studioQA = {stop};
+  document.addEventListener("keydown", capture, true);
+}
+"""
+
+
+def _button(page: Page, name: str) -> Locator:
+    return page.get_by_role("button", name=name, exact=True)
+
+
+def _text(page: Page, label: str) -> Locator:
+    return page.get_by_text(label, exact=True)
+
+
+def _revision(page: Page) -> int:
+    result = page.get_by_text(REVISION).first
+    expect(result).to_be_visible()
+    match = REVISION.search(result.inner_text())
+    assert match is not None
+    return int(match[1])
+
+
+def _metric(page: Page) -> Locator:
+    return page.locator(METRIC)
+
+
+def _wait_for_metric(page: Page, value: str) -> None:
+    expect(_metric(page)).to_contain_text(value)
+
+
+def _number(page: Page, label: str) -> Locator:
+    return page.get_by_role("spinbutton", name=label, exact=True)
+
+
+def _edit(page: Page, label: str, value: str) -> None:
+    spin = _number(page, label)
+    expect(spin).to_be_visible()
+    spin.fill(value)
+    spin.press("Enter")
+
+
+def _open_focus(page: Page, url: str) -> None:
+    page.goto(url, wait_until="domcontentloaded")
+    toggle = _text(page, "Try Focus preview")
+    expect(toggle).to_be_visible(timeout=30_000)
+    expect(page.get_by_role("heading", name="LCONRG Focus", exact=True)).to_have_count(
+        0
+    )
+    toggle.click()
+    expect(page.get_by_role("heading", name="LCONRG Focus", exact=True)).to_be_visible(
+        timeout=15_000
+    )
+    _wait_for_metric(page, "86.79")
+
+
+def _no_wide_page(page: Page, width: int) -> None:
+    overflow = page.evaluate(
+        """() => {
+          const candidates = [
+            document.documentElement,
+            ...document.querySelectorAll('[data-testid="stAppViewContainer"], main')
+          ];
+          return candidates.filter(node => node.clientWidth > 0 &&
+              node.scrollWidth - node.clientWidth > 2)
+            .map(node => [node.tagName, node.dataset.testid, node.clientWidth,
+                          node.scrollWidth]);
+        }"""
+    )
+    assert not overflow, f"Page-level overflow at {width} CSS pixels: {overflow}"
+
+
+def _exercise_edits(page: Page) -> dict[str, int]:
+    base = _revision(page)
+    gas = _number(page, GAS_LABEL)
+    gas.focus()
+    # Check real keyboard traversal and use Enter to commit the edit.
+    page.keyboard.press("Tab")
+    page.keyboard.press("Shift+Tab")
+    expect(gas).to_be_focused()
+    _edit(page, GAS_LABEL, "125")
+    _wait_for_metric(page, "98.53")
+    assert _revision(page) == base + 1
+    _edit(page, LOAD_LABEL, "48")
+    _wait_for_metric(page, "102.90")
+    assert _revision(page) == base + 2
+    expect(page.get_by_text(re.compile(r"Pinned comparator:.*86\.79"))).to_be_visible()
+    _edit(page, LOAD_LABEL, "0")
+    expect(
+        page.get_by_text(re.compile(r"generation.*positive", re.I)).first
+    ).to_be_visible()
+    _wait_for_metric(page, "102.90")
+    assert _revision(page) == base + 2
+    _button(page, "Undo last edit").click()
+    _wait_for_metric(page, "98.53")
+    assert _revision(page) == base + 3
+    live = page.locator(
+        '[aria-live="polite"], [aria-live="assertive"], [role="status"]'
+    )
+    announcement = live.filter(has_text=re.compile(r"last action:.*restored", re.I))
+    expect(announcement).to_have_count(1)
+    return {"revision_live_regions": announcement.count()}
+
+
+def _upload_and_recover(page: Page) -> None:
+    uploader = page.locator('[data-testid="stFileUploader"]')
+    if not uploader.is_visible():
+        _text(page, "Import portfolio").click()
+    expect(uploader).to_be_visible()
+    uploader = uploader.locator('input[type="file"]')
+    uploader.set_input_files(
+        [
+            sample_upload("qa-ccgt", "qa-reference"),
+            json_upload("qa-invalid", "qa-reference", b"{"),
+        ]
+    )
+    expect(
+        page.get_by_text("qa-ccgt__qa-reference.json", exact=False).first
+    ).to_be_visible()
+    _button(page, "Stage import").click()
+    expect(
+        page.get_by_text(re.compile(r"Expecting property name", re.I))
+    ).to_be_visible()
+    load = _button(page, "Load selected cases")
+    expect(load).to_be_disabled()
+    ready = page.get_by_role("combobox", name="Ready cases to load")
+    ready.fill("qa-ccgt")
+    ready.press("ArrowDown")
+    ready.press("Enter")
+    ready.press("Escape")  # React Aria's open portal hides siblings from the AX tree.
+    expect(load).to_be_enabled()
+    load.click()
+    _wait_for_metric(page, "86.79")
+
+
+def _select_view(page: Page, view: str) -> None:
+    _text(page, view).click()
+    expect(page.get_by_role("radio", name=view, exact=True)).to_be_checked()
+
+
+def _evidence(page: Page) -> float:
+    _text(page, "Show assumptions and evidence").click()
+    expect(page.get_by_text("Gas price curve", exact=False).first).to_be_visible()
+    _text(page, "Gas price data table").click()
+    table = page.locator('[data-testid="stExpander"]').filter(
+        has_text="Gas price data table"
+    )
+    expect(table.locator('[data-testid="stDataFrame"]')).to_be_visible()
+    expect(
+        _text(page, f"Evidence from working revision {_revision(page)}")
+    ).to_be_visible()
+    _text(page, "Show annual cash flows").click()
+    with page.expect_download() as downloaded:
+        page.get_by_role(
+            "button", name=re.compile(r"Download revision .* cash flows CSV")
+        ).click()
+    rows = list(csv.DictReader(io.StringIO(downloaded.value.path().read_text("utf-8"))))
+    assert rows and rows[0]["discounted_cost_gbp"]
+    pv_cost = sum(float(row["discounted_cost_gbp"]) for row in rows)
+    pv_mwh = sum(float(row["discounted_generation_mwh"]) for row in rows)
+    ratio = pv_cost / pv_mwh
+    assert f"{ratio:,.2f}" in _metric(page).inner_text()
+    return ratio
+
+
+def _matrix(page: Page) -> None:
+    _select_view(page, "Matrix")
+    expect(
+        page.get_by_role("heading", name="Technology × scenario matrix")
+    ).to_be_visible()
+    expect(page.get_by_text("Selected-scenario comparison", exact=True)).to_be_visible()
+    page.set_viewport_size({"width": 320, "height": 850})
+    _text(page, "Show full scenario grid").click()
+    expect(page.locator('[data-testid="stDataFrame"]').first).to_be_visible()
+    _no_wide_page(page, 320)
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+
+def _brief(page: Page) -> None:
+    _select_view(page, "Brief")
+    freeze = _button(page, "Freeze this revision")
+    if not freeze.is_visible():
+        _text(page, "Decision Brief").click()
+    freeze.click()
+    with page.expect_download() as downloaded:
+        _button(page, "Download printable brief").click()
+    contents = downloaded.value.path().read_text(encoding="utf-8")
+    stand_alone = page.context.new_page()
+    try:
+        stand_alone.set_viewport_size({"width": 390, "height": 850})
+        stand_alone.set_content(contents)
+        expect(
+            stand_alone.get_by_role("heading", name="Key effective assumptions")
+        ).to_be_visible()
+        expect(
+            stand_alone.get_by_text("Ledger reconciliation", exact=True)
+        ).to_be_visible()
+        expect(stand_alone.get_by_text(re.compile(r"SHA-256")).first).to_be_visible()
+        _no_wide_page(stand_alone, 390)
+        if (
+            stand_alone.context.browser
+            and stand_alone.context.browser.browser_type.name == "chromium"
+        ):
+            pdf = stand_alone.pdf(
+                format="A4", prefer_css_page_size=True, print_background=True
+            )
+            assert pdf.startswith(b"%PDF")
+    finally:
+        stand_alone.close()
+
+
+def smoke(page: Page, url: str) -> dict[str, Any]:
+    """Assert golden edits, keyboard activation, reflow, and upload recovery."""
+    _open_focus(page, url)
+    for width in WIDTHS:
+        page.set_viewport_size({"width": width, "height": 900})
+        # Wait for a paint at the new responsive width, not a fixed sleep.
+        page.evaluate(
+            "() => new Promise(ok => requestAnimationFrame("
+            "() => requestAnimationFrame(ok)))"
+        )
+        _no_wide_page(page, width)
+    details = _exercise_edits(page)
+    ledger = _evidence(page)
+    _matrix(page)
+    _brief(page)
+    _select_view(page, "Focus")
+    _upload_and_recover(page)
+    return {
+        "reflow_widths_css_px": WIDTHS,
+        "upload_recovery": True,
+        "ledger_ratio_gbp_per_mwh": ledger,
+        "matrix_reflow": True,
+        "brief_390px": True,
+        **details,
+    }
+
+
+def _wait_for_seed(page: Page, url: str) -> tuple[float, float]:
+    started = perf_counter()
+    page.goto(url, wait_until="domcontentloaded")
+    marker = page.get_by_text(re.compile(r"QA fixture: 10 technologies × 8 scenarios;"))
+    expect(marker).to_be_attached(timeout=90_000)
+    match = re.search(r"([\d.]+) ms", marker.inner_text())
+    assert match is not None
+    return float(match[1]), (perf_counter() - started) * 1000
+
+
+def _rtt(page: Page) -> float:
+    result = page.evaluate(
+        """async () => {
+          const values = [];
+          for (let i = 0; i < 5; i++) {
+            const start = performance.now();
+            const url = new URL("_stcore/health", location.href);
+            const response = await fetch(url, {cache: "no-store"});
+            if (!response.ok) throw new Error("Health probe: " + response.status);
+            await response.text();
+            values.push(performance.now() - start);
+          }
+          return values;
+        }"""
+    )
+    return statistics.median(result)
+
+
+def _timed_edit(page: Page, label: str, value: str) -> dict[str, Any]:
+    previous = _metric(page).inner_text().strip()
+    future = _revision(page) + 1
+    spin = _number(page, label)
+    spin.fill(value)
+    page.evaluate(
+        TIMING,
+        {
+            "target": spin.element_handle(),
+            "initialMetric": previous,
+            "targetRevision": future,
+            "metricSelector": METRIC,
+        },
+    )
+    spin.press("Enter")
+    page.wait_for_function("window.__studioQA?.result !== undefined", timeout=30_000)
+    result = page.evaluate("window.__studioQA.result")
+    evidence = page.get_by_text(f"Evidence from working revision {future}", exact=True)
+    expect(evidence).to_be_visible()
+    assert result["revision"] == future == _revision(page)
+    assert result["metric"] == _metric(page).inner_text().strip() != previous
+    ranking = page.get_by_text(
+        re.compile(rf"· {re.escape(result['metric'])} · Selected")
+    )
+    expect(ranking).to_be_visible()
+    return result
+
+
+def _profile(page: Page, scope: tuple[str, str, str], count: int) -> dict[str, Any]:
+    label, first, second = scope
+    for value in (first, second, first):
+        _timed_edit(page, label, value)
+    samples = [
+        _timed_edit(page, label, second if i % 2 == 0 else first) for i in range(count)
+    ]
+    return {
+        "samples": samples,
+        "visible_ack_ms": _percentiles([row["ack_ms"] for row in samples]),
+        "active_metric_ms": _percentiles([row["metric_ms"] for row in samples]),
+    }
+
+
+def _percentiles(values: list[float]) -> dict[str, float]:
+    return {
+        "p50": round(statistics.median(values), 2),
+        "p95": round(sorted(values)[ceil(len(values) * 0.95) - 1], 2),
+    }
+
+
+def benchmark(page: Page, url: str, browser: Browser, count: int) -> dict[str, Any]:
+    """Measure two edit scopes through the real UI under the seeded fixture."""
+    staged, ready = _wait_for_seed(page, url)
+    expect(_metric(page)).to_be_visible()
+    _text(page, "Show assumptions and evidence").click()
+    case_only = _profile(page, (LOAD_LABEL, "57", "63"), count)
+    shared = _profile(page, (GAS_LABEL, "115", "125"), count)
+    return {
+        "workload": "10 technologies × 8 scenarios; 8 fuelled technologies",
+        "browser": browser.version,
+        "platform": platform.platform(),
+        "logical_cpus": os.cpu_count(),
+        "health_probe_rtt_median_ms": round(_rtt(page), 2),
+        "cold_staged_import_server_ms": staged,
+        "cold_navigation_to_marker_browser_ms": round(ready, 2),
+        "targets_ms_not_assumed": {"visible_ack_p95": 100, "active_metric_p95": 250},
+        "case_only": case_only,
+        "shared_scenario": shared,
+    }
+
+
+def _arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=["smoke", "benchmark"])
+    parser.add_argument("--base-url", default="http://127.0.0.1:8502")
+    parser.add_argument("--browser", default="chromium", choices=["chromium", "webkit"])
+    parser.add_argument("--executable", help="Optional compatible browser binary")
+    parser.add_argument(
+        "--edits", default=50, type=int, help="Measured edits per scope"
+    )
+    parser.add_argument("--out", default="studio-qa-artifacts", type=Path)
+    args = parser.parse_args()
+    if args.edits < 50:
+        parser.error("--edits must be at least 50 per scope")
+    return args
+
+
+def main() -> None:
+    """Launch an isolated browser and preserve screenshots/traces on failure."""
+    args = _arguments()
+    args.out.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as playwright:
+        engine = getattr(playwright, args.browser)
+        browser = engine.launch(executable_path=args.executable)
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        tracing = args.mode == "smoke"
+        if tracing:
+            context.tracing.start(screenshots=True, snapshots=True, sources=True)
+        page = context.new_page()
+        page.set_default_timeout(15_000)
+        try:
+            result = (
+                smoke(page, args.base_url)
+                if args.mode == "smoke"
+                else benchmark(page, args.base_url, browser, args.edits)
+            )
+        except Exception:
+            page.screenshot(path=args.out / f"{args.mode}-failure.png", full_page=True)
+            if tracing:
+                context.tracing.stop(path=args.out / f"{args.mode}-trace.zip")
+            raise
+        else:
+            if tracing:
+                context.tracing.stop()
+            output = json.dumps(result, indent=2)
+            (args.out / f"{args.mode}.json").write_text(output + "\n", encoding="utf-8")
+            print(output, file=sys.stdout)
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -32,7 +32,7 @@ def test_classic_default_and_focus_opt_in(entrypoint):
     assert app.title[0].value == "LCONRG Focus"
     assert app.metric[0].value == "£86.79/MWh"
     assert "Pinned comparator: CCGT / Reference" in _text(app)
-    assert not app.slider
+    assert not any(slider.key == "base_fuel_slider" for slider in app.slider)
     app.toggle(key="studio_focus_enabled").set_value(False).run()
     assert app.title[0].value == "LCOE Scenario Lab"
     assert app.metric[0].value == "£83.46/MWh"

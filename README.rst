@@ -132,6 +132,11 @@ Start from the example plant, adjust the base and comparison cases, and review
 their LCOE and component costs. Download the annual profile template for
 year-by-year inputs, or export either scenario's annual cashflows as CSV.
 
+Choose **Try Focus preview** to opt into Studio: load case and market files,
+compare technologies, make live scenario and case edits, or freeze a printable
+and replayable decision brief. Classic remains the default. See the
+`Studio preview guide <docs/studio-preview.md>`_ for the worked example and limits.
+
 Command line
 ------------
 

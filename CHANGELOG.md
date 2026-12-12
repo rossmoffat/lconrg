@@ -7,6 +7,12 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+### Added
+
+- Opt-in Streamlit Studio preview: stage and compare multiple cases in Focus
+  and Matrix, test live assumptions against a pinned case, and freeze a
+  printable, replayable Brief. Classic remains the default.
+
 ## [2026.12.11]
 
 ### Added
