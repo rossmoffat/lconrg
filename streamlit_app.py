@@ -436,6 +436,12 @@ def lifecycle_inputs(start: int) -> dict[str, dict[int, float]]:
 
 
 st.set_page_config(page_title="LCOE Scenario Lab", page_icon="⚡", layout="wide")
+if st.toggle("Try Focus preview", key="studio_focus_enabled"):
+    from lconrg_app.focus import render_focus
+
+    render_focus()
+    st.stop()
+
 st.title("LCOE Scenario Lab")
 base_result_column, base_inputs_column = st.columns([1, 2], gap="large")
 cost_settings = st.container()
