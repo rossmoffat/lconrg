@@ -58,8 +58,15 @@ Or use the public Python API:
 from pathlib import Path
 
 from lconrg import (
-    Case, FinancialAssumptions, LCOEResult, MarketProfile, PlantSpec, Scenario,
-    calculate_lcoe, load_case, load_market_profile,
+    Case,
+    FinancialAssumptions,
+    LCOEResult,
+    MarketProfile,
+    PlantSpec,
+    Scenario,
+    calculate_lcoe,
+    load_case,
+    load_market_profile,
 )
 
 folder = Path("samples/desnz/2025/annex-b")
