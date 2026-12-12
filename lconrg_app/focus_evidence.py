@@ -1,6 +1,7 @@
 """Explain the same revision that supplies Focus’s headline cost."""
 
 from collections.abc import Mapping
+from inspect import signature
 from io import StringIO
 
 import altair as alt
@@ -73,7 +74,10 @@ def _render_gas(data: pd.DataFrame) -> None:
                 tooltip=["Year:O", "Curve:N", "Input gas price:Q"],
             )
         )
-        st.altair_chart(chart, width="stretch")
+        if "width" in signature(st.altair_chart).parameters:
+            st.altair_chart(chart, width="stretch")
+        else:
+            st.altair_chart(chart, use_container_width=True)
     with st.expander("Gas price data table"):
         st.dataframe(series, width="stretch")
 
