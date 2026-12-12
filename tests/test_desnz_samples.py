@@ -18,8 +18,8 @@ CASES = [
 ] + [
     ("2023/offshore_wind__2023_medium.json", 2021, 2025),
     ("2023/ccgt_h_class__2023_medium.json", 2021, 2025),
-    ("2025/onshore_wind__2025_medium.json", 2024, 2030),
-    ("2025/ccgt_h_class__2025_medium.json", 2024, 2030),
+    ("2025/annex-b/onshore_wind__2025_medium.json", 2024, 2030),
+    ("2025/annex-b/ccgt_h_class__2025_medium.json", 2024, 2030),
 ]
 # Cached Annex B totals: (LCOE, discounted output, discounted cost).
 ANNEX_B = {
@@ -33,12 +33,12 @@ ANNEX_B = {
         81600033.2244082,
         6663616038.826898,
     ),
-    "2025/onshore_wind__2025_medium.json": (
+    "2025/annex-b/onshore_wind__2025_medium.json": (
         57.97028299059251,
         1033537.4127554226,
         59914456.29879667,
     ),
-    "2025/ccgt_h_class__2025_medium.json": (
+    "2025/annex-b/ccgt_h_class__2025_medium.json": (
         132.90019319708767,
         28669851.416218128,
         3810228792.1471868,
@@ -68,7 +68,7 @@ def test_desnz_case_runs_and_reconciles_to_source(filename, price_year, cod):
     ledger = result.annual_cashflows
     expected_lcoe, expected_generation, expected_cost = ANNEX_B[filename]
     omitted_cost = 0.0
-    if filename == "2025/onshore_wind__2025_medium.json":
+    if filename == "2025/annex-b/onshore_wind__2025_medium.json":
         years = [2062, 2063, 2064]
         # Annex B omits rows AX56:AZ56 from its reported discounted O&M.
         omitted_cost = 265666.60387107014
@@ -91,23 +91,28 @@ def test_desnz_case_runs_and_reconciles_to_source(filename, price_year, cod):
 def test_every_sample_data_file_is_a_supported_studio_input():
     expected = {filename for filename, _, _ in CASES}
     for edition in (2023, 2025):
-        expected.add(f"{edition}/market-csv-example/ccgt-market.csv")
-        expected.add(
-            f"{edition}/market-csv-example/ccgt_h_class__{edition}_medium.json"
-        )
+        prefix = _edition_folder(edition).relative_to(ROOT).as_posix()
+        expected.add(f"{prefix}/market-csv-example/ccgt-market.csv")
+        expected.add(f"{prefix}/market-csv-example/ccgt_h_class__{edition}_medium.json")
     actual = {
         path.relative_to(ROOT).as_posix()
         for path in ROOT.rglob("*")
-        if path.is_file() and path.name != "README.md"
+        if path.is_file()
+        and path.name != "README.md"
+        and "2030-portfolio" not in path.parts
     }
     assert actual == expected
+
+
+def _edition_folder(edition):
+    return ROOT / "2025/annex-b" if edition == 2025 else ROOT / str(edition)
 
 
 @pytest.mark.parametrize("edition", [2023, 2025])
 def test_gas_market_csv_and_studio_binding_match_inline_case(edition):
     filename = f"ccgt_h_class__{edition}_medium.json"
-    case = load_case(ROOT / str(edition) / filename)
-    folder = ROOT / str(edition) / "market-csv-example"
+    case = load_case(_edition_folder(edition) / filename)
+    folder = _edition_folder(edition) / "market-csv-example"
     path = folder / "ccgt-market.csv"
     market = load_market_profile(
         path, start_year=case.plant.start_year, lifetime_years=case.plant.lifetime_years
@@ -135,9 +140,11 @@ def test_cli_sample_comparison_and_ledger_export(tmp_path):
         main,
         [
             "run",
-            str(ROOT / "2025/market-csv-example/ccgt_h_class__2025_medium.json"),
+            str(
+                ROOT / "2025/annex-b/market-csv-example/ccgt_h_class__2025_medium.json"
+            ),
             "--compare",
-            str(ROOT / "2025/onshore_wind__2025_medium.json"),
+            str(ROOT / "2025/annex-b/onshore_wind__2025_medium.json"),
             "--csv",
             str(output),
         ],

@@ -16,12 +16,26 @@ editions also reflect different commissioning dates, technology definitions and
 assumptions. Even within one edition, these workbook projects are illustrative
 rather than matched alternatives delivering an identical power service.
 
-## Load in Studio
+## Start with the 2030 portfolio
+
+The [DESNZ 2025 portfolio](2025/2030-portfolio/README.md) is the main sample
+set: **15 runnable cases across seven technologies**. It includes solar,
+onshore and fixed offshore wind, CCGT, two OCGT sizes and reciprocating
+engines. All commission in 2030 and use real 2024 GBP. The gas cases share
+one forecast CSV. They are rebuilds from public inputs, not replicas of
+the department's generation-cost model.
+
+For Studio, upload the seven `*__2030-central.json` files and the shared
+market CSV from the portfolio folder. Explicitly bind the CSV to the four
+gas cases before staging. The same case files can be run unchanged from the
+CLI or via Python, where the adjacent CSV is found automatically.
+
+## Other editions and workbook checks
 
 1. Open **Try Focus preview → Import portfolio**.
 2. Upload the top-level JSON files from **one edition folder**. All are
-   self-contained. Start with both 2025 files to compare CCGT and onshore
-   wind, or use the nine 2020 files to explore three cost bands in Matrix.
+   self-contained. Use the nine 2020 files to explore three cost bands in Matrix. For the 2025
+   calculator checks, select both JSONs inside `2025/annex-b/`.
 3. Choose **Stage import**, select the ready cases, then **Load selected cases**.
 
 For a separate market forecast, use the JSON **and** CSV in that edition's
@@ -29,13 +43,13 @@ For a separate market forecast, use the JSON **and** CSV in that edition's
 bind the uploaded CSV explicitly to the CCGT case before staging. Those two
 files calculate the same case as the standalone JSON; don't load both variants.
 
-## Start here
+## Run the Annex B checks
 
 From the repository root:
 
 ```console
-uv run --locked lconrg run samples/desnz/2025/ccgt_h_class__2025_medium.json --compare samples/desnz/2025/onshore_wind__2025_medium.json
-uv run --locked lconrg run samples/desnz/2025/market-csv-example/ccgt_h_class__2025_medium.json --csv /tmp/ccgt-2025-ledger.csv
+uv run --locked lconrg run samples/desnz/2025/annex-b/ccgt_h_class__2025_medium.json --compare samples/desnz/2025/annex-b/onshore_wind__2025_medium.json
+uv run --locked lconrg run samples/desnz/2025/annex-b/market-csv-example/ccgt_h_class__2025_medium.json --csv /tmp/ccgt-2025-ledger.csv
 ```
 
 Or use the public Python API:
@@ -48,7 +62,7 @@ from lconrg import (
     calculate_lcoe, load_case, load_market_profile,
 )
 
-folder = Path("samples/desnz/2025")
+folder = Path("samples/desnz/2025/annex-b")
 case: Case = load_case(folder / "ccgt_h_class__2025_medium.json")
 plant: PlantSpec = case.plant
 scenario: Scenario = case.scenario
@@ -95,7 +109,7 @@ model. The example carbon prices are not DESNZ's internal report forecasts
 or a forecast of UK ETS cash prices. For known differences from report
 tables, see [external validation](../../docs/studio-desnz-validation.md).
 
-The 2025 wind case deliberately retains fixed O&M for every operating year.
+The 2025 Annex B wind case deliberately retains fixed O&M for every operating year.
 Annex B sums fixed O&M through 2061 (F56 ends at AW56) but counts generation
 through 2064. The omitted 2062–64 fixed O&M rows (AX56:AZ56) total £265,666.60
 discounted; this explains the difference between the workbook's £57.97/MWh

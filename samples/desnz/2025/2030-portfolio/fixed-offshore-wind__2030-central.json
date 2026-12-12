@@ -1,0 +1,37 @@
+{
+  "plant": {
+    "capacity_mw": 1296.6666666666667,
+    "efficiency": 1,
+    "start_year": 2030,
+    "lifetime_years": 30,
+    "availability": 1,
+    "capital_cost_gbp": {
+      "2020": 22043333.33,
+      "2021": 22043333.33,
+      "2022": 33065000.0,
+      "2023": 33065000.0,
+      "2024": 44086666.67,
+      "2025": 33065000.0,
+      "2026": 33065000.0,
+      "2027": 1134583333.33,
+      "2028": 972500000.0,
+      "2029": 1134583333.33
+    },
+    "fixed_opex_gbp": 183608000.0,
+    "variable_opex_gbp_per_mwh": 0,
+    "decommissioning_gbp": {
+      "2060": 343876000.0
+    }
+  },
+  "scenario": {
+    "load_factor": 0.48,
+    "hours_in_year": 8760
+  },
+  "financial": {
+    "base_year": 2024,
+    "discount_rate": 0.089,
+    "price_base_year": 2024,
+    "price_basis": "real",
+    "discount_rate_basis": "real"
+  }
+}
