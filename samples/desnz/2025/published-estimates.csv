@@ -1,0 +1,152 @@
+edition,price_base_year,commissioning_year,technology,scenario,source_locator,source_series,pre_development,construction,fixed_opex,variable_opex,fuel,carbon,co2_transport_storage,decommissioning_and_waste,steam_revenue,additional_costs,lcoe
+2025,2024,2030,Large Scale Solar ,published estimate,Additional Estimates 2030!C4:C15,annex_a,2,48,9,0,0,0,0,<1,0,0,60
+2025,2024,2030,Onshore Wind,published estimate,Additional Estimates 2030!D4:D15,annex_a,3,42,13,0,0,0,0,<1,0,0,58
+2025,2024,2030,Fixed Offshore Wind5,published estimate,Additional Estimates 2030!E4:E15,annex_a,6,63,34,0,0,0,0,<1,0,0,103
+2025,2024,2030,"Floating Offshore Wind (FOAK)5,12",published estimate,Additional Estimates 2030!F4:F15,annex_a,8,114,30,0,0,0,0,<1,0,0,153
+2025,2024,2030,Gas CCGT 5% Load Factor,published estimate,Additional Estimates 2030!G4:G15,annex_a,6,271,56,5,45,41,0,0,0,0,424
+2025,2024,2030,Gas CCGT 30% Load Factor ,published estimate,Additional Estimates 2030!H4:H15,annex_a,<1,45,9,5,45,41,0,0,0,0,147
+2025,2024,2030,Gas CCGT 93% Load Factor,published estimate,Additional Estimates 2030!I4:I15,annex_a,<1,15,3,5,45,41,0,0,0,0,111
+2025,2024,2030,Gas OCGT 300MW 5% Load Factor,published estimate,Additional Estimates 2030!J4:J15,annex_a,6,173,39,5,70,64,0,0,0,0,357
+2025,2024,2030,Gas OCGT 300MW 30% Load Factor,published estimate,Additional Estimates 2030!K4:K15,annex_a,1,29,7,5,70,64,0,0,0,0,175
+2025,2024,2030,Gas OCGT 300MW 93% Load Factor,published estimate,Additional Estimates 2030!L4:L15,annex_a,<1,9,2,5,70,64,0,0,0,0,151
+2025,2024,2030,Gas OCGT 760MW 5% Load Factor,published estimate,Additional Estimates 2030!M4:M15,annex_a,6,150,32,5,68,62,0,0,0,0,322
+2025,2024,2030,Gas OCGT 760MW 30% Load Factor,published estimate,Additional Estimates 2030!N4:N15,annex_a,<1,25,5,5,68,62,0,0,0,0,166
+2025,2024,2030,Gas OCGT 760MW 93% Load Factor,published estimate,Additional Estimates 2030!O4:O15,annex_a,<1,8,2,5,68,62,0,0,0,0,144
+2025,2024,2030,Gas Reciprocating Engine 5% Load Factor10,published estimate,Additional Estimates 2030!P4:P15,annex_a,8,180,-51,7,61,55,0,0,0,0,261
+2025,2024,2030,Gas Reciprocating Engine 30% Load Factor10,published estimate,Additional Estimates 2030!Q4:Q15,annex_a,1,30,-8,7,61,55,0,0,0,0,147
+2025,2024,2030,Gas Reciprocating Engine 93% Load Factor10,published estimate,Additional Estimates 2030!R4:R15,annex_a,<1,10,-3,7,61,55,0,0,0,0,131
+2025,2024,2030,"CCHT 50% 900MW 5% Load Factor (FOAK) (50% hydrogen / natural gas fuel blend)6, 12",published estimate,Additional Estimates 2030!S4:S15,annex_a,23,314,53,5,130,22,0,2,0,0,548
+2025,2024,2030,"CCHT 50% 900MW 30% Load Factor (FOAK) (50% hydrogen / natural gas fuel blend)6, 12",published estimate,Additional Estimates 2030!T4:T15,annex_a,4,52,9,5,130,22,0,<1,0,0,222
+2025,2024,2030,"CCHT 50% 900MW 93% Load Factor (FOAK) (50% hydrogen / natural gas fuel blend)6, 12",published estimate,Additional Estimates 2030!U4:U15,annex_a,1,17,3,5,130,22,0,<1,0,0,178
+2025,2024,2030,OCHT 5% Load Factor (FOAK)12,published estimate,Additional Estimates 2030!V4:V15,annex_a,17,234,58,5,374,0,0,1,0,0,689
+2025,2024,2030,OCHT 30% Load Factor (FOAK)12,published estimate,Additional Estimates 2030!W4:W15,annex_a,3,39,10,5,374,0,0,<1,0,0,431
+2025,2024,2030,OCHT 93% Load Factor (FOAK)12,published estimate,Additional Estimates 2030!X4:X15,annex_a,<1,13,3,5,374,0,0,<1,0,0,396
+2025,2024,2030,"Hydrogen Reciprocating Engines 5% (FOAK)10, 12",published estimate,Additional Estimates 2030!Y4:Y15,annex_a,18,196,-20,4,284,0,0,2,0,0,483
+2025,2024,2030,"Hydrogen Reciprocating Engines 30% (FOAK)10, 12",published estimate,Additional Estimates 2030!Z4:Z15,annex_a,3,33,-3,4,284,0,0,<1,0,0,321
+2025,2024,2030,"Hydrogen Reciprocating Engines 93% (FOAK)10, 12",published estimate,Additional Estimates 2030!AA4:AA15,annex_a,<1,11,-1,4,284,0,0,<1,0,0,299
+2025,2024,2030,Gas CCUS 900MW 5% Load Factor9,published estimate,Additional Estimates 2030!AB4:AB15,annex_a,6,603,88,6,52,5,3,0,0,0,762
+2025,2024,2030,Gas CCUS 900MW 30% Load Factor9,published estimate,Additional Estimates 2030!AC4:AC15,annex_a,<1,101,15,6,52,5,3,0,0,0,181
+2025,2024,2030,Gas CCUS 900MW 88% Load Factor9,published estimate,Additional Estimates 2030!AD4:AD15,annex_a,<1,34,5,6,52,5,3,0,0,0,105
+2025,2024,2030,Tidal Stream Energy (FOAK)12,published estimate,Additional Estimates 2030!AE4:AE15,annex_a,26,189,73,0,0,0,0,<1,0,0,288
+2025,2024,2030,Deep Granite Geothermal (FOAK)12,published estimate,Additional Estimates 2030!AF4:AF15,annex_a,11,266,36,26,0,0,0,<1,0,-70,270
+2025,2024,2035,Large Scale Solar ,published estimate,Additional Estimates 2035!C4:C15,annex_a,2,44,9,0,0,0,0,<1,0,0,55
+2025,2024,2035,Onshore Wind,published estimate,Additional Estimates 2035!D4:D15,annex_a,3,41,12,0,0,0,0,<1,0,0,57
+2025,2024,2035,Fixed Offshore Wind5,published estimate,Additional Estimates 2035!E4:E15,annex_a,6,59,32,0,0,0,0,<1,0,0,98
+2025,2024,2035,Floating Offshore Wind5,published estimate,Additional Estimates 2035!F4:F15,annex_a,7,91,27,0,0,0,0,<1,0,0,125
+2025,2024,2035,Gas CCGT 5% Load Factor,published estimate,Additional Estimates 2035!G4:G15,annex_a,6,271,56,5,44,45,0,0,0,0,427
+2025,2024,2035,Gas CCGT 30% Load Factor ,published estimate,Additional Estimates 2035!H4:H15,annex_a,<1,45,9,5,44,45,0,0,0,0,149
+2025,2024,2035,Gas CCGT 93% Load Factor,published estimate,Additional Estimates 2035!I4:I15,annex_a,<1,15,3,5,44,45,0,0,0,0,113
+2025,2024,2035,Gas OCGT 300MW 5% Load Factor,published estimate,Additional Estimates 2035!J4:J15,annex_a,6,173,39,5,69,70,0,0,0,0,362
+2025,2024,2035,Gas OCGT 300MW 30% Load Factor,published estimate,Additional Estimates 2035!K4:K15,annex_a,1,29,7,5,69,70,0,0,0,0,180
+2025,2024,2035,Gas OCGT 300MW 93% Load Factor,published estimate,Additional Estimates 2035!L4:L15,annex_a,<1,9,2,5,69,70,0,0,0,0,155
+2025,2024,2035,Gas OCGT 760MW 5% Load Factor,published estimate,Additional Estimates 2035!M4:M15,annex_a,6,150,32,5,67,67,0,0,0,0,327
+2025,2024,2035,Gas OCGT 760MW 30% Load Factor,published estimate,Additional Estimates 2035!N4:N15,annex_a,<1,25,5,5,67,67,0,0,0,0,170
+2025,2024,2035,Gas OCGT 760MW 93% Load Factor,published estimate,Additional Estimates 2035!O4:O15,annex_a,<1,8,2,5,67,67,0,0,0,0,149
+2025,2024,2035,Gas Reciprocating Engine 5% Load Factor10,published estimate,Additional Estimates 2035!P4:P15,annex_a,8,180,-51,7,60,61,0,0,0,0,265
+2025,2024,2035,Gas Reciprocating Engine 30% Load Factor10,published estimate,Additional Estimates 2035!Q4:Q15,annex_a,1,30,-8,7,60,61,0,0,0,0,151
+2025,2024,2035,Gas Reciprocating Engine 93% Load Factor10,published estimate,Additional Estimates 2035!R4:R15,annex_a,<1,10,-3,7,60,61,0,0,0,0,135
+2025,2024,2035,CCHT 900MW 5% Load Factor6,published estimate,Additional Estimates 2035!S4:S15,annex_a,27,365,53,5,199,0,0,2,0,0,650
+2025,2024,2035,CCHT 900MW 30% Load Factor6,published estimate,Additional Estimates 2035!T4:T15,annex_a,5,61,9,5,199,0,0,<1,0,0,278
+2025,2024,2035,CCHT 900MW 93% Load Factor6,published estimate,Additional Estimates 2035!U4:U15,annex_a,1,20,3,5,199,0,0,<1,0,0,228
+2025,2024,2035,OCHT 5% Load Factor,published estimate,Additional Estimates 2035!V4:V15,annex_a,14,190,58,5,308,0,0,1,0,0,576
+2025,2024,2035,OCHT 30% Load Factor,published estimate,Additional Estimates 2035!W4:W15,annex_a,2,32,10,5,308,0,0,<1,0,0,357
+2025,2024,2035,OCHT 93% Load Factor,published estimate,Additional Estimates 2035!X4:X15,annex_a,<1,10,3,5,308,0,0,<1,0,0,327
+2025,2024,2035,Hydrogen Reciprocating Engines 5%10,published estimate,Additional Estimates 2035!Y4:Y15,annex_a,17,180,-20,7,265,0,0,2,0,0,451
+2025,2024,2035,Hydrogen Reciprocating Engines 30%10,published estimate,Additional Estimates 2035!Z4:Z15,annex_a,3,30,-3,7,265,0,0,<1,0,0,302
+2025,2024,2035,Hydrogen Reciprocating Engines 93%10,published estimate,Additional Estimates 2035!AA4:AA15,annex_a,<1,10,-1,7,265,0,0,<1,0,0,282
+2025,2024,2035,Gas CCUS 900MW 5% Load Factor9,published estimate,Additional Estimates 2035!AB4:AB15,annex_a,6,603,88,6,51,5,3,0,0,0,761
+2025,2024,2035,Gas CCUS 900MW 30% Load Factor9,published estimate,Additional Estimates 2035!AC4:AC15,annex_a,<1,101,15,6,51,5,3,0,0,0,181
+2025,2024,2035,Gas CCUS 900MW 88% Load Factor9,published estimate,Additional Estimates 2035!AD4:AD15,annex_a,<1,34,5,6,51,5,3,0,0,0,104
+2025,2024,2035,Tidal Stream Energy,published estimate,Additional Estimates 2035!AE4:AE15,annex_a,8,107,54,0,0,0,0,<1,0,0,170
+2025,2024,2035,Deep Granite Geothermal (FOAK)12,published estimate,Additional Estimates 2035!AF4:AF15,annex_a,10,261,36,26,0,0,0,<1,0,-73,261
+2025,2024,2035,Deep Granite Geothermal,published estimate,Additional Estimates 2035!AG4:AG15,annex_a,1,86,15,26,0,0,0,<1,0,-69,60
+2025,2024,2040,Large Scale Solar ,published estimate,Additional Estimates 2040!C4:C15,annex_a,2,42,8,0,0,0,0,<1,0,0,52
+2025,2024,2040,Onshore Wind,published estimate,Additional Estimates 2040!D4:D15,annex_a,3,40,12,0,0,0,0,<1,0,0,55
+2025,2024,2040,Fixed Offshore Wind5,published estimate,Additional Estimates 2040!E4:E15,annex_a,6,55,31,0,0,0,0,<1,0,0,93
+2025,2024,2040,Floating Offshore Wind5,published estimate,Additional Estimates 2040!F4:F15,annex_a,6,81,24,0,0,0,0,<1,0,0,111
+2025,2024,2040,Gas CCGT 5% Load Factor,published estimate,Additional Estimates 2040!G4:G15,annex_a,6,271,56,5,44,45,0,0,0,0,426
+2025,2024,2040,Gas CCGT 30% Load Factor ,published estimate,Additional Estimates 2040!H4:H15,annex_a,<1,45,9,5,44,45,0,0,0,0,149
+2025,2024,2040,Gas CCGT 93% Load Factor,published estimate,Additional Estimates 2040!I4:I15,annex_a,<1,15,3,5,44,45,0,0,0,0,112
+2025,2024,2040,Gas OCGT 300MW 5% Load Factor,published estimate,Additional Estimates 2040!J4:J15,annex_a,6,173,39,5,68,69,0,0,0,0,361
+2025,2024,2040,Gas OCGT 300MW 30% Load Factor,published estimate,Additional Estimates 2040!K4:K15,annex_a,1,29,7,5,68,69,0,0,0,0,179
+2025,2024,2040,Gas OCGT 300MW 93% Load Factor,published estimate,Additional Estimates 2040!L4:L15,annex_a,<1,9,2,5,68,69,0,0,0,0,154
+2025,2024,2040,Gas OCGT 760MW 5% Load Factor,published estimate,Additional Estimates 2040!M4:M15,annex_a,6,150,32,5,66,67,0,0,0,0,326
+2025,2024,2040,Gas OCGT 760MW 30% Load Factor,published estimate,Additional Estimates 2040!N4:N15,annex_a,<1,25,5,5,66,67,0,0,0,0,169
+2025,2024,2040,Gas OCGT 760MW 93% Load Factor,published estimate,Additional Estimates 2040!O4:O15,annex_a,<1,8,2,5,66,67,0,0,0,0,148
+2025,2024,2040,Gas Reciprocating Engine 5% Load Factor10,published estimate,Additional Estimates 2040!P4:P15,annex_a,8,180,-51,7,59,61,0,0,0,0,265
+2025,2024,2040,Gas Reciprocating Engine 30% Load Factor10,published estimate,Additional Estimates 2040!Q4:Q15,annex_a,1,30,-8,7,59,61,0,0,0,0,150
+2025,2024,2040,Gas Reciprocating Engine 93% Load Factor10,published estimate,Additional Estimates 2040!R4:R15,annex_a,<1,10,-3,7,59,61,0,0,0,0,134
+2025,2024,2040,CCHT 900MW 5% Load Factor6,published estimate,Additional Estimates 2040!S4:S15,annex_a,27,365,53,5,189,0,0,2,0,0,640
+2025,2024,2040,CCHT 900MW 30% Load Factor6,published estimate,Additional Estimates 2040!T4:T15,annex_a,5,61,9,5,189,0,0,<1,0,0,268
+2025,2024,2040,CCHT 900MW 93% Load Factor6,published estimate,Additional Estimates 2040!U4:U15,annex_a,1,20,3,5,189,0,0,<1,0,0,218
+2025,2024,2040,OCHT 5% Load Factor,published estimate,Additional Estimates 2040!V4:V15,annex_a,14,190,58,5,293,0,0,1,0,0,561
+2025,2024,2040,OCHT 30% Load Factor,published estimate,Additional Estimates 2040!W4:W15,annex_a,2,32,10,5,293,0,0,<1,0,0,341
+2025,2024,2040,OCHT 93% Load Factor,published estimate,Additional Estimates 2040!X4:X15,annex_a,<1,10,3,5,293,0,0,<1,0,0,311
+2025,2024,2040,Hydrogen Reciprocating Engines 5%10,published estimate,Additional Estimates 2040!Y4:Y15,annex_a,17,180,-20,7,252,0,0,2,0,0,438
+2025,2024,2040,Hydrogen Reciprocating Engines 30%10,published estimate,Additional Estimates 2040!Z4:Z15,annex_a,3,30,-3,7,252,0,0,<1,0,0,289
+2025,2024,2040,Hydrogen Reciprocating Engines 93%10,published estimate,Additional Estimates 2040!AA4:AA15,annex_a,<1,10,-1,7,252,0,0,<1,0,0,268
+2025,2024,2040,Gas CCUS 900MW 5% Load Factor9,published estimate,Additional Estimates 2040!AB4:AB15,annex_a,6,603,88,6,50,5,3,0,0,0,761
+2025,2024,2040,Gas CCUS 900MW 30% Load Factor9,published estimate,Additional Estimates 2040!AC4:AC15,annex_a,<1,101,15,6,50,5,3,0,0,0,180
+2025,2024,2040,Gas CCUS 900MW 88% Load Factor9,published estimate,Additional Estimates 2040!AD4:AD15,annex_a,<1,34,5,6,50,5,3,0,0,0,104
+2025,2024,2040,Tidal Stream Energy,published estimate,Additional Estimates 2040!AE4:AE15,annex_a,6,84,49,0,0,0,0,<1,0,0,139
+2025,2024,2040,Deep Granite Geothermal,published estimate,Additional Estimates 2040!AF4:AF15,annex_a,1,84,15,26,0,0,0,<1,0,-70,57
+2025,2024,2045,Large Scale Solar ,published estimate,Additional Estimates 2045!C4:C15,annex_a,2,40,8,0,0,0,0,<1,0,0,51
+2025,2024,2045,Onshore Wind,published estimate,Additional Estimates 2045!D4:D15,annex_a,3,40,11,0,0,0,0,<1,0,0,54
+2025,2024,2045,Fixed Offshore Wind5,published estimate,Additional Estimates 2045!E4:E15,annex_a,5,54,31,0,0,0,0,<1,0,0,90
+2025,2024,2045,Floating Offshore Wind5,published estimate,Additional Estimates 2045!F4:F15,annex_a,5,73,22,0,0,0,0,<1,0,0,100
+2025,2024,2045,Gas CCGT 5% Load Factor,published estimate,Additional Estimates 2045!G4:G15,annex_a,6,271,56,5,44,45,0,0,0,0,426
+2025,2024,2045,Gas CCGT 30% Load Factor ,published estimate,Additional Estimates 2045!H4:H15,annex_a,<1,45,9,5,44,45,0,0,0,0,149
+2025,2024,2045,Gas CCGT 93% Load Factor,published estimate,Additional Estimates 2045!I4:I15,annex_a,<1,15,3,5,44,45,0,0,0,0,112
+2025,2024,2045,Gas OCGT 300MW 5% Load Factor,published estimate,Additional Estimates 2045!J4:J15,annex_a,6,173,39,5,68,69,0,0,0,0,360
+2025,2024,2045,Gas OCGT 300MW 30% Load Factor,published estimate,Additional Estimates 2045!K4:K15,annex_a,1,29,7,5,68,69,0,0,0,0,178
+2025,2024,2045,Gas OCGT 300MW 93% Load Factor,published estimate,Additional Estimates 2045!L4:L15,annex_a,<1,9,2,5,68,69,0,0,0,0,154
+2025,2024,2045,Gas OCGT 760MW 5% Load Factor,published estimate,Additional Estimates 2045!M4:M15,annex_a,6,150,32,5,66,67,0,0,0,0,325
+2025,2024,2045,Gas OCGT 760MW 30% Load Factor,published estimate,Additional Estimates 2045!N4:N15,annex_a,<1,25,5,5,66,67,0,0,0,0,169
+2025,2024,2045,Gas OCGT 760MW 93% Load Factor,published estimate,Additional Estimates 2045!O4:O15,annex_a,<1,8,2,5,66,67,0,0,0,0,148
+2025,2024,2045,Gas Reciprocating Engine 5% Load Factor10,published estimate,Additional Estimates 2045!P4:P15,annex_a,8,180,-51,7,59,60,0,0,0,0,264
+2025,2024,2045,Gas Reciprocating Engine 30% Load Factor10,published estimate,Additional Estimates 2045!Q4:Q15,annex_a,1,30,-8,7,59,60,0,0,0,0,149
+2025,2024,2045,Gas Reciprocating Engine 93% Load Factor10,published estimate,Additional Estimates 2045!R4:R15,annex_a,<1,10,-3,7,59,60,0,0,0,0,134
+2025,2024,2045,CCHT 900MW 5% Load Factor6,published estimate,Additional Estimates 2045!S4:S15,annex_a,27,365,53,5,180,0,0,2,0,0,631
+2025,2024,2045,CCHT 900MW 30% Load Factor6,published estimate,Additional Estimates 2045!T4:T15,annex_a,5,61,9,5,180,0,0,<1,0,0,259
+2025,2024,2045,CCHT 900MW 93% Load Factor6,published estimate,Additional Estimates 2045!U4:U15,annex_a,1,20,3,5,180,0,0,<1,0,0,208
+2025,2024,2045,OCHT 5% Load Factor ,published estimate,Additional Estimates 2045!V4:V15,annex_a,14,190,58,5,279,0,0,1,0,0,547
+2025,2024,2045,OCHT 30% Load Factor ,published estimate,Additional Estimates 2045!W4:W15,annex_a,2,32,10,5,279,0,0,<1,0,0,327
+2025,2024,2045,OCHT 93% Load Factor ,published estimate,Additional Estimates 2045!X4:X15,annex_a,<1,10,3,5,279,0,0,<1,0,0,298
+2025,2024,2045,Hydrogen Reciprocating Engines 5%10,published estimate,Additional Estimates 2045!Y4:Y15,annex_a,17,180,-20,7,239,0,0,2,0,0,425
+2025,2024,2045,Hydrogen Reciprocating Engines 30%10,published estimate,Additional Estimates 2045!Z4:Z15,annex_a,3,30,-3,7,239,0,0,<1,0,0,276
+2025,2024,2045,Hydrogen Reciprocating Engines 93%10,published estimate,Additional Estimates 2045!AA4:AA15,annex_a,<1,10,-1,7,239,0,0,<1,0,0,256
+2025,2024,2045,Gas CCUS 900MW 5% Load Factor9,published estimate,Additional Estimates 2045!AB4:AB15,annex_a,6,603,88,6,50,5,3,0,0,0,761
+2025,2024,2045,Gas CCUS 900MW 30% Load Factor9,published estimate,Additional Estimates 2045!AC4:AC15,annex_a,<1,101,15,6,50,5,3,0,0,0,180
+2025,2024,2045,Gas CCUS 900MW 88% Load Factor9,published estimate,Additional Estimates 2045!AD4:AD15,annex_a,<1,34,5,6,50,5,3,0,0,0,104
+2025,2024,2045,Tidal Stream Energy,published estimate,Additional Estimates 2045!AE4:AE15,annex_a,4,75,47,0,0,0,0,<1,0,0,126
+2025,2024,2045,Deep Granite Geothermal,published estimate,Additional Estimates 2045!AF4:AF15,annex_a,1,82,15,26,0,0,0,<1,0,-71,54
+2025,2024,2050,Large Scale Solar ,published estimate,Additional Estimates 2050!C4:C15,annex_a,2,39,8,0,0,0,0,<1,0,0,49
+2025,2024,2050,Onshore Wind,published estimate,Additional Estimates 2050!D4:D15,annex_a,3,39,11,0,0,0,0,<1,0,0,53
+2025,2024,2050,Fixed Offshore Wind5,published estimate,Additional Estimates 2050!E4:E15,annex_a,5,52,31,0,0,0,0,<1,0,0,89
+2025,2024,2050,Floating Offshore Wind5,published estimate,Additional Estimates 2050!F4:F15,annex_a,5,66,20,0,0,0,0,<1,0,0,91
+2025,2024,2050,Gas CCGT 5% Load Factor,published estimate,Additional Estimates 2050!G4:G15,annex_a,6,271,56,5,44,45,0,0,0,0,426
+2025,2024,2050,Gas CCGT 30% Load Factor ,published estimate,Additional Estimates 2050!H4:H15,annex_a,<1,45,9,5,44,45,0,0,0,0,149
+2025,2024,2050,Gas CCGT 93% Load Factor,published estimate,Additional Estimates 2050!I4:I15,annex_a,<1,15,3,5,44,45,0,0,0,0,112
+2025,2024,2050,Gas OCGT 300MW 5% Load Factor,published estimate,Additional Estimates 2050!J4:J15,annex_a,6,173,39,5,68,69,0,0,0,0,361
+2025,2024,2050,Gas OCGT 300MW 30% Load Factor,published estimate,Additional Estimates 2050!K4:K15,annex_a,1,29,7,5,68,69,0,0,0,0,179
+2025,2024,2050,Gas OCGT 300MW 93% Load Factor,published estimate,Additional Estimates 2050!L4:L15,annex_a,<1,9,2,5,68,69,0,0,0,0,154
+2025,2024,2050,Gas OCGT 760MW 5% Load Factor,published estimate,Additional Estimates 2050!M4:M15,annex_a,6,150,32,5,66,67,0,0,0,0,326
+2025,2024,2050,Gas OCGT 760MW 30% Load Factor,published estimate,Additional Estimates 2050!N4:N15,annex_a,<1,25,5,5,66,67,0,0,0,0,169
+2025,2024,2050,Gas OCGT 760MW 93% Load Factor,published estimate,Additional Estimates 2050!O4:O15,annex_a,<1,8,2,5,66,67,0,0,0,0,148
+2025,2024,2050,Gas Reciprocating Engine 5% Load Factor10,published estimate,Additional Estimates 2050!P4:P15,annex_a,8,180,-51,7,59,60,0,0,0,0,264
+2025,2024,2050,Gas Reciprocating Engine 30% Load Factor10,published estimate,Additional Estimates 2050!Q4:Q15,annex_a,1,30,-8,7,59,60,0,0,0,0,150
+2025,2024,2050,Gas Reciprocating Engine 93% Load Factor10,published estimate,Additional Estimates 2050!R4:R15,annex_a,<1,10,-3,7,59,60,0,0,0,0,134
+2025,2024,2050,CCHT 900MW 5% Load Factor6,published estimate,Additional Estimates 2050!S4:S15,annex_a,27,365,53,5,175,0,0,2,0,0,626
+2025,2024,2050,CCHT 900MW 30% Load Factor6,published estimate,Additional Estimates 2050!T4:T15,annex_a,5,61,9,5,175,0,0,<1,0,0,254
+2025,2024,2050,CCHT 900MW 93% Load Factor6,published estimate,Additional Estimates 2050!U4:U15,annex_a,1,20,3,5,175,0,0,<1,0,0,204
+2025,2024,2050,OCHT 5% Load Factor ,published estimate,Additional Estimates 2050!V4:V15,annex_a,14,190,58,5,272,0,0,1,0,0,540
+2025,2024,2050,OCHT 30% Load Factor,published estimate,Additional Estimates 2050!W4:W15,annex_a,2,32,10,5,272,0,0,<1,0,0,320
+2025,2024,2050,OCHT 93% Load Factor,published estimate,Additional Estimates 2050!X4:X15,annex_a,<1,10,3,5,272,0,0,<1,0,0,291
+2025,2024,2050,Hydrogen Reciprocating Engines 5% Load Factor10,published estimate,Additional Estimates 2050!Y4:Y15,annex_a,17,180,-20,7,233,0,0,2,0,0,419
+2025,2024,2050,Hydrogen Reciprocating Engines 30% Load Factor10,published estimate,Additional Estimates 2050!Z4:Z15,annex_a,3,30,-3,7,233,0,0,<1,0,0,269
+2025,2024,2050,Hydrogen Reciprocating Engines 93% Load Factor10,published estimate,Additional Estimates 2050!AA4:AA15,annex_a,<1,10,-1,7,233,0,0,<1,0,0,249
+2025,2024,2050,Gas CCUS 900MW 5% Load Factor9,published estimate,Additional Estimates 2050!AB4:AB15,annex_a,6,603,88,6,50,5,3,0,0,0,761
+2025,2024,2050,Gas CCUS 900MW 30% Load Factor9,published estimate,Additional Estimates 2050!AC4:AC15,annex_a,<1,101,15,6,50,5,3,0,0,0,180
+2025,2024,2050,Gas CCUS 900MW 88% Load Factor9,published estimate,Additional Estimates 2050!AD4:AD15,annex_a,<1,34,5,6,50,5,3,0,0,0,104
+2025,2024,2050,Tidal Stream Energy,published estimate,Additional Estimates 2050!AE4:AE15,annex_a,4,67,45,0,0,0,0,<1,0,0,115
+2025,2024,2050,Deep Granite Geothermal,published estimate,Additional Estimates 2050!AF4:AF15,annex_a,1,80,15,26,0,0,0,<1,0,-71,52

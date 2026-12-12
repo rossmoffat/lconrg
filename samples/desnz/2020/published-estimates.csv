@@ -1,0 +1,493 @@
+edition,price_base_year,commissioning_year,technology,scenario,source_locator,source_series,pre_development,construction,fixed_opex,variable_opex,fuel,carbon,co2_transport_storage,decommissioning_and_waste,steam_revenue,additional_costs,lcoe
+2020,2018,2025,CCGT H Class,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,87
+2020,2018,2030,CCGT H Class,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,101
+2020,2018,2035,CCGT H Class,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,116
+2020,2018,2040,CCGT H Class,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,127
+2020,2018,2025,CCGT H Class,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,85
+2020,2018,2030,CCGT H Class,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,99
+2020,2018,2035,CCGT H Class,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,115
+2020,2018,2040,CCGT H Class,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,125
+2020,2018,2025,CCGT H Class,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,84
+2020,2018,2030,CCGT H Class,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,98
+2020,2018,2035,CCGT H Class,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,113
+2020,2018,2040,CCGT H Class,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,124
+2020,2018,2025,CCGT CHP mode,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,127
+2020,2018,2030,CCGT CHP mode,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,150
+2020,2018,2035,CCGT CHP mode,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,175
+2020,2018,2040,CCGT CHP mode,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,194
+2020,2018,2025,CCGT CHP mode,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,124
+2020,2018,2030,CCGT CHP mode,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,146
+2020,2018,2035,CCGT CHP mode,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,172
+2020,2018,2040,CCGT CHP mode,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,191
+2020,2018,2025,CCGT CHP mode,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,121
+2020,2018,2030,CCGT CHP mode,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,143
+2020,2018,2035,CCGT CHP mode,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,169
+2020,2018,2040,CCGT CHP mode,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,188
+2020,2018,2025,OCGT 600MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,209
+2020,2018,2030,OCGT 600MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,231
+2020,2018,2035,OCGT 600MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,254
+2020,2018,2040,OCGT 600MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,271
+2020,2018,2025,OCGT 600MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,199
+2020,2018,2030,OCGT 600MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,222
+2020,2018,2035,OCGT 600MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,245
+2020,2018,2040,OCGT 600MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,261
+2020,2018,2025,OCGT 600MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,192
+2020,2018,2030,OCGT 600MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,214
+2020,2018,2035,OCGT 600MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,237
+2020,2018,2040,OCGT 600MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,254
+2020,2018,2025,OCGT 400MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,237
+2020,2018,2030,OCGT 400MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,260
+2020,2018,2035,OCGT 400MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,284
+2020,2018,2040,OCGT 400MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,301
+2020,2018,2025,OCGT 400MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,216
+2020,2018,2030,OCGT 400MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,239
+2020,2018,2035,OCGT 400MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,263
+2020,2018,2040,OCGT 400MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,280
+2020,2018,2025,OCGT 400MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,201
+2020,2018,2030,OCGT 400MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,224
+2020,2018,2035,OCGT 400MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,248
+2020,2018,2040,OCGT 400MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,265
+2020,2018,2025,OCGT 300MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,298
+2020,2018,2030,OCGT 300MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,321
+2020,2018,2035,OCGT 300MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,345
+2020,2018,2040,OCGT 300MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,361
+2020,2018,2025,OCGT 300MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,234
+2020,2018,2030,OCGT 300MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,257
+2020,2018,2035,OCGT 300MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,280
+2020,2018,2040,OCGT 300MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,297
+2020,2018,2025,OCGT 300MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,207
+2020,2018,2030,OCGT 300MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,229
+2020,2018,2035,OCGT 300MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,252
+2020,2018,2040,OCGT 300MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,269
+2020,2018,2025,OCGT 299MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,295
+2020,2018,2030,OCGT 299MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,318
+2020,2018,2035,OCGT 299MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,341
+2020,2018,2040,OCGT 299MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,358
+2020,2018,2025,OCGT 299MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,236
+2020,2018,2030,OCGT 299MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,258
+2020,2018,2035,OCGT 299MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,282
+2020,2018,2040,OCGT 299MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,298
+2020,2018,2025,OCGT 299MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,206
+2020,2018,2030,OCGT 299MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,228
+2020,2018,2035,OCGT 299MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,251
+2020,2018,2040,OCGT 299MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,268
+2020,2018,2025,OCGT 100MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,383
+2020,2018,2030,OCGT 100MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,406
+2020,2018,2035,OCGT 100MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,429
+2020,2018,2040,OCGT 100MW 500 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,446
+2020,2018,2025,OCGT 100MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,315
+2020,2018,2030,OCGT 100MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,337
+2020,2018,2035,OCGT 100MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,361
+2020,2018,2040,OCGT 100MW 500 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,377
+2020,2018,2025,OCGT 100MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,286
+2020,2018,2030,OCGT 100MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,307
+2020,2018,2035,OCGT 100MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,330
+2020,2018,2040,OCGT 100MW 500 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,347
+2020,2018,2025,OCGT 600MW 2000 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,140
+2020,2018,2030,OCGT 600MW 2000 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,162
+2020,2018,2035,OCGT 600MW 2000 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,185
+2020,2018,2040,OCGT 600MW 2000 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,202
+2020,2018,2025,OCGT 600MW 2000 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,137
+2020,2018,2030,OCGT 600MW 2000 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,159
+2020,2018,2035,OCGT 600MW 2000 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,183
+2020,2018,2040,OCGT 600MW 2000 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,199
+2020,2018,2025,OCGT 600MW 2000 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,136
+2020,2018,2030,OCGT 600MW 2000 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,158
+2020,2018,2035,OCGT 600MW 2000 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,181
+2020,2018,2040,OCGT 600MW 2000 hr,Low,"Report table 16, p. 66",report_table_16,,,,,,,,,,,197
+2020,2018,2025,OCGT 400MW 2000 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,150
+2020,2018,2030,OCGT 400MW 2000 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,172
+2020,2018,2035,OCGT 400MW 2000 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,196
+2020,2018,2040,OCGT 400MW 2000 hr,High,"Report table 16, p. 66",report_table_16,,,,,,,,,,,213
+2020,2018,2025,OCGT 400MW 2000 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,144
+2020,2018,2030,OCGT 400MW 2000 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,167
+2020,2018,2035,OCGT 400MW 2000 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,191
+2020,2018,2040,OCGT 400MW 2000 hr,Central,"Report table 16, p. 66",report_table_16,,,,,,,,,,,208
+2020,2018,2025,OCGT 400MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,141
+2020,2018,2030,OCGT 400MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,163
+2020,2018,2035,OCGT 400MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,187
+2020,2018,2040,OCGT 400MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,204
+2020,2018,2025,OCGT 300MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,164
+2020,2018,2030,OCGT 300MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,187
+2020,2018,2035,OCGT 300MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,210
+2020,2018,2040,OCGT 300MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,227
+2020,2018,2025,OCGT 300MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,148
+2020,2018,2030,OCGT 300MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,170
+2020,2018,2035,OCGT 300MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,194
+2020,2018,2040,OCGT 300MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,210
+2020,2018,2025,OCGT 300MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,141
+2020,2018,2030,OCGT 300MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,163
+2020,2018,2035,OCGT 300MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,187
+2020,2018,2040,OCGT 300MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,203
+2020,2018,2025,OCGT 299MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,164
+2020,2018,2030,OCGT 299MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,186
+2020,2018,2035,OCGT 299MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,210
+2020,2018,2040,OCGT 299MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,226
+2020,2018,2025,OCGT 299MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,149
+2020,2018,2030,OCGT 299MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,171
+2020,2018,2035,OCGT 299MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,194
+2020,2018,2040,OCGT 299MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,211
+2020,2018,2025,OCGT 299MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,141
+2020,2018,2030,OCGT 299MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,164
+2020,2018,2035,OCGT 299MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,187
+2020,2018,2040,OCGT 299MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,203
+2020,2018,2025,OCGT 100MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,186
+2020,2018,2030,OCGT 100MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,209
+2020,2018,2035,OCGT 100MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,232
+2020,2018,2040,OCGT 100MW 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,248
+2020,2018,2025,OCGT 100MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,169
+2020,2018,2030,OCGT 100MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,191
+2020,2018,2035,OCGT 100MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,214
+2020,2018,2040,OCGT 100MW 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,231
+2020,2018,2025,OCGT 100MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,161
+2020,2018,2030,OCGT 100MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,183
+2020,2018,2035,OCGT 100MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,207
+2020,2018,2040,OCGT 100MW 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,223
+2020,2018,2025,Recip Diesel 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,219
+2020,2018,2030,Recip Diesel 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,252
+2020,2018,2035,Recip Diesel 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,287
+2020,2018,2040,Recip Diesel 2000 hr,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,315
+2020,2018,2025,Recip Diesel 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,203
+2020,2018,2030,Recip Diesel 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,236
+2020,2018,2035,Recip Diesel 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,271
+2020,2018,2040,Recip Diesel 2000 hr,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,299
+2020,2018,2025,Recip Diesel 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,196
+2020,2018,2030,Recip Diesel 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,228
+2020,2018,2035,Recip Diesel 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,263
+2020,2018,2040,Recip Diesel 2000 hr,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,291
+2020,2018,2025,Recip Diesel 500 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,308
+2020,2018,2030,Recip Diesel 500 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,341
+2020,2018,2035,Recip Diesel 500 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,376
+2020,2018,2040,Recip Diesel 500 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,404
+2020,2018,2025,Recip Diesel 500 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,245
+2020,2018,2030,Recip Diesel 500 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,278
+2020,2018,2035,Recip Diesel 500 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,313
+2020,2018,2040,Recip Diesel 500 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,340
+2020,2018,2025,Recip Diesel 500 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,215
+2020,2018,2030,Recip Diesel 500 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,247
+2020,2018,2035,Recip Diesel 500 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,282
+2020,2018,2040,Recip Diesel 500 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,310
+2020,2018,2025,Recip Diesel 90 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,864
+2020,2018,2030,Recip Diesel 90 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,897
+2020,2018,2035,Recip Diesel 90 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,932
+2020,2018,2040,Recip Diesel 90 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,960
+2020,2018,2025,Recip Diesel 90 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,502
+2020,2018,2030,Recip Diesel 90 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,535
+2020,2018,2035,Recip Diesel 90 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,570
+2020,2018,2040,Recip Diesel 90 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,598
+2020,2018,2025,Recip Diesel 90 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,330
+2020,2018,2030,Recip Diesel 90 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,363
+2020,2018,2035,Recip Diesel 90 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,398
+2020,2018,2040,Recip Diesel 90 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,426
+2020,2018,2025,Recip Gas 2000 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,150
+2020,2018,2030,Recip Gas 2000 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,175
+2020,2018,2035,Recip Gas 2000 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,205
+2020,2018,2040,Recip Gas 2000 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,228
+2020,2018,2025,Recip Gas 2000 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,125
+2020,2018,2030,Recip Gas 2000 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,151
+2020,2018,2035,Recip Gas 2000 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,181
+2020,2018,2040,Recip Gas 2000 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,203
+2020,2018,2025,Recip Gas 2000 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,114
+2020,2018,2030,Recip Gas 2000 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,140
+2020,2018,2035,Recip Gas 2000 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,170
+2020,2018,2040,Recip Gas 2000 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,192
+2020,2018,2025,Recip Gas 500 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,285
+2020,2018,2030,Recip Gas 500 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,311
+2020,2018,2035,Recip Gas 500 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,341
+2020,2018,2040,Recip Gas 500 hrs,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,363
+2020,2018,2025,Recip Gas 500 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,188
+2020,2018,2030,Recip Gas 500 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,214
+2020,2018,2035,Recip Gas 500 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,244
+2020,2018,2040,Recip Gas 500 hrs,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,267
+2020,2018,2025,Recip Gas 500 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,144
+2020,2018,2030,Recip Gas 500 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,169
+2020,2018,2035,Recip Gas 500 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,199
+2020,2018,2040,Recip Gas 500 hrs,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,222
+2020,2018,2025,Dedicated biomass,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,106
+2020,2018,2030,Dedicated biomass,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,105
+2020,2018,2035,Dedicated biomass,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,105
+2020,2018,2040,Dedicated biomass,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,105
+2020,2018,2025,Dedicated biomass,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,98
+2020,2018,2030,Dedicated biomass,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,98
+2020,2018,2035,Dedicated biomass,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,98
+2020,2018,2040,Dedicated biomass,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,98
+2020,2018,2025,Dedicated biomass,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,91
+2020,2018,2030,Dedicated biomass,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,90
+2020,2018,2035,Dedicated biomass,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,90
+2020,2018,2040,Dedicated biomass,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,90
+2020,2018,2025,Biomass CHP,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,192
+2020,2018,2030,Biomass CHP,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,190
+2020,2018,2035,Biomass CHP,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,190
+2020,2018,2040,Biomass CHP,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,190
+2020,2018,2025,Biomass CHP,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,168
+2020,2018,2030,Biomass CHP,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,166
+2020,2018,2035,Biomass CHP,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,166
+2020,2018,2040,Biomass CHP,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,166
+2020,2018,2025,Biomass CHP,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,141
+2020,2018,2030,Biomass CHP,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,140
+2020,2018,2035,Biomass CHP,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,139
+2020,2018,2040,Biomass CHP,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,140
+2020,2018,2025,Onshore Wind,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,52
+2020,2018,2030,Onshore Wind,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,51
+2020,2018,2035,Onshore Wind,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,50
+2020,2018,2040,Onshore Wind,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,50
+2020,2018,2025,Onshore Wind,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,46
+2020,2018,2030,Onshore Wind,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,45
+2020,2018,2035,Onshore Wind,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,44
+2020,2018,2040,Onshore Wind,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,44
+2020,2018,2025,Onshore Wind,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,39
+2020,2018,2030,Onshore Wind,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,39
+2020,2018,2035,Onshore Wind,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,38
+2020,2018,2040,Onshore Wind,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,38
+2020,2018,2025,Offshore R3 2015,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,63
+2020,2018,2030,Offshore R3 2015,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,53
+2020,2018,2035,Offshore R3 2015,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,48
+2020,2018,2040,Offshore R3 2015,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,45
+2020,2018,2025,Offshore R3 2015,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,57
+2020,2018,2030,Offshore R3 2015,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,48
+2020,2018,2035,Offshore R3 2015,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,44
+2020,2018,2040,Offshore R3 2015,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,40
+2020,2018,2025,Offshore R3 2015,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,51
+2020,2018,2030,Offshore R3 2015,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,43
+2020,2018,2035,Offshore R3 2015,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,39
+2020,2018,2040,Offshore R3 2015,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,37
+2020,2018,2025,Large-scale Solar,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,51
+2020,2018,2030,Large-scale Solar,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,46
+2020,2018,2035,Large-scale Solar,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,42
+2020,2018,2040,Large-scale Solar,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,39
+2020,2018,2025,Large-scale Solar,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,44
+2020,2018,2030,Large-scale Solar,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,39
+2020,2018,2035,Large-scale Solar,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,36
+2020,2018,2040,Large-scale Solar,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,33
+2020,2018,2025,Large-scale Solar,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,39
+2020,2018,2030,Large-scale Solar,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,35
+2020,2018,2035,Large-scale Solar,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,31
+2020,2018,2040,Large-scale Solar,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,28
+2020,2018,2025,PV 10-50kw,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,90
+2020,2018,2030,PV 10-50kw,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,83
+2020,2018,2035,PV 10-50kw,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,83
+2020,2018,2040,PV 10-50kw,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,83
+2020,2018,2025,PV 10-50kw,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,74
+2020,2018,2030,PV 10-50kw,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,68
+2020,2018,2035,PV 10-50kw,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,68
+2020,2018,2040,PV 10-50kw,Central,"Report table 16, p. 67",report_table_16,,,,,,,,,,,68
+2020,2018,2025,PV 10-50kw,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,58
+2020,2018,2030,PV 10-50kw,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,54
+2020,2018,2035,PV 10-50kw,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,54
+2020,2018,2040,PV 10-50kw,Low,"Report table 16, p. 67",report_table_16,,,,,,,,,,,54
+2020,2018,2025,PV 4-10kw,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,104
+2020,2018,2030,PV 4-10kw,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,99
+2020,2018,2035,PV 4-10kw,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,99
+2020,2018,2040,PV 4-10kw,High,"Report table 16, p. 67",report_table_16,,,,,,,,,,,99
+2020,2018,2025,PV 4-10kw,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,86
+2020,2018,2030,PV 4-10kw,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,81
+2020,2018,2035,PV 4-10kw,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,81
+2020,2018,2040,PV 4-10kw,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,81
+2020,2018,2025,PV 4-10kw,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,67
+2020,2018,2030,PV 4-10kw,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,63
+2020,2018,2035,PV 4-10kw,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,63
+2020,2018,2040,PV 4-10kw,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,63
+2020,2018,2025,PV <4kw,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,136
+2020,2018,2030,PV <4kw,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,129
+2020,2018,2035,PV <4kw,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,129
+2020,2018,2040,PV <4kw,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,129
+2020,2018,2025,PV <4kw,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,114
+2020,2018,2030,PV <4kw,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,107
+2020,2018,2035,PV <4kw,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,107
+2020,2018,2040,PV <4kw,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,107
+2020,2018,2025,PV <4kw,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,91
+2020,2018,2030,PV <4kw,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,86
+2020,2018,2035,PV <4kw,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,86
+2020,2018,2040,PV <4kw,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,86
+2020,2018,2025,EfW*,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2030,EfW*,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2035,EfW*,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2040,EfW*,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2025,EfW*,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,39
+2020,2018,2030,EfW*,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,37
+2020,2018,2035,EfW*,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,36
+2020,2018,2040,EfW*,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,36
+2020,2018,2025,EfW*,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2030,EfW*,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2035,EfW*,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2040,EfW*,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2025,EfW CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,154
+2020,2018,2030,EfW CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,150
+2020,2018,2035,EfW CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,147
+2020,2018,2040,EfW CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,148
+2020,2018,2025,EfW CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,118
+2020,2018,2030,EfW CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,114
+2020,2018,2035,EfW CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,111
+2020,2018,2040,EfW CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,112
+2020,2018,2025,EfW CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,76
+2020,2018,2030,EfW CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,72
+2020,2018,2035,EfW CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,70
+2020,2018,2040,EfW CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,71
+2020,2018,2025,AD,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,138
+2020,2018,2030,AD,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,133
+2020,2018,2035,AD,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,131
+2020,2018,2040,AD,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,132
+2020,2018,2025,AD,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,101
+2020,2018,2030,AD,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,97
+2020,2018,2035,AD,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,96
+2020,2018,2040,AD,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,96
+2020,2018,2025,AD,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,60
+2020,2018,2030,AD,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,56
+2020,2018,2035,AD,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,54
+2020,2018,2040,AD,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,55
+2020,2018,2025,AD CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,165
+2020,2018,2030,AD CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,165
+2020,2018,2035,AD CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,165
+2020,2018,2040,AD CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,165
+2020,2018,2025,AD CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,142
+2020,2018,2030,AD CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,142
+2020,2018,2035,AD CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,142
+2020,2018,2040,AD CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,142
+2020,2018,2025,AD CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,125
+2020,2018,2030,AD CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,125
+2020,2018,2035,AD CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,125
+2020,2018,2040,AD CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,125
+2020,2018,2025,ACT Standard,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,96
+2020,2018,2030,ACT Standard,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,90
+2020,2018,2035,ACT Standard,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,88
+2020,2018,2040,ACT Standard,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,88
+2020,2018,2025,ACT Standard,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,82
+2020,2018,2030,ACT Standard,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,77
+2020,2018,2035,ACT Standard,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,74
+2020,2018,2040,ACT Standard,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,74
+2020,2018,2025,ACT Standard,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,56
+2020,2018,2030,ACT Standard,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,52
+2020,2018,2035,ACT Standard,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,50
+2020,2018,2040,ACT Standard,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,50
+2020,2018,2025,ACT Advanced,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,209
+2020,2018,2030,ACT Advanced,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,198
+2020,2018,2035,ACT Advanced,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,194
+2020,2018,2040,ACT Advanced,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,194
+2020,2018,2025,ACT Advanced,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,130
+2020,2018,2030,ACT Advanced,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,123
+2020,2018,2035,ACT Advanced,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,120
+2020,2018,2040,ACT Advanced,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,120
+2020,2018,2025,ACT Advanced,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,86
+2020,2018,2030,ACT Advanced,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,81
+2020,2018,2035,ACT Advanced,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,79
+2020,2018,2040,ACT Advanced,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,79
+2020,2018,2025,ACT CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,326
+2020,2018,2030,ACT CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,311
+2020,2018,2035,ACT CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,305
+2020,2018,2040,ACT CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,306
+2020,2018,2025,ACT CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,193
+2020,2018,2030,ACT CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,184
+2020,2018,2035,ACT CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,180
+2020,2018,2040,ACT CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,181
+2020,2018,2025,ACT CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,112
+2020,2018,2030,ACT CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,106
+2020,2018,2035,ACT CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,103
+2020,2018,2040,ACT CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,103
+2020,2018,2025,Landfill gas,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,90
+2020,2018,2030,Landfill gas,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,90
+2020,2018,2035,Landfill gas,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,90
+2020,2018,2040,Landfill gas,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,90
+2020,2018,2025,Landfill gas,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,67
+2020,2018,2030,Landfill gas,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,67
+2020,2018,2035,Landfill gas,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,67
+2020,2018,2040,Landfill gas,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,67
+2020,2018,2025,Landfill gas,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,44
+2020,2018,2030,Landfill gas,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,44
+2020,2018,2035,Landfill gas,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,44
+2020,2018,2040,Landfill gas,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,44
+2020,2018,2025,Sewage gas,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,237
+2020,2018,2030,Sewage gas,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,237
+2020,2018,2035,Sewage gas,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,237
+2020,2018,2040,Sewage gas,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,237
+2020,2018,2025,Sewage gas,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,186
+2020,2018,2030,Sewage gas,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,186
+2020,2018,2035,Sewage gas,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,186
+2020,2018,2040,Sewage gas,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,186
+2020,2018,2025,Sewage gas,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,100
+2020,2018,2030,Sewage gas,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,100
+2020,2018,2035,Sewage gas,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,100
+2020,2018,2040,Sewage gas,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,100
+2020,2018,2025,Geothermal CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,209
+2020,2018,2030,Geothermal CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,198
+2020,2018,2035,Geothermal CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,195
+2020,2018,2040,Geothermal CHP,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,195
+2020,2018,2025,Geothermal CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,133
+2020,2018,2030,Geothermal CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,124
+2020,2018,2035,Geothermal CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,121
+2020,2018,2040,Geothermal CHP,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,122
+2020,2018,2025,Geothermal CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,14
+2020,2018,2030,Geothermal CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,7
+2020,2018,2035,Geothermal CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,6
+2020,2018,2040,Geothermal CHP,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,7
+2020,2018,2025,Hydro Large Storage*,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2030,Hydro Large Storage*,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2035,Hydro Large Storage*,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2040,Hydro Large Storage*,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2025,Hydro Large Storage*,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,75
+2020,2018,2030,Hydro Large Storage*,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,75
+2020,2018,2035,Hydro Large Storage*,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,75
+2020,2018,2040,Hydro Large Storage*,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,75
+2020,2018,2025,Hydro Large Storage*,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2030,Hydro Large Storage*,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2035,Hydro Large Storage*,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2040,Hydro Large Storage*,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,
+2020,2018,2025,Hydro 5-16MW,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,96
+2020,2018,2030,Hydro 5-16MW,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,96
+2020,2018,2035,Hydro 5-16MW,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,96
+2020,2018,2040,Hydro 5-16MW,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,96
+2020,2018,2025,Hydro 5-16MW,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,88
+2020,2018,2030,Hydro 5-16MW,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,88
+2020,2018,2035,Hydro 5-16MW,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,88
+2020,2018,2040,Hydro 5-16MW,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,88
+2020,2018,2025,Hydro 5-16MW,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,57
+2020,2018,2030,Hydro 5-16MW,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,57
+2020,2018,2035,Hydro 5-16MW,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,57
+2020,2018,2040,Hydro 5-16MW,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,57
+2020,2018,2025,Wave,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,391
+2020,2018,2030,Wave,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,309
+2020,2018,2035,Wave,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,279
+2020,2018,2040,Wave,High,"Report table 16, p. 68",report_table_16,,,,,,,,,,,279
+2020,2018,2025,Wave,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,296
+2020,2018,2030,Wave,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,232
+2020,2018,2035,Wave,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,209
+2020,2018,2040,Wave,Central,"Report table 16, p. 68",report_table_16,,,,,,,,,,,209
+2020,2018,2025,Wave,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,195
+2020,2018,2030,Wave,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,151
+2020,2018,2035,Wave,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,134
+2020,2018,2040,Wave,Low,"Report table 16, p. 68",report_table_16,,,,,,,,,,,134
+2020,2018,2025,Tidal stream,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,338
+2020,2018,2030,Tidal stream,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,276
+2020,2018,2035,Tidal stream,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,254
+2020,2018,2040,Tidal stream,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,254
+2020,2018,2025,Tidal stream,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,253
+2020,2018,2030,Tidal stream,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,205
+2020,2018,2035,Tidal stream,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,188
+2020,2018,2040,Tidal stream,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,188
+2020,2018,2025,Tidal stream,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,169
+2020,2018,2030,Tidal stream,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,136
+2020,2018,2035,Tidal stream,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,124
+2020,2018,2040,Tidal stream,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,124
+2020,2018,2025,CCGT + CCS Post Combustion**,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,90
+2020,2018,2030,CCGT + CCS Post Combustion**,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,94
+2020,2018,2035,CCGT + CCS Post Combustion**,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,83
+2020,2018,2040,CCGT + CCS Post Combustion**,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,85
+2020,2018,2025,CCGT + CCS Post Combustion**,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,85
+2020,2018,2030,CCGT + CCS Post Combustion**,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,87
+2020,2018,2035,CCGT + CCS Post Combustion**,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,81
+2020,2018,2040,CCGT + CCS Post Combustion**,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,82
+2020,2018,2025,CCGT + CCS Post Combustion**,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,80
+2020,2018,2030,CCGT + CCS Post Combustion**,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,81
+2020,2018,2035,CCGT + CCS Post Combustion**,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,78
+2020,2018,2040,CCGT + CCS Post Combustion**,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,79
+2020,2018,2025,Biomass CCS**,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,222
+2020,2018,2030,Biomass CCS**,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,222
+2020,2018,2035,Biomass CCS**,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,209
+2020,2018,2040,Biomass CCS**,High,"Report table 16, p. 69",report_table_16,,,,,,,,,,,211
+2020,2018,2025,Biomass CCS**,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,205
+2020,2018,2030,Biomass CCS**,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,205
+2020,2018,2035,Biomass CCS**,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,193
+2020,2018,2040,Biomass CCS**,Central,"Report table 16, p. 69",report_table_16,,,,,,,,,,,193
+2020,2018,2025,Biomass CCS**,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,195
+2020,2018,2030,Biomass CCS**,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,196
+2020,2018,2035,Biomass CCS**,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,184
+2020,2018,2040,Biomass CCS**,Low,"Report table 16, p. 69",report_table_16,,,,,,,,,,,182

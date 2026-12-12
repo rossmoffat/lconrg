@@ -2,10 +2,11 @@
 
 These are offline, editable LCONRG inputs drawn from three editions of the
 [GOV.UK electricity generation costs series](https://www.gov.uk/government/collections/energy-generation-cost-projections).
-They are examples, not current forecasts, recommended investment assumptions,
-or a complete copy of the government datasets.
+They are historical publications, not current forecasts or recommended
+investment assumptions. This pack pairs broad reference coverage with a
+smaller set of runnable examples.
 
-| Edition | Money basis | Examples | What is verified |
+| Edition | Money basis | Runnable examples | What is verified |
 | --- | --- | --- | --- |
 | [DESNZ 2025](https://www.gov.uk/government/publications/electricity-generation-costs-2025) | Real 2024 GBP | 2030 H-class CCGT and onshore wind | Annex B CCGT replay; wind difference reconciled |
 | [DESNZ 2023](https://www.gov.uk/government/publications/electricity-generation-costs-2023) | Real 2021 GBP | 2025 H-class CCGT and offshore wind | Annex B calculator replay |
@@ -15,6 +16,47 @@ or a complete copy of the government datasets.
 editions also reflect different commissioning dates, technology definitions and
 assumptions. Even within one edition, these workbook projects are illustrative
 rather than matched alternatives delivering an identical power service.
+
+## Browse the technology catalogue
+
+The reference extracts include **all named technology columns** in the three
+linked assumptions workbooks, and every named technology option in the
+listed estimate tables. Technology labels and load-factor variants are
+preserved as published: a 5% load-factor CCGT is not silently treated as the
+same scenario as a 93% one. Counts below are rows, not unique technologies.
+
+| Edition | Technical assumptions | Published estimates |
+| --- | --- | --- |
+| 2020 | 168 rows ([CSV](2020/technical-assumptions.csv) · [JSON](2020/technical-assumptions.json)) | 492 rows across 41 options, including 16 unpublished sensitivity cells ([CSV](2020/published-estimates.csv) · [JSON](2020/published-estimates.json)) |
+| 2023 | 168 rows ([CSV](2023/technical-assumptions.csv) · [JSON](2023/technical-assumptions.json)) | 212 rows, including 48 headline sensitivities ([CSV](2023/published-estimates.csv) · [JSON](2023/published-estimates.json)) |
+| 2025 | 151 rows ([CSV](2025/technical-assumptions.csv) · [JSON](2025/technical-assumptions.json)) | 151 Annex A estimates ([CSV](2025/published-estimates.csv) · [JSON](2025/published-estimates.json)) |
+
+Open an edition's published-estimates CSV and filter by commissioning year
+and source series to compare the full cohort. For example, filter 2025 to
+2030 to see gas and hydrogen engines, CCGTs and OCGTs at different load
+factors, gas CCUS, solar, wind, tidal and geothermal in one view. Compare
+similar run regimes and remember that LCOE doesn't measure the value of
+dispatchability or firm capacity. Rebase before comparing money across editions.
+
+- **Published estimates are benchmarks, not runnable cases.** The scope is BEIS
+  2020 Table 16 (pp. 66–69), every commissioning-year tab of DESNZ 2023/2025
+  Annex A, plus the four-technology 2023 headline sensitivity table (p. 33).
+  This is not a transcription of all charts, alternative methodologies, or
+  older editions. Technology names discussed but not quantified in these
+  sources, such as nuclear, are not given invented values. Source series
+  distinguish e.g. the 2025 Annex A estimate from other report tables.
+- **Technical assumptions are source data, not complete case files.**
+  JSON provides ordered `columns` and `rows` plus definitions for the
+  `rNN` fields used in the companion CSV. These definitions retain source
+  row numbers, units and scenario bands; the CSV identifies the sheet and
+  source column. Fractions labelled % remain Excel's cached numbers
+  (e.g. 0.93 = 93%). Literal qualifiers such as `<1` are not rounded to a
+  value; a blank means not published, not zero.
+- **Runnable examples** are the separate files listed in [catalog.json](catalog.json).
+  Only those files, and their matching market CSVs where applicable, go
+  through Studio's case importer. The reference extracts are for offline
+  comparison or downstream integration; no change to the Studio interface
+  or its import limits is needed to use them that way.
 
 ## Start here
 
