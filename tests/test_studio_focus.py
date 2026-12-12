@@ -24,6 +24,12 @@ def _text(app):
     return "\n".join(item.value for item in elements)
 
 
+def _comparison_html(app):
+    return next(
+        x.proto.body for x in app.get("html") if 'class="studio-bars"' in x.proto.body
+    )
+
+
 def test_classic_default_and_focus_opt_in(entrypoint):
     assert entrypoint.title[0].value == "LCOE Scenario Lab"
     assert entrypoint.metric[0].value == "£83.46/MWh"
@@ -44,11 +50,14 @@ def test_selection_preserves_pin_until_an_explicit_pin_action(entrypoint):
     assert not app.exception
     assert "Pinned comparator: CCGT / Reference" in _text(app)
     assert "Discount rates differ" in _text(app)
-    text = _text(app)
-    assert text.index("**Onshore wind**") < text.index("**Gas engines**")
+    chart = _comparison_html(app)
+    assert chart.index("Onshore wind") < chart.index("Gas engines")
+    assert 'class="studio-bar is-selected"' in chart
+    assert "£/MWh" in chart
     app.selectbox(key="studio_cost_order").select("Highest first").run()
     text = _text(app)
-    assert text.index("**Gas engines**") < text.index("**Onshore wind**")
+    chart = _comparison_html(app)
+    assert chart.index("Gas engines") < chart.index("Onshore wind")
     assert app.selectbox(key="studio_technology").value == "engines"
     assert "Pinned comparator: CCGT / Reference" in text
     app.button(key="studio_pin_selected").click().run()

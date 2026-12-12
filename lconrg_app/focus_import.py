@@ -168,7 +168,9 @@ def render_intake(
     fuelled: frozenset[TechnologyId],
 ) -> ImportCommit | None:
     """Stage explicit file bindings; commit only explicitly selected clean rows."""
-    with st.expander("Import portfolio"):
+    with st.expander(
+        "Import portfolio", expanded=bool(st.session_state.get("studio_files"))
+    ):
         st.caption(
             "Upload case JSONs and, if referenced, market CSVs. "
             "Naming a case technology__scenario.json fills the editable IDs. "
