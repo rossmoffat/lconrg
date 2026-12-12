@@ -1,12 +1,12 @@
 """Load complete LCOE cases from JSON and optional market forecasts."""
 
 import json
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .market import load_market_profile
+from .market import MarketProfile, load_market_profile
 from .scenario import FinancialAssumptions, PlantSpec, Scenario
 
 
@@ -51,22 +51,22 @@ def _year_keys(section: dict[str, Any]) -> None:
             section[field] = years
 
 
-def _parse_case(path: Path) -> Case:
-    data = json.loads(
-        path.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_keys
-    )
+def _parse_case_text(
+    text: str, read_market: Callable[[str, PlantSpec], MarketProfile]
+) -> Case:
+    data = json.loads(text, object_pairs_hook=_unique_json_keys)
     if not isinstance(data, dict) or set(data) != {"plant", "scenario", "financial"}:
         raise ValueError("Expected plant, scenario and financial sections.")
     if not all(isinstance(section, dict) for section in data.values()):
         raise ValueError("Each section must be a JSON object.")
 
     inputs = data["scenario"]
-    csv_path = None
     if "market_data_csv" in inputs:
         reference = inputs.pop("market_data_csv")
         if not isinstance(reference, str) or not reference.strip():
             raise ValueError("market_data_csv must be a nonempty local path string.")
-        csv_path = path.parent / reference
+    else:
+        reference = None
 
     _year_keys(data["plant"])
     _year_keys(inputs)
@@ -75,17 +75,27 @@ def _parse_case(path: Path) -> Case:
         raise ValueError("capital_cost_gbp must map years to amounts.")
     scenario = Scenario(**inputs)
     financial = FinancialAssumptions(**data["financial"])
-    if csv_path is not None:
-        profile = load_market_profile(
-            csv_path, start_year=plant.start_year, lifetime_years=plant.lifetime_years
-        )
+    if reference is not None:
+        profile = read_market(reference, plant)
         overlap = inputs.keys() & profile.prices.keys()
         if overlap:
             raise ValueError(
-                f"{csv_path}: {', '.join(sorted(overlap))} appears in JSON and CSV."
+                f"{profile.source_name}: {', '.join(sorted(overlap))} "
+                "appears in JSON and CSV."
             )
         scenario, financial = profile.apply(scenario, financial)
     return Case(plant, scenario, financial)
+
+
+def _parse_case(path: Path) -> Case:
+    def read_market(reference: str, plant: PlantSpec) -> MarketProfile:
+        return load_market_profile(
+            path.parent / reference,
+            start_year=plant.start_year,
+            lifetime_years=plant.lifetime_years,
+        )
+
+    return _parse_case_text(path.read_text(encoding="utf-8"), read_market)
 
 
 def load_case(path: str | Path) -> Case:
