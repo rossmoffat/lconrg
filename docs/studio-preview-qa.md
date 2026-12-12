@@ -28,8 +28,8 @@ uv run --locked --group app --with 'playwright==1.62.0' python -m qa.studio_brow
 The runner uses the production entry point, exercises the keyboard and live
 revision, reconciles a downloaded ledger, opens the Matrix on a narrow screen,
 renders a downloaded Brief, and uploads a deliberately broken file alongside a
-good file. No work data are used. If a browser fails, see
-`studio-qa-artifacts/*-failure.png` and `*-trace.zip`. View a trace with
+good file. No work data are used. If a run fails, see
+`studio-qa-artifacts/*-failure.png` and the smoke run's `smoke-trace.zip`. View a trace with
 `python -m playwright show-trace <file>` in the Playwright environment.
 If using a sanctioned compatible Chromium binary already installed, pass
 `--executable /absolute/path/to/chromium`. For WebKit install the official
@@ -56,7 +56,9 @@ uv run --locked --group app --with 'playwright==1.62.0' \
 Run the commands in separate shells. Use comparable runner hardware and browser
 versions, and note server location and concurrent load. The benchmark measures
 50 warmed Enter commits per scope after three warm-up edits; case-only and
-shared-scenario samples are separate. The timer starts at the real keydown and
+shared-scenario samples are separate. Each scope alternates two already-warmed
+values; this is a repeat-edit test with possible cache hits, not a test of
+the first calculation for novel inputs. The timer starts at the real keydown and
 uses browser animation frames after a visible busy status or new revision for
 acknowledgment, and after a new headline and coherent revision for completion.
 The evidence panel must carry the same revision number. Raw results, p50/p95,
@@ -73,6 +75,24 @@ the report calls the first visible committed revision the acknowledgment and
 labels it `revision_visible`. Timing on shared CI is diagnostic. Do not change
 the default because the harness ran or because an empty result omitted a
 measurement; check the values and compare to a stable runner.
+
+## Observed on one local browser runner
+
+One 100-edit diagnostic run completed on Chromium 138.0.7204.0, Streamlit
+1.68.0 and Linux (9 logical CPUs). The loopback HTTP health probe took a
+median 43.90 ms; browser, server and instrumentation shared the runner.
+
+| Scope | Samples | Acknowledgment p50 / p95 | Active result p50 / p95 |
+| --- | ---: | ---: | ---: |
+| One case: load factor | 50 | 296.20 / 354.20 ms | 296.20 / 354.20 ms |
+| One scenario: shared gas | 50 | 299.55 / 382.60 ms | 299.55 / 382.60 ms |
+
+The first acknowledgment was the committed revision every time; no earlier
+busy paint was detected. All samples checked the active metric, selected
+comparison row and evidence revision. The cold staged import took 529.95 ms
+server-side, and browser navigation to the seeded marker took 2,860.29 ms.
+Neither target was met in this observation. Check first-time inputs and rerun
+on a controlled runner before a default switch or a latency claim.
 
 ## Before enabling Studio by default
 

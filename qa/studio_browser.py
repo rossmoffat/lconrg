@@ -178,7 +178,9 @@ def _exercise_edits(page: Page) -> dict[str, int]:
 
 
 def _upload_and_recover(page: Page) -> None:
-    uploader = page.locator('[data-testid="stFileUploader"]')
+    uploader = page.locator('[data-testid="stFileUploader"]').filter(
+        has_text="Upload case JSONs and market CSVs"
+    )
     if not uploader.is_visible():
         _text(page, "Import portfolio").click()
     expect(uploader).to_be_visible()
@@ -315,7 +317,8 @@ def _wait_for_seed(page: Page, url: str) -> tuple[float, float]:
     started = perf_counter()
     page.goto(url, wait_until="domcontentloaded")
     marker = page.get_by_text(re.compile(r"QA fixture: 10 technologies × 8 scenarios;"))
-    expect(marker).to_be_attached(timeout=90_000)
+    expect(marker).to_be_attached(timeout=30_000)
+    expect(_metric(page)).to_be_visible(timeout=30_000)
     match = re.search(r"([\d.]+) ms", marker.inner_text())
     assert match is not None
     return float(match[1]), (perf_counter() - started) * 1000
