@@ -286,6 +286,20 @@ def _brief(page: Page) -> None:
         stand_alone.close()
 
 
+def _studio_hierarchy(page: Page, width: int) -> None:
+    metric = page.locator(".st-key-studio_metric").bounding_box()
+    edits = page.locator(".st-key-studio_panel").bounding_box()
+    comparison = page.locator(".st-key-studio_compare").bounding_box()
+    assert metric is not None and edits is not None and comparison is not None
+    if width == 1440:
+        assert metric["x"] < edits["x"]
+        assert abs(metric["y"] - edits["y"]) < 24
+        assert comparison["y"] < 900
+    elif width in (320, 390):
+        assert metric["y"] < edits["y"] < comparison["y"]
+    expect(page.get_by_role("list", name="Generation costs")).to_be_visible()
+
+
 def smoke(page: Page, url: str) -> dict[str, Any]:
     """Assert golden edits, keyboard activation, reflow, and upload recovery."""
     _open_focus(page, url)
@@ -297,6 +311,7 @@ def smoke(page: Page, url: str) -> dict[str, Any]:
             "() => requestAnimationFrame(ok)))"
         )
         _no_wide_page(page, width)
+        _studio_hierarchy(page, width)
     details = _exercise_edits(page)
     ledger = _evidence(page)
     _matrix(page)
