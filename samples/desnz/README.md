@@ -2,9 +2,8 @@
 
 These are offline, editable LCONRG inputs drawn from three editions of the
 [GOV.UK electricity generation costs series](https://www.gov.uk/government/collections/energy-generation-cost-projections).
-They are historical publications, not current forecasts or recommended
-investment assumptions. This pack pairs broad reference coverage with a
-smaller set of runnable examples.
+This pack contains only runnable case inputs, not current forecasts or
+recommended investment assumptions.
 
 | Edition | Money basis | Runnable examples | What is verified |
 | --- | --- | --- | --- |
@@ -17,46 +16,18 @@ editions also reflect different commissioning dates, technology definitions and
 assumptions. Even within one edition, these workbook projects are illustrative
 rather than matched alternatives delivering an identical power service.
 
-## Browse the technology catalogue
+## Load in Studio
 
-The reference extracts include **all named technology columns** in the three
-linked assumptions workbooks, and every named technology option in the
-listed estimate tables. Technology labels and load-factor variants are
-preserved as published: a 5% load-factor CCGT is not silently treated as the
-same scenario as a 93% one. Counts below are rows, not unique technologies.
+1. Open **Try Focus preview → Import portfolio**.
+2. Upload the top-level JSON files from **one edition folder**. All are
+   self-contained. Start with both 2025 files to compare CCGT and onshore
+   wind, or use the nine 2020 files to explore three cost bands in Matrix.
+3. Choose **Stage import**, select the ready cases, then **Load selected cases**.
 
-| Edition | Technical assumptions | Published estimates |
-| --- | --- | --- |
-| 2020 | 168 rows ([CSV](2020/technical-assumptions.csv) · [JSON](2020/technical-assumptions.json)) | 492 rows across 41 options, including 16 unpublished sensitivity cells ([CSV](2020/published-estimates.csv) · [JSON](2020/published-estimates.json)) |
-| 2023 | 168 rows ([CSV](2023/technical-assumptions.csv) · [JSON](2023/technical-assumptions.json)) | 212 rows, including 48 headline sensitivities ([CSV](2023/published-estimates.csv) · [JSON](2023/published-estimates.json)) |
-| 2025 | 151 rows ([CSV](2025/technical-assumptions.csv) · [JSON](2025/technical-assumptions.json)) | 151 Annex A estimates ([CSV](2025/published-estimates.csv) · [JSON](2025/published-estimates.json)) |
-
-Open an edition's published-estimates CSV and filter by commissioning year
-and source series to compare the full cohort. For example, filter 2025 to
-2030 to see gas and hydrogen engines, CCGTs and OCGTs at different load
-factors, gas CCUS, solar, wind, tidal and geothermal in one view. Compare
-similar run regimes and remember that LCOE doesn't measure the value of
-dispatchability or firm capacity. Rebase before comparing money across editions.
-
-- **Published estimates are benchmarks, not runnable cases.** The scope is BEIS
-  2020 Table 16 (pp. 66–69), every commissioning-year tab of DESNZ 2023/2025
-  Annex A, plus the four-technology 2023 headline sensitivity table (p. 33).
-  This is not a transcription of all charts, alternative methodologies, or
-  older editions. Technology names discussed but not quantified in these
-  sources, such as nuclear, are not given invented values. Source series
-  distinguish e.g. the 2025 Annex A estimate from other report tables.
-- **Technical assumptions are source data, not complete case files.**
-  JSON provides ordered `columns` and `rows` plus definitions for the
-  `rNN` fields used in the companion CSV. These definitions retain source
-  row numbers, units and scenario bands; the CSV identifies the sheet and
-  source column. Fractions labelled % remain Excel's cached numbers
-  (e.g. 0.93 = 93%). Literal qualifiers such as `<1` are not rounded to a
-  value; a blank means not published, not zero.
-- **Runnable examples** are the separate files listed in [catalog.json](catalog.json).
-  Only those files, and their matching market CSVs where applicable, go
-  through Studio's case importer. The reference extracts are for offline
-  comparison or downstream integration; no change to the Studio interface
-  or its import limits is needed to use them that way.
+For a separate market forecast, use the JSON **and** CSV in that edition's
+`market-csv-example/` folder instead of its standalone CCGT JSON. In Studio,
+bind the uploaded CSV explicitly to the CCGT case before staging. Those two
+files calculate the same case as the standalone JSON; don't load both variants.
 
 ## Start here
 
@@ -64,7 +35,7 @@ From the repository root:
 
 ```console
 uv run --locked lconrg run samples/desnz/2025/ccgt_h_class__2025_medium.json --compare samples/desnz/2025/onshore_wind__2025_medium.json
-uv run --locked lconrg run samples/desnz/2025/ccgt_h_class__2025_medium_csv.json --csv /tmp/ccgt-2025-ledger.csv
+uv run --locked lconrg run samples/desnz/2025/market-csv-example/ccgt_h_class__2025_medium.json --csv /tmp/ccgt-2025-ledger.csv
 ```
 
 Or use the public Python API:
@@ -83,7 +54,7 @@ plant: PlantSpec = case.plant
 scenario: Scenario = case.scenario
 financial: FinancialAssumptions = case.financial
 market: MarketProfile = load_market_profile(
-    folder / "ccgt-market.csv",
+    folder / "market-csv-example" / "ccgt-market.csv",
     start_year=plant.start_year,
     lifetime_years=plant.lifetime_years,
 )
@@ -96,26 +67,17 @@ print(result.annual_lcoe_gbp_per_mwh.dropna())
 print(result.annualised_fixed_cost_gbp_per_kw_year)
 ```
 
-In Streamlit, choose **Try Focus preview → Import portfolio**. Upload the two
-2025 standalone case JSONs for a two-technology comparison, or the nine 2020
-case JSONs for a three-technology × three-scenario grid. To try a separate
-forecast, substitute the `_csv.json` variant of the CCGT case, upload that
-edition's `ccgt-market.csv` and bind it explicitly. Don't load both variants
-of a case as separate assumptions. No app defaults are changed.
+## Source workbooks
 
-## File formats and provenance
+- [2025 Annex B calculator](https://assets.publishing.service.gov.uk/media/6a07221011067c8a15431e0a/Annex_B_-_Example_LCOE_calculator_2025.xlsx):
+  `CCGT LCOE` and `Onshore Wind LCOE`.
+- [2023 Annex B calculator](https://assets.publishing.service.gov.uk/media/64f19bbf9ee0f2000fb7bd53/Annex_B_-_Example_LCOE_calculator_correction_20230831.xlsx):
+  `CCGT LCOE calc` and `Offshore LCOE`.
+- [2020 key assumptions](https://assets.publishing.service.gov.uk/media/5f450d378fa8f55de885e1b8/GC20_Key_Data_and_Assumptions.xlsx):
+  `Technical and cost assumptions`, columns CB, CF and CJ.
 
-- Each standalone JSON is a native `Case`: `plant`, `scenario`, `financial`.
-  Filenames use Studio's `technology__scenario.json` convention.
-- The two CCGT market CSVs are native `MarketProfile` inputs. The adjacent
-  `_csv.json` files reference them instead of embedding the same prices.
-- [case-inputs.csv](case-inputs.csv) is the full standalone JSON input set in
-  long form for Excel or data tools (not a market-profile upload). Group by
-  `case`, `section`, `field`; an empty `year` is a scalar, otherwise it's
-  a dated entry. Decode `value_json` as JSON to retain numeric/string types.
-- [catalog.json](catalog.json) records case paths, price years, commissioning
-  years, workbook links, SHA-256 fingerprints, source cells and (where
-  available) cached Annex B results. Blank benchmarks are not zeros.
+Published benchmark tables and incomplete assumptions are intentionally not
+included as sample data: they can't calculate a standalone case in Studio.
 
 ## Source mappings and limits
 
