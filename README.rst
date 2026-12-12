@@ -191,6 +191,13 @@ existing case with ``variable_opex_gbp_per_hour`` is converted by dividing
 the hourly rate by rated net capacity in MW.
 
 
+Government sample data
+----------------------
+
+The repository includes `UK electricity generation cost samples <samples/desnz/README.md>`_
+from the 2020, 2023 and 2025 editions, with runnable JSON cases, CSV data
+and source references. Use the sample guide for CLI, Python and Studio examples.
+
 Legacy Plant API (deprecated)
 -----------------------------
 
