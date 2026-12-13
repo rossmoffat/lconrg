@@ -19,6 +19,12 @@ from .studio_finance import comparable, nominal_rate, price_basis
 _MEASURES = ("LCOE", "SRMC", "Annualised fixed cost")
 _SORTS = ("Lowest first", "Highest first")
 _DESNZ_CENTRAL = ScenarioId("2030-central")
+_DESNZ_GAS_LOAD_SCENARIOS = {"2030-low-load", "2030-high-load"}
+_DESNZ_CENTRAL_ONLY_TECHS = {
+    "onshore-wind",
+    "fixed-offshore-wind",
+    "large-scale-solar",
+}
 _INSPECT_KEYS = ("studio_matrix_technology", "studio_matrix_scenario")
 _COMPACT_CSS = """
 <style>
@@ -95,7 +101,11 @@ class _Comparison:
         return "£/kW/year" if self.measure == "Annualised fixed cost" else "£/MWh"
 
     def sparse(self, key: CaseKey) -> bool:
-        if not self.is_desnz or key.scenario_id == _DESNZ_CENTRAL:
+        if (
+            not self.is_desnz
+            or key.scenario_id not in _DESNZ_GAS_LOAD_SCENARIOS
+            or key.technology_id not in _DESNZ_CENTRAL_ONLY_TECHS
+        ):
             return False
         central = CaseKey(key.technology_id, _DESNZ_CENTRAL)
         return isinstance(self.working.cases.get(central), ValidCase) and not any(

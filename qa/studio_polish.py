@@ -312,7 +312,10 @@ def _sparse_matrix(page: Page) -> None:
     _choose_native(page, scenario, high)
     _choose_native(page, technology, "Onshore wind")
     expect(missing).to_be_visible()
-    expect(page.get_by_role("row", name=re.compile(r"^Gas CCGT .*\d"))).to_be_visible()
+    gas_rank = page.get_by_role("row").filter(
+        has=page.get_by_role("cell", name="Gas CCGT", exact=True)
+    )
+    expect(gas_rank).to_contain_text("103.03")
     _button(page, "View central case").click()
     expect(missing).not_to_be_visible()
     _choose_native(page, technology, "Gas CCGT")

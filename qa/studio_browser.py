@@ -361,9 +361,12 @@ def _upload_and_recover(page: Page) -> None:
     assert _revision(page) == revision
     expect(_metric(page)).to_have_attribute("data-value", edited)
     expect(_button(page, "Undo last edit")).to_be_enabled()
-    _choose_native(page, "studio_technology", "Qa Ccgt")
-    _wait_for_metric(page, "86.79")
-    _choose_native(page, "studio_technology", "CCGT")
+    _select_view(page, "Matrix")
+    appended_case = page.get_by_role("row").filter(
+        has=page.get_by_role("cell", name="Qa Ccgt", exact=True)
+    )
+    expect(appended_case).to_contain_text("86.79")
+    _select_view(page, "Focus")
     expect(_metric(page)).to_have_attribute("data-value", edited)
 
     # Cancellation has to preserve the old portfolio and not simply dismiss text.
@@ -377,22 +380,29 @@ def _upload_and_recover(page: Page) -> None:
     if previous.is_visible():
         previous.get_by_role("button").click()
         expect(previous).to_have_count(0)
-    uploader.set_input_files(sample_upload("qa-replacement", "qa-reference"))
-    expect(
-        page.get_by_text(re.compile(r"Technology ID.*qa-replacement"))
-    ).to_be_visible()
-    if page.get_by_role("checkbox", name="Append to loaded cases").is_checked():
-        append.click()
-    _button(page, "Stage import").click()
-    expect(load).to_be_enabled()
-    load.click()
+    replace = _button(page, "Replace portfolio and discard working changes")
+
+    def stage_replacement() -> None:
+        if not append.is_visible():
+            upload_label.click()
+        mapping = page.get_by_text(re.compile(r"Technology ID.*qa-replacement"))
+        if not mapping.is_visible():
+            uploader.set_input_files(sample_upload("qa-replacement", "qa-reference"))
+        expect(mapping).to_be_visible()
+        if page.get_by_role("checkbox", name="Append to loaded cases").is_checked():
+            append.click()
+        _button(page, "Stage import").click()
+        expect(load).to_be_enabled()
+        load.click()
+        expect(replace).to_be_visible()
+
+    stage_replacement()
     _button(page, "Cancel replacement").click()
+    expect(replace).not_to_be_visible()
     expect(_metric(page)).to_have_attribute("data-value", edited)
     assert _revision(page) == revision
-    _button(page, "Stage import").click()
-    expect(load).to_be_enabled()
-    load.click()
-    _button(page, "Replace portfolio and discard working changes").click()
+    stage_replacement()
+    replace.click()
     _wait_for_metric(page, "86.79")
     assert _revision(page) == 0
 
@@ -425,8 +435,8 @@ def _evidence(page: Page) -> float:
     expect(
         page.get_by_role("heading", name="Gas price curve", exact=True)
     ).to_be_visible()
-    chart = page.get_by_test_id("stVegaLiteChart")
-    expect(chart.locator("canvas, svg[role='graphics-document']").first).to_be_visible()
+    chart = page.locator('[aria-label="Vega visualization"]')
+    expect(chart.locator("canvas, svg").first).to_be_visible()
     expect(
         page.get_by_text(re.compile(r"Cannot create property.*bottom"))
     ).to_have_count(0)
