@@ -306,13 +306,16 @@ def _upload_and_recover(page: Page) -> None:
             json_upload("qa-invalid", "qa-reference", b"{"),
         ]
     )
-    expect(
-        page.get_by_text("qa-ccgt__qa-reference.json", exact=False).first
-    ).to_be_visible()
+    # The upload list is painted before the backend receives the full batch.
+    # Wait for both server-generated mapping rows before staging.
+    request_rows = page.get_by_text(
+        re.compile(r"^Technology ID — qa-(?:ccgt|invalid)__qa-reference\.json$")
+    )
+    expect(request_rows).to_have_count(2)
     _button(page, "Stage import").click()
     expect(
         page.get_by_text(re.compile(r"Expecting property name", re.I))
-    ).to_be_visible()
+    ).to_be_visible(timeout=15_000)
     load = _button(page, "Load selected cases")
     expect(load).to_be_disabled()
     # Remove the rejected file and stage again. The AppTest suite separately
