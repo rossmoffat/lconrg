@@ -202,6 +202,7 @@ def render_intake(
             disabled=confirmation_pending,
         )
         if not files:
+            st.session_state.pop("studio_stage_intent", None)
             return None
         try:
             assets = _assets(files)
@@ -237,6 +238,11 @@ def render_intake(
         )
 
 
+def _queue_staging(signature: str) -> None:
+    # Preserve the click through a fast rerun while rejecting a stale batch.
+    st.session_state.studio_stage_intent = signature
+
+
 def _stage_and_choose(
     assets: Sequence[UploadedAsset],
     cases: Sequence[UploadedAsset],
@@ -253,8 +259,18 @@ def _stage_and_choose(
         return None
     signature = _signature(assets, requests, append)
     existing = portfolio if append else None
-    if st.button("Stage import", key="studio_stage_import"):
+    st.button(
+        "Stage import",
+        key="studio_stage_import",
+        on_click=_queue_staging,
+        args=(signature,),
+    )
+    intent = st.session_state.pop("studio_stage_intent", None)
+    if intent is not None:
         st.session_state.pop("studio_staged_import", None)
+        if intent != signature:
+            st.info("The files or bindings changed. Stage the updated import.")
+            return None
         if not all(_id_valid(request.key) for request in requests):
             st.error("IDs must be 1–64 letters, digits, hyphens or underscores.")
             return None

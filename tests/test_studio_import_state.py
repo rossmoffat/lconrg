@@ -102,3 +102,22 @@ def test_missing_browser_draft_notice_is_not_overwritten_by_new_autosave(monkeyp
         assert notice in [warning.value for warning in app.warning]
         app.run()
     assert app.file_uploader(key="studio_draft_upload")
+
+
+def test_staged_batch_survives_idle_rerun_but_obsolete_intent_is_rejected():
+    app = _open_focus()
+    _upload(app)
+    app.button(key="studio_stage_import").click().run()
+    signature, _ = app.session_state["studio_staged_import"]
+    assert not app.button(key="studio_load_import").proto.disabled
+    app.run()
+    assert app.session_state["studio_staged_import"][0] == signature
+
+    # A click queued against an obsolete widget/batch must not arm Load.
+    app.session_state["studio_stage_intent"] = "different-upload-or-binding"
+    app.run()
+    assert "studio_staged_import" not in app.session_state
+    assert not any(btn.key == "studio_load_import" for btn in app.button)
+    assert any("Stage the updated import" in info.value for info in app.info)
+    app.button(key="studio_stage_import").click().run()
+    assert not app.button(key="studio_load_import").proto.disabled

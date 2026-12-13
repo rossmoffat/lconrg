@@ -90,6 +90,8 @@ def start_workspace(
             raise ValueError("Recovered peer comparator is invalid.")
         peer = (value, number)
     st.session_state.pop("studio_pending_replace", None)
+    st.session_state.pop("studio_stage_intent", None)
+    st.session_state.pop("studio_staged_import", None)
     st.session_state.studio_widget_epoch = uuid4().hex
     st.session_state.studio_edit_method = "all"
     st.session_state.studio_widget_ack = None
