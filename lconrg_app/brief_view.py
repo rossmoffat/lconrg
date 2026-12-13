@@ -2,10 +2,10 @@
 
 from collections.abc import Callable
 
+import pandas as pd
 import streamlit as st
-from streamlit.components.v1 import html as preview_html
 
-from .brief import render_brief
+from .brief import frozen_cost_table, render_brief
 from .evaluation import CaseEvaluation, ValidCase
 from .portfolio import Portfolio
 from .snapshot import (
@@ -26,7 +26,29 @@ def _downloads(snapshot: Snapshot) -> None:
         f"{snapshot.content_hash[:12]}"
     )
     if st.checkbox("Preview frozen brief", key="studio_brief_preview"):
-        preview_html(doc, height=795, scrolling=True)
+        data = snapshot.details()
+        st.subheader(data["active"]["label"])
+        context = data["context"]
+        if context:
+            st.text(context)
+        table = frozen_cost_table(data)
+        if table is None:
+            st.metric(
+                "Frozen levelised cost", f"£{data['active']['result']['lcoe']:,.2f}/MWh"
+            )
+        else:
+            description, rows = table
+            st.caption(description)
+            st.dataframe(
+                pd.DataFrame(
+                    rows, columns=["Measure", "Pricing baseline", "Frozen", "Change"]
+                ),
+                hide_index=True,
+                width="stretch",
+            )
+        st.caption(
+            "Download the printable Brief for complete assumptions and evidence."
+        )
     columns = st.columns(2)
     columns[0].download_button(
         "Download printable brief",
@@ -89,6 +111,9 @@ def render_brief_panel(
     active_role: str | None = None,
     comparator_role: str | None = None,
     on_reopen: Callable[[Portfolio], None] | None = None,
+    delivery_year: int | None = None,
+    pricing_baseline: ValidCase | None = None,
+    pricing_revision: int | None = None,
 ) -> None:
     """Show optional freeze, preview, local export and reopen controls."""
     with st.expander("Decision Brief"):
@@ -111,6 +136,9 @@ def render_brief_panel(
                     active_role=active_role,
                     comparator_role=comparator_role,
                     context=context,
+                    delivery_year=delivery_year,
+                    pricing_baseline=pricing_baseline,
+                    pricing_revision=pricing_revision,
                 )
             except ValueError as exc:
                 st.error(str(exc))

@@ -90,7 +90,7 @@ def _load_text(case: ValidCase) -> str:
 
 
 def _render_key_inputs(
-    case: ValidCase, baseline: ValidCase, source: CaseSource | None, multiplier: float
+    case: ValidCase, baseline: ValidCase, source: CaseSource | None
 ) -> None:
     inputs = case.effective_inputs
     plant, finance = inputs.plant, inputs.financial
@@ -115,7 +115,6 @@ def _render_key_inputs(
         "Input price base": str(finance.price_base_year or "Not supplied"),
         "Output convention": price_basis(case) or "Monetary basis not established",
         "Gas input source": fuel_source,
-        "Shared gas multiplier": f"{multiplier:.1%} of loaded gas curve",
     }
     if source and source.market_name:
         lines["Explicit market binding"] = source.market_name
@@ -187,7 +186,6 @@ def render_evidence(
     baseline: ValidCase,
     revision: int,
     *,
-    multiplier: float,
     source: CaseSource | None,
 ) -> None:
     """Show effective assumptions, scoped provenance and reconcilable net output."""
@@ -195,6 +193,6 @@ def render_evidence(
         if not st.checkbox("Show assumptions and evidence", key="studio_show_evidence"):
             return
         st.caption(f"Evidence from working revision {revision}")
-        _render_key_inputs(case, baseline, source, multiplier)
+        _render_key_inputs(case, baseline, source)
         _render_gas(_plot_data(case, baseline))
         _render_ledger(case, baseline, revision)

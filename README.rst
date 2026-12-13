@@ -288,3 +288,42 @@ Streamlit's Whole-life costs editor accepts the same schedules.
 All dated events contribute to lifetime LCOE. Annual LCOE is undefined
 when generation is zero. The discounted net cost of such years is allocated
 to producing years in proportion to their discounted generation.
+
+Focus Studio: editable costs and local drafts
+--------------------------------------------
+
+Open the **Try Focus preview** toggle in the Streamlit app. Classic remains the
+default and is unchanged. Focus reads three measures from the same calculation:
+
+* Whole-life LCOE is discounted lifetime cost divided by discounted net MWh.
+* Dispatch SRMC uses modeled fuel, carbon, carbon transport and storage, and
+  variable O&M per net MWh in the delivery year. The default covers the first
+  six operating years (or fewer for a shorter plant) and weights by discounted
+  net generation. A period with no modeled generation has no SRMC readout.
+  The estimate holds efficiency constant and excludes start-up and no-load costs.
+* Annualised fixed cost divides discounted CAPEX and fixed O&M by discounted
+  installed kW-years. This is the engine's fixed-cost metric, not a firm capacity
+  charge.
+
+An all-year shift applies a signed percentage to each year of the locked
+pricing baseline. Enter 35 for a 35% increase, or -10 for a 10% decrease. This
+replaces any exact-year changes for that driver. An exact-year edit updates only
+the selected calendar year. Price edits apply to eligible fuelled cases in the
+selected scenario; exact shared prices require matching input conventions.
+Load-factor edits affect only the selected technology/scenario. Undo also works
+after marking the working portfolio as the new pricing baseline or resetting to
+opening inputs. The pinned peer comparator is independent of that baseline.
+
+The Matrix retains the portfolio grid and also shows the three costs by
+technology and their change from the pricing baseline. Brief freezes the working
+case, the pricing baseline, and the existing peer selection as a local record.
+Comparisons with incompatible or unconfirmed monetary conventions suppress
+numeric deltas. Technologies' costs do not imply equivalent operating roles.
+
+Refresh can clear a Streamlit session. Use **Save or reopen a working draft**
+to export the opening, pricing-baseline and current portfolios plus selected
+context to a local JSON file, or to resume from that file. A portable draft does
+not contain undo history or frozen Briefs; retain each frozen record via its
+separate download. Drafts contain assumptions; treat them as private and share
+them only with people authorised to see the inputs. There is no account-linked
+or server-side draft store.

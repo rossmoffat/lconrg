@@ -4,7 +4,10 @@ from html import escape
 from math import isclose
 from typing import Any
 
-from .snapshot import Snapshot
+import pandas as pd
+
+from .focus_metrics import _dispatch_cost
+from .snapshot import FOCUS_SCHEMA_VERSION, Snapshot, _compatible
 
 _STYLE = """
 *{box-sizing:border-box}
@@ -213,6 +216,90 @@ def _ledger(active: dict[str, Any]) -> str:
     )
 
 
+def _dispatch_from_snapshot(case: dict[str, Any], year: int | None) -> float | None:
+    plant = case["inputs"]["plant"]
+    start = plant["start_year"]
+    years = range(start, start + plant["lifetime_years"])
+    frozen = case["result"]["ledger"]
+    ledger = pd.DataFrame(frozen["rows"], columns=frozen["columns"]).set_index("year")
+    parts = _dispatch_cost(ledger, years, year)
+    return sum(parts.values()) if parts else None
+
+
+def frozen_cost_table(
+    data: dict[str, Any],
+) -> tuple[str, list[tuple[str, str, str, str]]] | None:
+    """Reconcile the three costs against the frozen pricing baseline."""
+    if data["schema"] != FOCUS_SCHEMA_VERSION:
+        return None
+    active, anchor, year = (
+        data["active"],
+        data["pricing_baseline"],
+        data["delivery_year"],
+    )
+    plant = active["inputs"]["plant"]
+    start = plant["start_year"]
+    last = start + min(plant["lifetime_years"], 6) - 1
+    period = f"{start}–{last} weighted average" if year is None else str(year)
+    basis_ok = _compatible(active, anchor)
+    rows = []
+    for measure, prefix, a, b in (
+        (
+            "Whole-life cost · LCOE",
+            "MWh",
+            active["result"]["lcoe"],
+            anchor["result"]["lcoe"],
+        ),
+        (
+            "Dispatch cost · SRMC",
+            "MWh",
+            _dispatch_from_snapshot(active, year),
+            _dispatch_from_snapshot(anchor, year),
+        ),
+        (
+            "Annualised fixed cost",
+            "kW/year",
+            active["result"]["annualised_fixed_cost"],
+            anchor["result"]["annualised_fixed_cost"],
+        ),
+    ):
+        delta = "Withheld"
+        if basis_ok and a is not None and b is not None:
+            delta = "Unchanged" if abs(a - b) < 0.005 else f"{a - b:+,.2f} £/{prefix}"
+        rows.append(
+            (
+                measure,
+                "Not available" if b is None else f"{_money(b)}/{prefix}",
+                "Not available" if a is None else f"{_money(a)}/{prefix}",
+                delta,
+            )
+        )
+    return (
+        f"Dispatch delivery: {period} · "
+        f"Locked pricing baseline R{data['pricing_revision']:02d}",
+        rows,
+    )
+
+
+def _pricing(data: dict[str, Any]) -> str:
+    table = frozen_cost_table(data)
+    if table is None:
+        return ""
+    context, rows = table
+    rendered_rows = "".join(
+        f'<tr><th scope="row">{_s(metric)}</th><td>{_s(base)}</td>'
+        f"<td>{_s(working)}</td><td>{_s(delta)}</td></tr>"
+        for metric, base, working, delta in rows
+    )
+    return (
+        f"<section><table><caption>Frozen cost readout</caption><thead><tr>"
+        '<th scope="col">Measure</th><th scope="col">Pricing baseline</th>'
+        '<th scope="col">Frozen</th><th scope="col">Change</th></tr></thead>'
+        f"<tbody>{rendered_rows}</tbody></table>"
+        f'<p class="note">{_s(context)}.</p></section>'
+    )
+
+
 def render_brief(snapshot: Snapshot) -> str:
     """Build a private-to-the-browser HTML document without external resources."""
     data = snapshot.details()
@@ -239,6 +326,7 @@ def render_brief(snapshot: Snapshot) -> str:
 <p class="note" style="margin-top:.52rem">LCOE compares cost, not equivalent
 system services or operating roles.</p>
 {context}
+{_pricing(data)}
 <section><h2>Key effective assumptions</h2>{_assumptions(active)}</section>
 <section><h2>Gas price assumption</h2>{_gas_chart(gas)}</section>
 <section>{_ledger(active)}</section>
