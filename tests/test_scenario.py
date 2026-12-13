@@ -256,3 +256,65 @@ def test_negative_prices_checks_scalars_mappings_and_series():
         "carbon_price_gbp_per_tonne",
         "co2_transport_storage_gbp_per_tonne",
     ]
+
+
+@pytest.mark.parametrize(
+    ("lifetime", "spending", "message"),
+    [
+        (1001, {}, "Lifetime of 1,001 years.*lifetime_years"),
+        (2, {"capital_cost_gbp": {1029: 1}}, "Ledger spans 1029 to 2031"),
+        (2, {"major_maintenance_gbp": {3030: 1}}, "Ledger spans 2030 to 3030"),
+        (2, {"decommissioning_gbp": {3030: 1}}, "Ledger spans 2030 to 3030"),
+        (2, {"residual_value_gbp": {3030: 1}}, "Ledger spans 2030 to 3030"),
+        (
+            2,
+            {"capital_cost_gbp": {1530: 1}, "decommissioning_gbp": {2530: 1}},
+            "Ledger spans 1530 to 2530",
+        ),
+    ],
+)
+def test_overlong_ledger_is_rejected_before_allocating_years(
+    lifetime, spending, message, monkeypatch
+):
+    def unexpected_year_index(*args, **kwargs):
+        pytest.fail("RangeIndex was constructed before validating the combined span.")
+
+    monkeypatch.setattr("lconrg.scenario.pd.RangeIndex", unexpected_year_index)
+    with pytest.raises(ValueError, match=message):
+        calculate_lcoe(
+            PlantSpec(1, 1, 2030, lifetime, **spending),
+            Scenario(1),
+            FinancialAssumptions(2030, 0),
+        )
+
+
+def test_ledger_span_limit_is_inclusive_and_relative():
+    result = calculate_lcoe(
+        PlantSpec(
+            1,
+            1,
+            3000,
+            2,
+            capital_cost_gbp={2998: 1},
+            decommissioning_gbp={3997: 2},
+        ),
+        Scenario(1),
+        FinancialAssumptions(3000, 0),
+    )
+    ledger = result.annual_cashflows
+    assert len(ledger.index) == 1000
+    assert ledger.loc[2998, "capital_gbp"] == 1
+    assert ledger.loc[3997, "decommissioning_gbp"] == 2
+    assert ledger.loc[3997, "generation_mwh"] == 0
+
+
+@pytest.mark.parametrize(
+    "field", ["major_maintenance_gbp", "decommissioning_gbp", "residual_value_gbp"]
+)
+def test_malformed_lifecycle_schedule_has_named_api_error(field):
+    with pytest.raises(ValueError, match=f"{field} must be a year-to-amount object"):
+        calculate_lcoe(
+            PlantSpec(1, 1, 2030, 2, **{field: 1000}),
+            Scenario(1),
+            FinancialAssumptions(2030, 0),
+        )

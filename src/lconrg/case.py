@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .market import MarketProfile, load_market_profile
-from .scenario import FinancialAssumptions, PlantSpec, Scenario
+from .scenario import LIFECYCLE_COSTS, FinancialAssumptions, PlantSpec, Scenario
 
 
 @dataclass(frozen=True)
@@ -44,11 +44,27 @@ def _year_keys(section: dict[str, Any]) -> None:
         if isinstance(value, dict):
             years = {}
             for key, item in value.items():
-                year = int(key)
+                try:
+                    year = int(key)
+                except ValueError as exc:
+                    raise ValueError(
+                        f"{field} must map integer years to amounts."
+                    ) from exc
                 if year in years:
                     raise ValueError(f"{field} has more than one value for {year}.")
                 years[year] = item
             section[field] = years
+
+
+def _plant_from_data(data: dict[str, Any]) -> PlantSpec:
+    for field in LIFECYCLE_COSTS:
+        if field in data and not isinstance(data[field], dict):
+            raise ValueError(f"{field} must be a year-to-amount object.")
+    _year_keys(data)
+    plant = PlantSpec(**data)
+    if not isinstance(plant.capital_cost_gbp, dict):
+        raise ValueError("capital_cost_gbp must map years to amounts.")
+    return plant
 
 
 def _parse_case_text(
@@ -68,11 +84,8 @@ def _parse_case_text(
     else:
         reference = None
 
-    _year_keys(data["plant"])
+    plant = _plant_from_data(data["plant"])
     _year_keys(inputs)
-    plant = PlantSpec(**data["plant"])
-    if not isinstance(plant.capital_cost_gbp, dict):
-        raise ValueError("capital_cost_gbp must map years to amounts.")
     scenario = Scenario(**inputs)
     financial = FinancialAssumptions(**data["financial"])
     if reference is not None:

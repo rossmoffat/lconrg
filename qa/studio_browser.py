@@ -300,11 +300,20 @@ def _upload_and_recover(page: Page) -> None:
     ).to_be_visible()
     load = _button(page, "Load selected cases")
     expect(load).to_be_disabled()
-    ready = page.get_by_role("combobox", name="Ready cases to load")
-    ready.fill("qa-ccgt")
-    ready.press("ArrowDown")
-    ready.press("Enter")
-    ready.press("Escape")  # React Aria's open portal hides siblings from the AX tree.
+    # Remove the rejected file and stage again. The AppTest suite separately
+    # covers choosing a clean subset without removing rejected rows.
+    name = re.compile(r"(remove|delete).*qa-invalid", re.I)
+    invalid_row = page.locator('[data-testid="stFileUploaderFile"]').filter(
+        has_text=re.compile(r"qa-inv", re.I)
+    )
+    remove = page.get_by_role("button", name=name).or_(
+        invalid_row.get_by_role("button")
+    )
+    remove.click()
+    expect(
+        page.get_by_role("textbox", name=re.compile(r"Technology ID.*qa-invalid"))
+    ).to_have_count(0)
+    _button(page, "Stage import").click()
     expect(load).to_be_enabled()
     load.click()
     _wait_for_metric(page, "86.79")
