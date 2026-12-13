@@ -495,7 +495,8 @@ def _show_focus(workspace: Workspace) -> None:
         active, base = _case_at(revision, key), _case_at(pricing, key)
         pin = _pin_for()
         with state:
-            status, options = st.columns([1.25, 1], gap="small")
+            with st.container(key="studio_case_status"):
+                status, options = st.columns([1.25, 1], gap="small")
             with status:
                 st.caption(
                     f"Working revision {revision.number} · "

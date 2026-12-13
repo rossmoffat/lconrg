@@ -217,3 +217,21 @@ body:has(.st-key-studio_shell) [data-baseweb="popover"] [aria-selected="true"] {
   min-inline-size: 0;
   overflow-x: auto;
 }
+
+@media (max-width: 650px) {
+  /* The case selectors and options remain native. Give them two full rows
+     rather than four narrow tracks when the Focus component is on a phone. */
+  .st-key-studio_casebar > [data-testid="stHorizontalBlock"],
+  .st-key-studio_casebar > [data-testid="stLayoutWrapper"]
+    > [data-testid="stHorizontalBlock"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: .4rem;
+  }
+  .st-key-studio_casebar > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+  .st-key-studio_casebar > [data-testid="stLayoutWrapper"]
+    > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
+    width: 100%;
+  }
+  .st-key-studio_case_status summary { white-space: nowrap; }
+}

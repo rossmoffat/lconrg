@@ -450,6 +450,9 @@ def _studio_hierarchy(page: Page, width: int) -> None:
         assert control is not None and target is not None
         assert target["height"] >= 44
         assert control["height"] >= 44
+        assert control["width"] >= 110
+        options = _text(page, "Case options").bounding_box()
+        assert options and options["width"] >= 65 and options["height"] < 45
 
 
 def _pricing_folds(page: Page) -> None:
