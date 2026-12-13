@@ -1,4 +1,4 @@
-"""Portable local drafts: no server-side identities, storage or cross-user cache."""
+"""Portable JSON files for saving Studio inputs and preferences locally."""
 
 import json
 from collections.abc import Set
@@ -27,6 +27,7 @@ class FocusDraft:
     delivery_year: int | None = None
     driver: str | None = None
     peer: tuple[CaseKey, Case, int] | None = None
+    theme: dict[str, str] | None = None
 
 
 def _rows(portfolio: Portfolio) -> list[dict[str, Any]]:
@@ -118,10 +119,24 @@ def _read_context(payload: dict[str, Any]) -> tuple[int | None, str | None]:
     return year, driver
 
 
+def _theme_record(record: object) -> dict[str, str] | None:
+    if record is None:
+        return None
+    if not isinstance(record, dict) or (
+        record.keys() - {"preset", "brand_primary", "chart_secondary"}
+    ):
+        raise ValueError("Invalid draft theme.")
+    if not all(
+        isinstance(value, str) and len(value) <= 64 for value in record.values()
+    ):
+        raise ValueError("Invalid draft theme value.")
+    return dict(record)
+
+
 def dump_draft(draft: FocusDraft) -> bytes:
     """Export opening, pricing anchor and current effective inputs locally."""
     payload = {
-        "schema": "lconrg-focus-draft-1",
+        "schema": "lconrg-focus-draft-2",
         "engine": _engine(),
         "opening": _rows(draft.opening),
         "pricing": _rows(draft.pricing),
@@ -130,6 +145,7 @@ def dump_draft(draft: FocusDraft) -> bytes:
         "delivery_year": draft.delivery_year,
         "driver": draft.driver,
         "peer": _peer_record(draft.peer),
+        "theme": _theme_record(draft.theme),
         "active": [draft.active.technology_id, draft.active.scenario_id],
     }
     data = _canonical(
@@ -147,7 +163,9 @@ def _payload(data: bytes) -> dict[str, Any]:
     if not isinstance(envelope, dict) or envelope.keys() != {"payload", "sha256"}:
         raise ValueError("Unrecognised draft format.")
     payload = envelope["payload"]
-    if not isinstance(payload, dict) or payload.keys() != {
+    if not isinstance(payload, dict):
+        raise ValueError("Unrecognised draft fields.")
+    fields = {
         "schema",
         "engine",
         "opening",
@@ -158,11 +176,18 @@ def _payload(data: bytes) -> dict[str, Any]:
         "delivery_year",
         "driver",
         "peer",
-    }:
+    }
+    schema = payload.get("schema")
+    if schema == "lconrg-focus-draft-2":
+        fields.add("theme")
+    if payload.keys() != fields:
         raise ValueError("Unrecognised draft fields.")
     if envelope["sha256"] != sha256(_canonical(payload)).hexdigest():
         raise ValueError("Draft integrity check failed.")
-    if payload["schema"] != "lconrg-focus-draft-1" or payload["engine"] != _engine():
+    if (
+        schema not in ("lconrg-focus-draft-1", "lconrg-focus-draft-2")
+        or payload["engine"] != _engine()
+    ):
         raise ValueError("Draft schema or engine version is not supported.")
     return payload
 
@@ -203,6 +228,7 @@ def load_draft(data: bytes) -> FocusDraft:
             year,
             driver,
             _read_peer(payload["peer"], opening),
+            _theme_record(payload.get("theme")),
         )
     except (TypeError, OverflowError, RecursionError, AttributeError) as exc:
         raise ValueError(f"Invalid portable draft: {exc}") from exc

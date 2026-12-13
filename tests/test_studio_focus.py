@@ -1,9 +1,14 @@
 """Exercise Focus from the same Streamlit entry point as Classic."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from lconrg_app.evaluation import ValidCase, evaluate_case
+from lconrg_app.focus_examples import CCGT, REFERENCE, example_portfolio
+from lconrg_app.focus_readout import cost_payload
+from lconrg_app.portfolio import CaseKey, Portfolio
 from tests.studio_visual_helpers import action, focus_data, quote_values, studio_html
 
 pytest.importorskip("streamlit")
@@ -61,16 +66,14 @@ def test_selection_preserves_pin_until_an_explicit_pin_action(entrypoint):
     assert focus_data(app)["scenario"] == "Gas shock"
 
 
-def test_missing_invalid_and_unsupported_states(entrypoint):
+def test_missing_and_invalid_states_without_test_fixture(entrypoint):
     app = _focus(entrypoint)
-    app.selectbox(key="studio_technology").select("other-basis").run()
-    assert quote_values(app)
-    assert "Pinned peer delta withheld" in focus_data(app)["quotes"][0]["note"]
-    assert any(
-        row[2] == "Monetary basis not comparable"
-        for row in focus_data(app)["comparison"]
+    assert (
+        "Monetary basis example" not in app.selectbox(key="studio_technology").options
     )
-    assert app.button(key="studio_pin_selected").proto.disabled
+    assert all(
+        row[0] != "Monetary basis example" for row in focus_data(app)["comparison"]
+    )
 
     app.selectbox(key="studio_scenario").select("gas-shock").run()
     app.selectbox(key="studio_technology").select("engines").run()
@@ -81,6 +84,24 @@ def test_missing_invalid_and_unsupported_states(entrypoint):
     assert not quote_values(app)
     assert "Not loaded: no case was supplied" in _text(app)
     assert "Pinned comparator: CCGT / Reference" in _text(app)
+
+
+def test_incomparable_basis_has_no_peer_delta():
+    key = CaseKey(CCGT, REFERENCE)
+    portfolio = example_portfolio()
+    original = portfolio.case_for(key)
+    assert original is not None
+    active = evaluate_case(portfolio, key)
+    other = replace(
+        original,
+        financial=replace(
+            original.financial, inflation_rate=None, price_base_year=None
+        ),
+    )
+    peer = evaluate_case(Portfolio({key: other}), key)
+    assert isinstance(active, ValidCase) and isinstance(peer, ValidCase)
+    quotes = cost_payload(active, active, peer, str, None)
+    assert "Pinned peer delta withheld" in quotes[0]["note"]
 
 
 def test_stale_component_events_are_rejected_after_case_change(entrypoint):

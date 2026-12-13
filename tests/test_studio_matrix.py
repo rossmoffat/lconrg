@@ -8,14 +8,15 @@ from streamlit.testing.v1 import AppTest
 _SCRIPT = """
 import streamlit as st
 from lconrg_app.focus_examples import (
-    STARTING_PAIR, TECHNOLOGIES, SCENARIOS, example_portfolio,
+    BASIS_CHECK, STARTING_PAIR, TECHNOLOGIES, SCENARIOS, example_portfolio,
 )
 from lconrg_app.matrix import render_matrix
 from lconrg_app.revisions import Workspace, GasEdit
 
 if "book" not in st.session_state:
     st.session_state.book = Workspace(
-        example_portfolio(), fuelled_technologies={"ccgt", "engines"}
+        example_portfolio(include_basis_fixture=True),
+        fuelled_technologies={"ccgt", "engines"},
     )
     st.session_state.active = STARTING_PAIR
 if st.button("Apply shared gas edit"):
@@ -26,7 +27,7 @@ active = st.session_state.active
 selection = render_matrix(
     st.session_state.book.current,
     active,
-    TECHNOLOGIES,
+    {**TECHNOLOGIES, BASIS_CHECK: "Monetary basis example"},
     SCENARIOS,
     comparison="CCGT / Reference · £86.79/MWh",
 )

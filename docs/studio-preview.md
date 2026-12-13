@@ -13,13 +13,15 @@ uv run --locked --group app streamlit run streamlit_app.py
 ```
 
 Choose **Try Focus preview**. To return to Classic, turn that option off.
-Save or download work you want to keep before changing modes or closing the tab.
-Studio's working state is not a shared or durable account workspace.
+The same browser can refresh the active view and recover committed edits,
+the pricing baseline and undo history while the running server retains the
+draft. Use **Save or reopen a working draft** for a durable local copy; the
+automatic recovery is not a shared or permanent account workspace.
 
 ## Try the worked example
 
-1. Open **Focus**. Select the CCGT in the Reference scenario and pin it as the
-   comparator. The synthetic base case is **£86.79/MWh**.
+1. Open **Focus**. Select the CCGT in the Reference scenario. In **Case options**,
+   set it as the comparison benchmark. The synthetic base case is **£86.79/MWh**.
 2. Under **Edit assumptions**, select **Gas price**, enter **+25** in
    **All-year shift (%)**, and apply. This increases the locked baseline gas
    curve by 25% for the two fuelled cases in Reference, not for wind or other
@@ -28,8 +30,9 @@ Studio's working state is not a shared or durable account workspace.
    and apply. This moves the CCGT from 60% to 48% of available hours without
    changing the other cases. Its LCOE moves to **£102.90/MWh** while the pinned
    peer stays at **£86.79/MWh**.
-4. Open the evidence below the comparison to check the gas curve, cost
-   breakdown and annual ledger. Discounted costs fell from approximately
+4. Open **What moved?** to see the gas and load contributions reconcile to
+   the change from the locked pricing baseline. Check the gas curve,
+   cost breakdown and annual ledger for the supporting figures. Discounted costs fell from approximately
    £3.10bn to £2.94bn after both edits, but discounted generation fell further
    from 35.74 to 28.59 TWh. That is why LCOE rose.
 5. In **Matrix**, review the wider technology and scenario comparisons without
@@ -39,9 +42,16 @@ Studio's working state is not a shared or durable account workspace.
    CLI case, or the frozen ledger. Subsequent working edits do not change
    the frozen revision.
 
-## Use your own data
+## Load DESNZ or use your own data
 
-Open **Import portfolio** and upload case JSON in the existing LCONRG case
+Select **Load DESNZ sample data** to open 15 runnable cases across seven
+technologies from the 2025 release. The costs are in real 2024 GBP. These are
+reconstructions from the source assumptions, not copied published LCOE
+outputs. **Model Inputs & Calculation Basis** shows the selected case's inputs
+and where they came from. Use **Theme** in **Case options** to choose a palette
+or set readable corporate accents.
+
+For your own data, open **Import portfolio** and upload case JSON in the existing LCONRG case
 format. Name a case `technology__scenario.json` to prefill its editable IDs, or
 assign them yourself. If a JSON refers to a market CSV, upload the CSV and bind
 it to the case explicitly; Studio does not read paths supplied in uploads. Mark
@@ -63,3 +73,9 @@ Keep Classic for any workflow still missing in Studio. Download material
 before closing Studio. Check the exposed revision and input convention before
 using a result outside the workspace. Do not upload files to a deployment you
 do not trust to process them.
+
+Focus keeps the single Streamlit Components v2 widget for its live readout and
+charts. The annual editor and wide interactive grids are native Streamlit
+canvases, so their cells follow the host Streamlit light/dark preference even
+when the surrounding Studio palette is light. Static Studio tables, controls
+and charts use the selected Studio palette.

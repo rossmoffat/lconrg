@@ -8,6 +8,7 @@ import streamlit as st
 from lconrg.scenario import COST_LABELS
 
 from .evaluation import ValidCase
+from .focus_attribution import display_delta, pricing_comparable
 from .focus_metrics import focus_metrics
 from .portfolio import CaseKey
 from .studio_finance import comparable
@@ -40,7 +41,7 @@ def cost_payload(
     omitted = _inapplicable_costs(active, known_unfuelled)
     omitted_labels = {COST_LABELS[cost] for cost in omitted}
     current, baseline = focus_metrics(active, year), focus_metrics(pricing, year)
-    basis_ok = comparable(active, pricing)
+    basis_ok = pricing_comparable(pricing, active)
     peer_note = ""
     if peer is not None:
         if comparable(active, peer):
@@ -113,7 +114,11 @@ def _quote(
     parts: dict[str, float],
     note: str,
 ) -> dict[str, Any]:
-    delta = value - baseline if value is not None and baseline is not None else None
+    delta = (
+        display_delta(value, baseline)
+        if value is not None and baseline is not None
+        else None
+    )
     return dict(
         label=label,
         value=value,

@@ -4,6 +4,38 @@ const fmt = new Intl.NumberFormat("en-GB", {
   minimumFractionDigits: 2, maximumFractionDigits: 2,
 });
 const money = (v) => fmt.format(Object.is(v, -0) ? 0 : v);
+const axisNumber = new Intl.NumberFormat("en-GB", {maximumFractionDigits: 2});
+const compactNumber = new Intl.NumberFormat("en-GB", {
+  notation: "compact", maximumFractionDigits: 1,
+});
+const themeMap = {
+  canvas_bg: "--chalk", card_bg: "--paper", border_color: "--rule",
+  text_primary: "--ink", text_muted: "--muted", brand_primary: "--pine",
+  chart_secondary: "--baseline", pill_bg: "--pill",
+  delta_increase_bg: "--delta-up-bg", delta_increase_text: "--delta-up-text",
+  delta_decrease_bg: "--delta-down-bg", delta_decrease_text: "--delta-down-text",
+  warning_bg: "--warning-bg", warning_text: "--warm",
+};
+
+function applyTheme(root, theme) {
+  for (const [key, name] of Object.entries(themeMap)) {
+    const value = theme?.[key];
+    if (typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)) {
+      root.style.setProperty(name, value);
+    } else root.style.removeProperty(name);
+  }
+  const primary = theme?.brand_primary;
+  if (typeof primary !== "string" || !/^#[0-9a-f]{6}$/i.test(primary)) {
+    root.style.removeProperty("--on-brand");
+    return;
+  }
+  const [r, g, b] = primary.slice(1).match(/../g).map(hex => {
+    const c = parseInt(hex, 16) / 255;
+    return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+  });
+  root.style.setProperty("--on-brand",
+    .2126 * r + .7152 * g + .0722 * b > .179 ? "#000000" : "#ffffff");
+}
 
 function node(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -31,7 +63,8 @@ function dropdown(name, key, rows, selected, onChange) {
   return select;
 }
 function folds(q, index, open) {
-  const palette = ["#13654f", "#718d7f", "#b2c7b6", "#aac567", "#d8e5d9", "#c8d8ad"];
+  const palette = ["var(--pine)", "var(--baseline)", "var(--swatch-3)",
+    "var(--swatch-4)", "var(--swatch-5)", "var(--swatch-6)"];
   const total = q.parts.reduce((acc, [, value]) => acc + value, 0);
   const stack = index === 0 && total > 0 && q.parts.every(([, v]) => v >= 0);
   const legend = node("dl", {class: "breakdown"});
@@ -62,9 +95,10 @@ function readout(data, open, send) {
       node("strong", {"aria-hidden": "true"}, text),
       q.value === null ? null : node("span", {"aria-hidden": "true"}, q.unit));
     const changed = q.delta !== null && Math.abs(q.delta) >= 0.005;
+    const direction = !changed ? "neutral" : q.delta > 0 ? "increase" : "decrease";
     const movement = q.delta === null ? "No comparable pricing baseline"
       : !changed ? "Matches baseline"
-      : `${q.delta > 0 ? "+" : ""}${money(q.delta)} ${q.unit} vs pricing baseline`;
+      : `${q.delta > 0 ? "▲ +£" : "▼ −£"}${money(Math.abs(q.delta))}${q.unit.slice(1)} vs pricing baseline`;
     const context = node("div", {class: "quote-context quiet"}, q.context);
     if (index === 1) {
       const first = data.years[0], last = data.years[Math.min(data.years.length, 6) - 1];
@@ -81,7 +115,7 @@ function readout(data, open, send) {
     }
     return node("section", {class: `quote ${index === 0 ? "hero" : ""}`},
       node("h2", {class: "eyebrow"}, q.label), value,
-      node("p", {class: `movement ${changed && q.delta > 0 ? "up" : "quiet"}`}, movement),
+      node("p", {class: `movement delta-pill studio-delta-${direction}`}, movement),
       context, folds(q, index, open));
   });
   return node("div", {class: "studio-readout", "aria-label": "Pricing results"}, ...quotes);
@@ -92,21 +126,40 @@ function svgNode(tag, attrs, text) {
   if (text !== undefined) el.textContent = text;
   return el;
 }
+export function axisBounds(kind, values) {
+  if (kind === "load") return [0, 100];
+  const low = Math.min(0, ...values), high = Math.max(0, ...values);
+  if (low === 0 && high === 0) return [0, 1];
+  const headroom = value => Math.min(Number.MAX_VALUE, Math.abs(value) * 1.3);
+  return [low < 0 ? -headroom(low) : 0, headroom(high)];
+}
+function axisTicks(kind, low, high) {
+  if (kind === "load") return [0, 25, 50, 75, 100];
+  // Preserve a labelled zero line when input prices legitimately go negative.
+  return [...new Set([low, low / 2, 0, high / 2, high])].sort((a, b) => a - b);
+}
 function plot(driver) {
   const rows = driver.rows;
   const values = rows.flatMap(([, before, after]) => [before, after]);
-  const min = Math.min(...values), max = Math.max(...values);
-  const margin = Math.max((max - min) * .1, Math.abs(max) * .02, .03);
-  const lo = min - margin, hi = max + margin;
+  const [lo, hi] = axisBounds(driver.kind, values);
   const first = rows[0][0], last = rows.at(-1)[0];
-  const x = year => first === last ? 230 : 53 + (year - first) * 395 / (last - first);
-  const y = amount => 110 - (amount - lo) * 93 / (hi - lo);
-  const svg = svgNode("svg", {viewBox: "0 0 465 140", role: "img",
-    "aria-label": `${driver.label} working and pricing baseline curves; data table below`});
-  for (const amount of [lo, (lo + hi) / 2, hi]) {
+  const left = 78, right = 446;
+  const x = year => first === last ? (left + right) / 2
+    : left + (year - first) * (right - left) / (last - first);
+  const magnitude = Math.max(Math.abs(lo), Math.abs(hi));
+  const bottom = lo / magnitude, top = hi / magnitude;
+  const y = amount => 110 - (amount / magnitude - bottom) * 93 / (top - bottom);
+  const svg = svgNode("svg", {
+    viewBox: "0 0 465 140", role: "img",
+    "data-axis-min": lo, "data-axis-max": hi,
+    "aria-label": `${driver.label} working and pricing baseline curves; data table below`,
+  });
+  for (const amount of axisTicks(driver.kind, lo, hi)) {
     const yy = y(amount);
-    svg.append(svgNode("line", {x1: 53, y1: yy, x2: 448, y2: yy, class: "axis"}),
-      svgNode("text", {x: 48, y: yy + 4, "text-anchor": "end"}, money(amount)));
+    const label = driver.kind === "load" ? `${amount}%`
+      : Math.abs(amount) >= 1_000 ? compactNumber.format(amount) : axisNumber.format(amount);
+    svg.append(svgNode("line", {x1: left, y1: yy, x2: right, y2: yy, class: "axis"}),
+      svgNode("text", {x: left - 6, y: yy + 4, "text-anchor": "end"}, label));
   }
   for (const year of [...new Set([first, Math.round((first + last) / 2), last])]) {
     svg.append(svgNode("text", {x: x(year), y: 129, "text-anchor": "middle"}, year));
@@ -133,7 +186,7 @@ function annualTable(driver, open) {
   return details("annual", "Annual values table", open,
     node("div", {class: "table-scroll", tabindex: "0"}, table));
 }
-function editor(data, open, send, savedYear, savedShift) {
+function editor(data, open, send, savedShift) {
   const driver = data.drivers[data.driver];
   const panel = node("section", {class: "studio-editor", "aria-labelledby": "assumptions"},
     node("div", {class: "editor-head"}, node("h2", {id: "assumptions"}, "Edit assumptions"),
@@ -159,34 +212,37 @@ function editor(data, open, send, savedYear, savedShift) {
   const shiftName = `All-year shift (%) · ${driver.label}`;
   const shift = focusKey(node("input", {type: "text", inputmode: "decimal",
     maxlength: 64, placeholder: "e.g. +10 or -15", "aria-label": shiftName,
-    required: ""}), "shift");
+    "aria-describedby": "focus-shift-error"}), "shift");
   shift.value = savedShift ?? "";
   const apply = focusKey(node("button", {type: "submit", class: "primary"}, "Apply"), "apply");
   const form = node("form", {class: "shift"}, node("label", {}, shiftName, shift), apply);
+  const warning = node("p", {class: "error", role: "alert", id: "focus-shift-error", hidden: ""});
+  const setWarning = message => {
+    warning.textContent = message;
+    warning.hidden = !message;
+    if (message) shift.setAttribute("aria-invalid", "true");
+    else shift.removeAttribute("aria-invalid");
+  };
+  shift.oninput = () => setWarning("");
   form.onsubmit = e => {
     e.preventDefault();
-    if (shift.value.trim()) send("shift", {driver: data.driver, value: shift.value});
-  };
-  const row = driver.rows.find(([y]) => y === savedYear) ?? driver.rows[0];
-  const exactName = `Exact year value (${driver.unit})`;
-  const exactValue = focusKey(node("input", {type: "text", inputmode: "decimal",
-    maxlength: 64, "aria-label": exactName, required: ""}), "exact");
-  exactValue.value = row[2];
-  const year = dropdown("Operating year", "year", driver.rows.map(([y]) => [y, String(y)]),
-    row[0], val => { exactValue.value = driver.rows.find(([y]) => y === Number(val))[2]; });
-  const exactForm = node("form", {class: "exact-form"}, node("label", {}, "Operating year", year),
-    node("label", {}, exactName, exactValue),
-    focusKey(node("button", {type: "submit", class: "primary"}, "Apply selected year"), "apply-year"));
-  exactForm.onsubmit = e => {
-    e.preventDefault();
-    if (exactValue.value.trim()) send("year", {driver: data.driver, year: Number(year.value), value: exactValue.value});
+    const value = shift.value.trim();
+    const amount = Number(value.replace(/^−/, "-"));
+    let message = "";
+    if (!value) message = "Enter a percentage shift before applying.";
+    else if (!Number.isFinite(amount) || amount < -100 || amount > 900) {
+      message = "Enter a percentage shift between −100% and +900%.";
+    }
+    setWarning(message);
+    if (message) shift.focus({preventScroll: true});
+    else send("shift", {driver: data.driver, value: amount});
   };
   panel.append(node("div", {class: "editor-grid"},
     node("div", {}, node("p", {class: "scope"}, driver.scope),
-      driver.terms ? node("p", {class: "quiet note"}, `${driver.terms} · Exact edits affect the selected year.`) : null,
-      form, node("p", {class: "quiet note"},
-        "% versus the locked pricing baseline. Replaces exact-year overrides.")),
-    plot(driver)), details("edit-exact", "Edit individual years", open, exactForm),
+      driver.terms ? node("p", {class: "quiet note"}, `Input price basis: ${driver.terms}.`) : null,
+      form, warning, node("p", {class: "quiet note"},
+        "Percent versus the locked pricing baseline. Replaces annual or range edits.")),
+    plot(driver)),
     annualTable(driver, open));
   return panel;
 }
@@ -214,6 +270,7 @@ function comparison(data) {
 export default function render({data, parentElement, setTriggerValue}) {
   const root = parentElement.querySelector(".focus-widget");
   if (!root || !data) return;
+  applyTheme(root, data.theme);
   const prev = sessions.get(root) ?? {};
   const sameCase = prev.identity === JSON.stringify(data.context.slice(0, 3));
   const keepFields = sameCase && prev.driver === data.driver;
@@ -223,7 +280,6 @@ export default function render({data, parentElement, setTriggerValue}) {
   const activeKey = root.contains(active) ? active.dataset.focus : prev.pending?.focus;
   const typedShift = keepFields && (prev.rev === data.context[3] || data.error)
     ? root.querySelector('[data-focus="shift"]')?.value : "";
-  const year = keepFields ? Number(root.querySelector('[data-focus="year"]')?.value) : null;
   const pending = prev.pending?.nonce !== data.ack ? prev.pending : null;
   const state = {identity: JSON.stringify(data.context.slice(0,3)), driver: data.driver,
     rev: data.context[3], pending: sameCase ? pending : null};
@@ -244,7 +300,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   delta.append(button("Inspect in Matrix", "matrix", () => send("matrix")));
   root.replaceChildren(...[
     data.quotes.length ? readout(data, open, send) : null, delta,
-    node("div", {class: "workspace"}, editor(data, open, send, year, typedShift), comparison(data)),
+    node("div", {class: "workspace"}, editor(data, open, send, typedShift), comparison(data)),
   ].filter(el => el !== null));
   root.setAttribute("aria-busy", state.pending ? "true" : "false");
   const live = parentElement.querySelector(".focus-announcement");

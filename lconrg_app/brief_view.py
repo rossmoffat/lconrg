@@ -39,12 +39,11 @@ def _downloads(snapshot: Snapshot) -> None:
         else:
             description, rows = table
             st.caption(description)
-            st.dataframe(
+            st.table(
                 pd.DataFrame(
                     rows, columns=["Measure", "Pricing baseline", "Frozen", "Change"]
                 ),
-                hide_index=True,
-                width="stretch",
+                border="horizontal",
             )
         st.caption(
             "Download the printable Brief for complete assumptions and evidence."

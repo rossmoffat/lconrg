@@ -436,11 +436,20 @@ def lifecycle_inputs(start: int) -> dict[str, dict[int, float]]:
 
 
 st.set_page_config(page_title="LCOE Scenario Lab", page_icon="⚡", layout="wide")
-if st.toggle("Try Focus preview", key="studio_focus_enabled"):
+if "studio_focus_enabled" not in st.session_state:
+    st.session_state.studio_focus_enabled = st.query_params.get("preview") == "focus"
+with st.container(key="studio_preview_switch"):
+    preview_enabled = st.toggle("Try Focus preview", key="studio_focus_enabled")
+if preview_enabled:
     from lconrg_app.focus import render_focus
 
+    if st.query_params.get("preview") != "focus":
+        st.query_params["preview"] = "focus"
     render_focus()
     st.stop()
+for studio_param in ("preview", "view", "workspace"):
+    if studio_param in st.query_params:
+        del st.query_params[studio_param]
 
 st.title("LCOE Scenario Lab")
 base_result_column, base_inputs_column = st.columns([1, 2], gap="large")

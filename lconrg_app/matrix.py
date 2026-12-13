@@ -12,7 +12,7 @@ import streamlit as st
 from .evaluation import CaseEvaluation, InvalidCase, ValidCase
 from .portfolio import CaseKey, ScenarioId, TechnologyId
 from .revisions import Revision
-from .studio_finance import nominal_rate, price_basis
+from .studio_finance import comparable, nominal_rate, price_basis
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ def _display_names(names: Mapping[_LabelId, str]) -> dict[_LabelId, str]:
     }
 
 
-def _cell(label: str, result: CaseEvaluation | None, basis: str | None) -> _Cell:
+def _cell(label: str, result: CaseEvaluation | None, anchor: ValidCase | None) -> _Cell:
     if isinstance(result, InvalidCase):
         return _Cell(label, None, None, "Invalid")
     if not isinstance(result, ValidCase):
@@ -43,7 +43,7 @@ def _cell(label: str, result: CaseEvaluation | None, basis: str | None) -> _Cell
     value = result.result.lcoe_gbp_per_mwh
     if candidate_basis is None or not isfinite(value):
         return _Cell(label, None, None, "Basis not established")
-    if basis != candidate_basis:
+    if anchor is None or not comparable(anchor, result):
         return _Cell(label, None, None, "Not comparable to selected case")
     return _Cell(label, value, nominal_rate(result), "")
 
@@ -131,7 +131,8 @@ def render_matrix(
 
     selected = CaseKey(technology, scenario)
     result = revision.cases.get(selected)
-    basis = price_basis(result) if isinstance(result, ValidCase) else None
+    anchor = result if isinstance(result, ValidCase) else None
+    basis = price_basis(anchor) if anchor is not None else None
     _inspect(result, f"{technologies[technology]} / {scenarios[scenario]}")
     st.subheader("Selected-scenario comparison")
     st.caption(
@@ -143,7 +144,7 @@ def render_matrix(
         key="studio_matrix_order",
     )
     cells = [
-        _cell(name, revision.cases.get(CaseKey(key, scenario)), basis)
+        _cell(name, revision.cases.get(CaseKey(key, scenario)), anchor)
         for key, name in technologies.items()
     ]
     ordered = _ordered(cells, descending=order == "Highest first")
@@ -160,7 +161,7 @@ def render_matrix(
         st.caption("Ranked cases use different discount rates.")
 
     if st.checkbox("Show full scenario grid", key="studio_matrix_grid"):
-        _render_grid(revision, technologies, scenarios, basis)
+        _render_grid(revision, technologies, scenarios, anchor)
     return selected
 
 
@@ -168,13 +169,15 @@ def _render_grid(
     revision: Revision,
     technologies: Mapping[TechnologyId, str],
     scenarios: Mapping[ScenarioId, str],
-    basis: str | None,
+    anchor: ValidCase | None,
 ) -> None:
     rows = []
     for tech_id, name in technologies.items():
         row = [name]
         for scenario_id in scenarios:
-            cell = _cell(name, revision.cases.get(CaseKey(tech_id, scenario_id)), basis)
+            cell = _cell(
+                name, revision.cases.get(CaseKey(tech_id, scenario_id)), anchor
+            )
             row.append(cell.status if cell.value is None else f"{cell.value:,.2f}")
         rows.append(row)
     st.caption(

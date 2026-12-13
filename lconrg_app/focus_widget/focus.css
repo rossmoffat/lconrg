@@ -9,6 +9,16 @@
   --pill: #e8eee8;
   --baseline: #718d7f;
   --warm: #873b25;
+  --warning-bg: #f8eeea;
+  --delta-up-bg: #f8e6de;
+  --delta-up-text: #853825;
+  --delta-down-bg: #e1efe2;
+  --delta-down-text: #29543a;
+  --on-brand: #fff;
+  --swatch-3: color-mix(in srgb, var(--pine), var(--paper) 43%);
+  --swatch-4: color-mix(in srgb, var(--baseline), var(--paper) 31%);
+  --swatch-5: color-mix(in srgb, var(--pine), var(--paper) 72%);
+  --swatch-6: color-mix(in srgb, var(--baseline), var(--paper) 70%);
   color: var(--ink);
   color-scheme: light;
   font: 400 .92rem/1.4 Inter, system-ui, -apple-system, sans-serif;
@@ -42,11 +52,15 @@ h2 { font-size: 1.08rem; letter-spacing: -.015em; }
   align-self: baseline; font-size: clamp(1.65rem, 3.45vw, 2.75rem);
   letter-spacing: -.055em; font-weight: 780; line-height: 1.15;
 }
-.hero .studio-quote-number strong { font-size: clamp(2.2rem, 4.3vw, 3.45rem); color: #154d3d; }
+.hero .studio-quote-number strong { font-size: clamp(2.2rem, 4.3vw, 3.45rem); color: var(--pine); }
 .studio-quote-number:only-child strong { font-size: inherit; }
 .studio-quote-number span { color: var(--pine); font-size: .83rem; font-weight: 725; white-space: nowrap; }
 .movement { min-height: 1.25rem; font-size: .83rem; }
-.movement.up, .error { color: var(--warm); }
+.delta-pill { display: inline-block; border-radius: 1rem; padding: .18rem .58rem; font-weight: 690; }
+.studio-delta-increase { background: var(--delta-up-bg); color: var(--delta-up-text); }
+.studio-delta-decrease { background: var(--delta-down-bg); color: var(--delta-down-text); }
+.studio-delta-neutral { background: var(--pill); color: var(--muted); }
+.error { color: var(--warm); background: var(--warning-bg); }
 .quote-context { display: flex; align-items: center; min-height: 2.55rem; gap: .4rem; }
 .quote-context label { display: flex; align-items: center; gap: .4rem; width: 100%; }
 .quote-context select { max-width: 10rem; flex: 1 1 auto; min-width: 0; }
@@ -58,7 +72,7 @@ select { cursor: pointer; }
 button, summary { font: inherit; color: var(--pine); font-weight: 700; }
 button { cursor: pointer; padding: .3rem .52rem; border: 0; background: transparent; }
 button:disabled { color: var(--muted); opacity: .58; cursor: default; }
-button.primary { background: var(--pine); color: white; border-radius: 5px; min-height: 34px; }
+button.primary { background: var(--pine); color: var(--on-brand); border-radius: 5px; min-height: 34px; }
 summary {
   cursor: pointer; display: flex; justify-content: space-between; align-items: center;
   gap: .5rem; min-height: 36px; list-style: none; font-size: .84rem;
@@ -95,22 +109,26 @@ details[open] > summary::after { transform: rotate(225deg); margin-block: .23rem
 .studio-field li:not(:has(.track)) strong { grid-column: 2 / 4; }
 .studio-field li.selected { color: var(--pine); font-weight: 730; }
 .track, .track i { display: block; border-radius: 6px; }
-.track { background: #e4e9e1; height: 6px; }
+.track { background: var(--pill); height: 6px; }
 .track i { background: var(--baseline); height: 100%; }
 li.selected .track i { background: var(--pine); }
 .editor-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.drivers { display: flex; border-bottom: 1px solid var(--rule); margin: .15rem 0 .55rem; }
-.drivers label { cursor: pointer; position: relative; flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: .25rem; padding: .36rem .45rem; border-bottom: 2px solid transparent; font-size: .85rem; }
-.drivers label:has(input:checked) { border-color: var(--pine); color: var(--pine); font-weight: 740; }
+.drivers { display: flex; gap: .3rem; padding: .2rem; border: 1px solid var(--rule);
+  background: var(--paper); margin: .25rem 0 .6rem; border-radius: 8px; }
+.drivers label { cursor: pointer; position: relative; flex: 1; min-width: 0; display: flex;
+  align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .22rem;
+  min-height: 36px; padding: .3rem .46rem; border: 1px solid transparent;
+  border-radius: 6px; color: var(--ink); font-size: .85rem; }
+.drivers label:has(input:checked) { border-color: var(--pine); background: var(--pill);
+  color: var(--pine); font-weight: 760; }
 .drivers label:focus-within { outline: 2px solid var(--pine); outline-offset: -2px; }
 .drivers input { position: absolute; width: 1px; height: 1px; margin: 0; clip-path: inset(50%); }
 .error { border-inline-start: 2px solid var(--warm); padding-inline-start: .5rem; margin: .4rem 0; }
 .editor-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: start; gap: .75rem; }
 .scope { font-size: .79rem; background: var(--pill); color: var(--pine); font-weight: 690; padding: .2rem .4rem; width: fit-content; border-radius: 4px; }
-.shift, .exact-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .35rem; margin: .55rem 0 .2rem; }
-.exact-form { grid-template-columns: minmax(0, .6fr) minmax(0, 1fr) auto; }
-.shift label, .exact-form label { display: grid; gap: .2rem; font-size: .83rem; }
-.shift input, .exact-form :is(input, select) { width: 100%; }
+.shift { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .35rem; margin: .55rem 0 .2rem; }
+.shift label { display: grid; gap: .2rem; font-size: .83rem; }
+.shift input { width: 100%; }
 figure { min-width: 0; }
 svg { display: block; width: 100%; height: auto; max-height: 175px; overflow: hidden; }
 svg text { fill: var(--muted); font-size: 12px; }
@@ -135,11 +153,11 @@ th:first-child { text-align: left; }
   .quote + .quote { border-inline-start: 0; border-top: 1px solid var(--rule); }
   .quote-context label { flex-wrap: nowrap; }
   .quote-context { min-height: 44px; }
-  select, summary, button, input:not([type="radio"]), .drivers label { min-height: 44px; }
+  select, summary, button, button.primary, input:not([type="radio"]), .drivers label {
+    min-height: 44px;
+  }
   .bridge { display: grid; grid-template-columns: minmax(0, 1fr); }
   .bridge button { margin: 0; justify-self: start; padding-left: 0; }
-  .exact-form { grid-template-columns: minmax(0, .65fr) minmax(0, 1fr); }
-  .exact-form button { grid-column: 1 / -1; justify-self: start; }
 }
 
 .editor-actions { display: flex; align-items: center; gap: .35rem; }
