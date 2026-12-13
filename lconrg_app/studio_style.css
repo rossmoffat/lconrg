@@ -235,3 +235,15 @@ body:has(.st-key-studio_shell) [data-baseweb="popover"] [aria-selected="true"] {
   }
   .st-key-studio_case_status summary { white-space: nowrap; }
 }
+
+@media (max-width: 650px) {
+  .studio-mast .studio-sample {
+    min-inline-size: 0;
+    max-inline-size: 43%;
+    white-space: normal;
+    text-align: end;
+  }
+}
+@media (max-width: 360px) {
+  .studio-mast .studio-wordmark { display: none; }
+}
