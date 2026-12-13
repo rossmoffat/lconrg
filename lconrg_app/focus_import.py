@@ -29,6 +29,7 @@ class CaseSource:
     case_name: str
     market_name: str | None = None
     gas_from_market: bool = False
+    origin: str | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,7 @@ class ImportCommit:
     portfolio: Portfolio
     sources: dict[CaseKey, CaseSource]
     fuelled: frozenset[TechnologyId]
+    append: bool = False
 
 
 def _assets(files: Sequence[UploadedFile]) -> tuple[UploadedAsset, ...]:
@@ -106,6 +108,7 @@ def _sources(
             case.name,
             market.name if market else None,
             b"fuel_price_gbp_per_mwh" in first_line,
+            "uploaded",
         )
     return result
 
@@ -138,32 +141,40 @@ def _commit_preview(
         format_func=lambda key: f"{key.technology_id} / {key.scenario_id}",
         key=f"studio_selected_{signature}",
     )
+    loaded_techs = {key.technology_id for key in existing.keys()} if existing else set()
     ids = list(
-        dict.fromkeys([*(key.technology_id for key in ready), *sorted(prior_fuelled)])
+        dict.fromkeys(
+            key.technology_id for key in ready if key.technology_id not in loaded_techs
+        )
     )
-    fuelled = st.multiselect(
+    new_fuelled = st.multiselect(
         "Technologies using the gas curve",
         ids,
-        default=[key for key in ids if key in prior_fuelled],
         key=f"studio_fuelled_{signature}",
-        help="Choose only technologies affected by shared gas edits.",
+        help=(
+            "Specify fuel scope for new technologies; loaded technologies "
+            "keep their scope."
+        ),
     )
     if not st.button(
         "Load selected cases", disabled=not selected, key="studio_load_import"
     ):
         return None
-    merged = commit_import(staged, existing, selected=selected)
+    # Workspace.append owns the atomic collision check against all live states.
+    additions = commit_import(staged, selected=selected)
     provided = _sources(requests, assets)
     sources = prior_sources | {key: provided[key] for key in selected}
-    effective_tech = {key.technology_id for key in merged.keys()}
+    incoming_techs = {key.technology_id for key in additions.keys()}
+    fuelled = prior_fuelled | (frozenset(new_fuelled) & incoming_techs)
     st.session_state.pop("studio_staged_import", None)
-    return ImportCommit(merged, sources, frozenset(fuelled) & effective_tech)
+    return ImportCommit(additions, sources, fuelled, existing is not None)
 
 
 def render_intake(
     portfolio: Portfolio,
     *,
     example: bool,
+    has_working_edits: bool = False,
     sources: dict[CaseKey, CaseSource],
     fuelled: frozenset[TechnologyId],
 ) -> ImportCommit | None:
@@ -174,7 +185,7 @@ def render_intake(
         st.caption(
             "Upload case JSONs and, if referenced, market CSVs. "
             "Naming a case technology__scenario.json fills the editable IDs. "
-            "Loading a portfolio starts a new working revision."
+            "Append keeps current work; replacing starts a new workspace."
         )
         files = st.file_uploader(
             "Upload case JSONs and market CSVs",
@@ -198,11 +209,12 @@ def render_intake(
             for asset in assets
             if asset.name.lower().endswith(".csv")
         }
-        append = not example and st.checkbox(
+        append = (not example or has_working_edits) and st.checkbox(
             "Append to loaded cases",
             value=True,
             key="studio_import_append",
-            help="Appends to the loaded baseline, not the edited working revision.",
+            help="Retains edits, pricing baseline, benchmark and Undo. New cases "
+            "start at their uploaded assumptions.",
         )
         return _stage_and_choose(
             assets, cases, csv, append, portfolio, sources, fuelled

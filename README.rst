@@ -358,13 +358,16 @@ benchmark is independent of the locked pricing baseline.
 are applied in gas, carbon and load order. Interactions go to the later driver
 and displayed contributions reconcile to the displayed change.
 
-**Load DESNZ sample data** opens the bundled 2030 examples from the 2025 DESNZ
-assumptions. These are recalculated model inputs across seven technologies,
+**Data & sources → Load DESNZ sample data** opens the bundled 2030 examples
+from the 2025 DESNZ assumptions. These are recalculated model inputs across seven technologies,
 not copies of official published LCOE results.
 
-The Matrix retains the portfolio grid and also shows the three costs by
-technology and their change from the pricing baseline. Brief freezes the working
-case, the pricing baseline, and the existing peer selection as a local record.
+Matrix offers a sorted, metric-aware comparison of baseline, working cost and
+change, plus the full portfolio grid. Appending separate cases preserves
+existing edits and Undo; replacing an edited portfolio requires confirmation.
+Brief freezes the rationale, working case, pricing baseline, and comparison
+benchmark together. If the active workspace changes, older exports remain
+immutable and are explicitly labelled.
 Comparisons with incompatible or unconfirmed monetary conventions suppress
 numeric deltas. Technologies' costs do not imply equivalent operating roles.
 
@@ -373,6 +376,6 @@ short-lived, browser-bound in-memory draft can restore committed assumptions,
 the pricing baseline, Undo and selection after refresh. Updating the app,
 restarting the server, changing browsers or losing the draft can still clear
 this recovery. Always use **Save or reopen a working draft** to keep a durable
-local JSON copy. The portable file includes inputs, view context and theme, but
-not undo history or frozen Briefs. Keep frozen records via their own download.
+local JSON copy. The portable file includes inputs, dataset provenance, view
+context and theme, but not undo history or frozen Briefs. Keep frozen records via their own download.
 Drafts contain assumptions; share them only with people authorised to see them.

@@ -5,7 +5,14 @@ from dataclasses import dataclass
 
 from lconrg import Case
 
-from .focus_drafts import _key, _peer_record, _read_peer, _theme_record
+from .focus_drafts import (
+    _key,
+    _peer_record,
+    _read_peer,
+    _read_source,
+    _source_row,
+    _theme_record,
+)
 from .focus_import import CaseSource
 from .portfolio import CaseKey, Portfolio
 
@@ -34,14 +41,7 @@ class StudioContext:
                 "theme": self.theme,
                 "source_kind": self.source_kind,
                 "sources": [
-                    [
-                        key.technology_id,
-                        key.scenario_id,
-                        source.case_name,
-                        source.market_name,
-                        source.gas_from_market,
-                    ]
-                    for key, source in self.sources.items()
+                    _source_row(key, source) for key, source in self.sources.items()
                 ],
                 "example": self.example,
             },
@@ -61,9 +61,6 @@ class StudioContext:
             peer=_read_peer(raw["peer"], opening),
             theme=_theme_record(raw["theme"]) or {},
             source_kind=raw["source_kind"],
-            sources={
-                _key(tech, scenario): CaseSource(case_name, market, gas)
-                for tech, scenario, case_name, market, gas in raw["sources"]
-            },
+            sources=dict(_read_source(row) for row in raw["sources"]),
             example=bool(raw["example"]),
         )

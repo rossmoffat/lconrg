@@ -46,10 +46,12 @@ def cost_payload(
     if peer is not None:
         if comparable(active, peer):
             movement = current.lcoe - peer.result.lcoe_gbp_per_mwh
-            peer_note = f"{movement:+,.2f} £/MWh vs pinned peer {label(peer.key)}."
+            peer_note = (
+                f"{movement:+,.2f} £/MWh vs comparison benchmark {label(peer.key)}."
+            )
         else:
             peer_note = (
-                "Pinned peer delta withheld: financial conventions differ "
+                "Comparison benchmark delta withheld: financial conventions differ "
                 "or are unconfirmed."
             )
     return [

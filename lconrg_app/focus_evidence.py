@@ -191,7 +191,7 @@ def _render_ledger(case: ValidCase, loaded: ValidCase, revision: int) -> None:
         csv = StringIO()
         detailed.to_csv(csv)
         st.download_button(
-            f"Download revision {revision} cash flows CSV",
+            f"Download revision R{revision:02d} cash flows CSV",
             csv.getvalue(),
             f"studio-r{revision}-cashflows.csv",
             mime="text/csv",
@@ -211,7 +211,7 @@ def render_evidence(
     with st.container(key="studio_evidence"):
         if not st.checkbox("Show assumptions and evidence", key="studio_show_evidence"):
             return
-        st.caption(f"Evidence from working revision {revision}")
+        st.caption(f"Evidence from working revision R{revision:02d}")
         _render_key_inputs(case, baseline, source)
         _render_gas(_plot_data(case, baseline))
         _render_ledger(case, baseline, revision)

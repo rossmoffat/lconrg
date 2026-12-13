@@ -52,8 +52,8 @@ def test_opening_source_desnz_button_and_matrix_have_one_comparator():
     assert not app.button(key="studio_pin_selected").proto.disabled
     app.radio(key="studio_view").set_value("Matrix").run()
     assert not app.exception
-    pin = next(item.value for item in app.text if "Pinned comparator:" in item.value)
-    assert pin.count("Pinned comparator:") == 1
+    pin = next(item.value for item in app.text if "Comparison benchmark:" in item.value)
+    assert pin.count("Comparison benchmark:") == 1
     assert app.metric[0].value == "£141.20/MWh"
 
 
@@ -87,3 +87,14 @@ def test_desnz_cases_accept_exact_shared_real_prices():
         case = current.cases[key]
         assert isinstance(case, ValidCase)
         assert driver_values(case.effective_inputs, "gas")[2030] == 31.0
+
+
+def test_studio_widget_declares_monetary_basis_near_the_headline():
+    from tests.studio_visual_helpers import focus_data
+
+    app = _app()
+    assert focus_data(app)["price_basis_short"] == "Nominal GBP"
+    assert "Data & sources" in {item.proto.popover.label for item in app.get("popover")}
+    app.button(key="studio_load_desnz").click().run(timeout=10)
+    assert focus_data(app)["price_basis_short"] == "Real 2024 GBP"
+    assert app.button(key="studio_load_desnz").label == "Reload DESNZ sample data"

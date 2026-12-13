@@ -12,6 +12,7 @@ from playwright.sync_api import Locator, Page, expect, sync_playwright
 
 from qa.studio_browser import (
     _button,
+    _choose_native,
     _edit,
     _metric,
     _no_wide_page,
@@ -87,7 +88,7 @@ def _case_options(page: Page) -> None:
     original = tech.bounding_box()
     assert original is not None
     menu.click()
-    action = _button(page, "Set as comparison benchmark (peer)")
+    action = _button(page, "Set as comparison benchmark")
     _readable(action)
     after = tech.bounding_box()
     assert after is not None
@@ -98,7 +99,7 @@ def _case_options(page: Page) -> None:
 
 def _expect_revision(page: Page, revision: int) -> None:
     expect(
-        page.get_by_text(re.compile(rf"^Working revision {revision}(?:$| ·)")).first
+        page.get_by_text(re.compile(rf"^Working revision R?0*{revision}(?:$| ·)")).first
     ).to_be_visible()
 
 
@@ -138,15 +139,11 @@ def _signed_pounds(value: str) -> Decimal:
 
 def _attribution(page: Page) -> Decimal:
     section = page.locator(".bridge > section").filter(has_text="What moved?")
-    if not section.count():
-        section = page.locator('[data-testid="stExpander"]').filter(
-            has_text="What moved?"
-        )
     expect(section).to_be_visible()
+    expect(section.locator(".movement-summary")).to_be_visible()
+    details = section.get_by_text("Show attribution details", exact=True)
+    details.click()
     content = section.inner_text()
-    if not ("Gas price" in content and "Load factor" in content):
-        section.get_by_text("What moved?", exact=True).click()
-        content = section.inner_text()
     attribution = re.search(
         r"(?m)^Gas price:\s*([^·]+)·\s*Load factor:\s*([^·]+)·\s*"
         r"Total vs baseline:\s*([^\n]+)",
@@ -207,6 +204,13 @@ def _touch_height(node: Locator) -> None:
 def _mobile(page: Page) -> None:
     page.set_viewport_size({"width": 375, "height": 812})
     _no_wide_page(page, 375)
+    chart = page.locator('svg[role="img"][data-axis-min][data-axis-max]').first
+    expect(chart).to_be_visible()
+    labels = chart.locator(".axis-label").evaluate_all(
+        """labels => labels.map(label => label.getBoundingClientRect().height)
+          .filter(height => height > 0)"""
+    )
+    assert labels and min(labels) >= 11, labels
     _touch_height(_button(page, "Apply"))
     _touch_height(_button(page, "Inspect in Matrix"))
     gas = page.get_by_role("radio", name="Gas price", exact=True)
@@ -227,6 +231,11 @@ def _unshared_draft(page: Page, restored_value: str) -> None:
         expect(_metric(copied)).not_to_have_attribute("data-value", restored_value)
         expect(_metric(copied)).to_contain_text("86.79")
         assert _revision(copied) == 0
+        expect(
+            copied.get_by_text(
+                re.compile(r"draft isn.t available in this browser", re.I)
+            )
+        ).to_be_visible()
     finally:
         stranger.close()
 
@@ -260,15 +269,16 @@ def _matrix_refresh(page: Page, revision: int) -> None:
     page.reload(wait_until="domcontentloaded")
     _readable(heading)
     assert _revision(page) == revision
-    comparator = page.get_by_text(re.compile(r"^Pinned comparator:")).first
+    comparator = page.get_by_text(re.compile(r"^Comparison benchmark:")).first
     _readable(comparator)
-    assert comparator.inner_text().count("Pinned comparator:") == 1
+    assert comparator.inner_text().count("Comparison benchmark:") == 1
     basis = page.get_by_text(re.compile(r"Flat nominal GBP per net MWh")).first
     _readable(basis)
     _select_view(page, "Focus")
 
 
 def _desnz(page: Page) -> None:
+    _button(page, "Data & sources").click()
     _button(page, "Load DESNZ sample data").click()
     confirmation = _button(page, "Replace workspace with DESNZ sample")
     expect(confirmation).to_be_visible()
@@ -277,6 +287,61 @@ def _desnz(page: Page) -> None:
     expect(_metric(page)).to_be_visible()
     expect(page.get_by_text("Monetary basis example", exact=True)).to_have_count(0)
     _readable(_text(page, "Model Inputs & Calculation Basis"))
+
+
+def _sparse_matrix(page: Page) -> None:
+    # The published dataset has gas cases at three load factors, but wind/solar
+    # only at central. Test both selection orders, never coercing or blanking it.
+    focus_amount = _metric(page).get_attribute("data-value")
+    assert focus_amount
+    _select_view(page, "Matrix")
+    missing = page.locator('[data-testid="stText"]').get_by_text(
+        "Not modelled for this gas-load scenario", exact=True
+    )
+    scenario, technology = "studio_matrix_scenario", "studio_matrix_technology"
+    central, high = "2030 central load", "2030 high gas load"
+    _choose_native(page, scenario, high)
+    _choose_native(page, technology, "Onshore wind")
+    expect(missing).to_be_visible()
+    expect(page.get_by_role("row", name=re.compile(r"^Gas CCGT .*\d"))).to_be_visible()
+    _button(page, "View central case").click()
+    expect(missing).not_to_be_visible()
+    _choose_native(page, technology, "Gas CCGT")
+    _choose_native(page, technology, "Onshore wind")
+    _choose_native(page, scenario, high)
+    expect(missing).to_be_visible()
+    expect(
+        page.get_by_role("heading", name="Selected-scenario comparison")
+    ).to_be_visible()
+    _text(page, "SRMC").click()
+    expect(
+        page.get_by_text("SRMC uses the first six operating years", exact=False)
+    ).to_be_visible()
+    _text(page, "Annualised fixed cost").click()
+    expect(page.get_by_text("Baseline (£/kW/year)", exact=True)).to_be_visible()
+    _choose_native(page, scenario, central)
+    expect(missing).not_to_be_visible()
+    _select_view(page, "Focus")
+    expect(_metric(page)).to_have_attribute("data-value", focus_amount)
+
+
+def _tablet_touch(page: Page, url: str) -> None:
+    browser = page.context.browser
+    assert browser
+    if browser.browser_type.name != "chromium":
+        return
+    context = browser.new_context(
+        viewport={"width": 768, "height": 850}, has_touch=True
+    )
+    try:
+        tablet = context.new_page()
+        _open_focus(tablet, url)
+        assert tablet.evaluate('matchMedia("(pointer: coarse)").matches')
+        box = _button(tablet, "Apply").bounding_box()
+        assert box and box["height"] >= 44, box
+        _no_wide_page(tablet, 768)
+    finally:
+        context.close()
 
 
 def run(page: Page, url: str) -> dict[str, object]:
@@ -294,6 +359,8 @@ def run(page: Page, url: str) -> dict[str, object]:
     _undo_restored_edit(page, revision)
     _decrease_pill(page, url)
     _desnz(page)
+    _sparse_matrix(page)
+    _tablet_touch(page, url)
     return {
         "refresh_revision": revision,
         "lcoe_delta_gbp_per_mwh": str(delta),
@@ -302,6 +369,7 @@ def run(page: Page, url: str) -> dict[str, object]:
         "minimum_tested_touch_target_css_px": 40,
         "desnz_load": True,
         "matrix_refresh": True,
+        "matrix_sparse_selection_both_orders": True,
         "dark_classic_light_studio": True,
     }
 

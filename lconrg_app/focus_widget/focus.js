@@ -44,6 +44,15 @@ function node(tag, attrs = {}, ...children) {
   return el;
 }
 function focusKey(el, key) { el.dataset.focus = key; return el; }
+function jump(target) {
+  if (!target) return;
+  target.focus({preventScroll: true});
+  target.scrollIntoView({block: "start", behavior: "auto"});
+}
+function compactBasis(value) {
+  if (!value) return "";
+  return value.replace(/^Flat nominal/i, "Nominal").replace(/ per net MWh$/i, "");
+}
 function button(text, key, click) {
   const el = focusKey(node("button", {type: "button"}, text), key);
   el.addEventListener("click", click);
@@ -86,7 +95,7 @@ function folds(q, index, open) {
     stack ? bar : null, q.parts.length ? legend : null,
     q.note ? node("p", {class: "quiet note"}, q.note) : null);
 }
-function readout(data, open, send) {
+function readout(data, open, send, toEditor) {
   const quotes = data.quotes.map((q, index) => {
     const text = q.value === null ? "Not available" : money(q.value);
     const accessible = q.value === null ? text : `£${text}/${q.unit.replace("£/", "")}`;
@@ -99,7 +108,12 @@ function readout(data, open, send) {
     const movement = q.delta === null ? "No comparable pricing baseline"
       : !changed ? "Matches baseline"
       : `${q.delta > 0 ? "▲ +£" : "▼ −£"}${money(Math.abs(q.delta))}${q.unit.slice(1)} vs pricing baseline`;
-    const context = node("div", {class: "quote-context quiet"}, q.context);
+    const basis = index === 0 ? compactBasis(data.price_basis_short || data.price_basis) : "";
+    const context = node("div", {class: "quote-context quiet"},
+      [q.context, basis].filter(Boolean).join(" · "));
+    const edit = index === 0 && Object.keys(data.drivers).length
+      ? button("Edit assumptions", "edit-jump", toEditor) : null;
+    if (edit) edit.className = "edit-jump";
     if (index === 1) {
       const first = data.years[0], last = data.years[Math.min(data.years.length, 6) - 1];
       const options = [["average", first === last ? String(first)
@@ -114,9 +128,10 @@ function readout(data, open, send) {
       context.querySelector("select").title = help;
     }
     return node("section", {class: `quote ${index === 0 ? "hero" : ""}`},
-      node("h2", {class: "eyebrow"}, q.label), value,
+      node("h2", {class: "eyebrow", ...(index === 0
+        ? {id: "focus-result", tabindex: "-1"} : {})}, q.label), value,
       node("p", {class: `movement delta-pill studio-delta-${direction}`}, movement),
-      context, folds(q, index, open));
+      context, edit, folds(q, index, open));
   });
   return node("div", {class: "studio-readout", "aria-label": "Pricing results"}, ...quotes);
 }
@@ -158,11 +173,19 @@ function plot(driver) {
     const yy = y(amount);
     const label = driver.kind === "load" ? `${amount}%`
       : Math.abs(amount) >= 1_000 ? compactNumber.format(amount) : axisNumber.format(amount);
+    const minor = amount !== lo && amount !== hi && amount !== 0;
     svg.append(svgNode("line", {x1: left, y1: yy, x2: right, y2: yy, class: "axis"}),
-      svgNode("text", {x: left - 6, y: yy + 4, "text-anchor": "end"}, label));
+      svgNode("text", {
+        x: left - 6, y: yy + 4, "text-anchor": "end",
+        class: minor ? "axis-label axis-label-minor" : "axis-label",
+      }, label));
   }
   for (const year of [...new Set([first, Math.round((first + last) / 2), last])]) {
-    svg.append(svgNode("text", {x: x(year), y: 129, "text-anchor": "middle"}, year));
+    const align = first === last ? "middle" : year === first ? "start"
+      : year === last ? "end" : "middle";
+    svg.append(svgNode("text", {
+      x: x(year), y: 129, "text-anchor": align, class: "axis-label",
+    }, year));
   }
   for (const [index, cls] of [[1, "base-line"], [2, "working-line"]]) {
     if (rows.length === 1) {
@@ -186,29 +209,90 @@ function annualTable(driver, open) {
   return details("annual", "Annual values table", open,
     node("div", {class: "table-scroll", tabindex: "0"}, table));
 }
-function editor(data, open, send, savedShift) {
+const methodLabels = {all: "All years", range: "Year range", annual: "Annual values"};
+const shortUnits = {gas: "£/MWh HHV", carbon: "£/tCO₂", load: "%"};
+
+function compactDriverValue(kind, rows) {
+  const values = rows.map(row => row[2]);
+  const low = Math.min(...values), high = Math.max(...values);
+  const show = n => Math.abs(n) >= 1000 ? compactNumber.format(n) : axisNumber.format(n);
+  const range = low === high ? show(low) : `${show(low)}–${show(high)}`;
+  return kind === "load" ? range + "%" : `${range} ${shortUnits[kind]}`;
+}
+
+function editingMethods(current, send) {
+  const group = node("div", {
+    class: "edit-methods drivers", role: "radiogroup", "aria-label": "Editing method",
+  });
+  for (const [method, label] of Object.entries(methodLabels)) {
+    const control = focusKey(node("input", {name: "edit-method", type: "radio", value: method}),
+      `method-${method}`);
+    control.checked = method === current;
+    control.onchange = () => send("method", {method});
+    group.append(node("label", {}, control, node("span", {}, label)));
+  }
+  return group;
+}
+
+function editorResult(data, toResult) {
+  if (!data.quotes.length || data.quotes[0].value === null) return null;
+  const quote = data.quotes[0];
+  const revision = String(data.context[3]).padStart(2, "0");
+  return node("div", {class: "editor-result"},
+    node("p", {class: "quiet"}, [data.case_label, `Working R${revision}`].filter(Boolean).join(" · ")),
+    node("strong", {}, `£${money(quote.value)}/MWh LCOE`),
+    button("Back to result", "back-result", toResult));
+}
+
+function bulkLink(method) {
+  const label = methodLabels[method].toLowerCase();
+  return button(`Go to ${label} editor`, "bulk-jump", () => {
+    jump(document.querySelector(`#studio-bulk-heading[data-method="${method}"]`));
+  });
+}
+
+function editor(data, open, send, savedShift, toResult) {
   const driver = data.drivers[data.driver];
+  const method = Object.hasOwn(methodLabels, data.edit_method) ? data.edit_method : "all";
   const panel = node("section", {class: "studio-editor", "aria-labelledby": "assumptions"},
-    node("div", {class: "editor-head"}, node("h2", {id: "assumptions"}, "Edit assumptions"),
-      node("div", {class: "editor-actions"},
+    node("div", {class: "editor-head"}, node("h2", {id: "assumptions", tabindex: "-1"},
+      "Edit assumptions"), node("div", {class: "editor-actions"},
         node("span", {class: "pending-message", "data-pending": "", "aria-hidden": "true"},
           "Updating…"),
-        button("Undo last edit", "undo", () => send("undo")))));
+        button("Undo last edit", "undo", () => send("undo")))),
+    editorResult(data, toResult));
   panel.querySelector("button").disabled = !data.undo;
   if (data.error) panel.append(node("p", {role: "alert", class: "error"}, data.error));
   if (!driver) return panel;
   const radios = node("div", {class: "drivers", role: "radiogroup", "aria-label": "Assumption"});
   for (const [kind, item] of Object.entries(data.drivers)) {
-    const input = focusKey(node("input", {name: "driver", type: "radio", value: kind}), kind);
+    const description = `focus-driver-value-${kind}`;
+    const input = focusKey(node("input", {
+      name: "driver", type: "radio", value: kind, "aria-describedby": description,
+    }), kind);
     input.checked = kind === data.driver;
     input.onchange = () => send("driver", {driver: kind});
-    const values = item.rows.map(row => row[2]);
-    const min = Math.min(...values), max = Math.max(...values);
-    const show = min === max ? money(min) : `${money(min)}–${money(max)}`;
     radios.append(node("label", {}, input, node("span", {}, item.label),
-      node("strong", {"aria-hidden": "true"}, show)));
+      node("strong", {id: description, "aria-hidden": "true"}, compactDriverValue(kind, item.rows))));
   }
-  panel.append(radios);
+  panel.append(radios, editingMethods(method, send));
+  const first = driver.rows[0][0], last = driver.rows.at(-1)[0];
+  const length = driver.rows.length;
+  const window = first === last ? String(first) : `${first}–${last}`;
+  const copy = node("div", {}, node("p", {class: "scope"}, driver.scope),
+    node("p", {class: "quiet note"}, `Units: ${driver.unit}.`),
+    driver.terms ? node("p", {class: "quiet note"}, `Input price basis: ${driver.terms}.`) : null,
+    method === "all"
+      ? node("p", {class: "quiet note"},
+        `Changes all operating years of each case in scope. This case: ${window} (${length} ${length === 1 ? "year" : "years"}).`)
+      : null);
+  if (method === "all") copy.append(allYearsForm(data, driver, savedShift, send));
+  else copy.append(bulkLink(method));
+  panel.append(node("div", {class: "editor-grid"}, copy, plot(driver)), annualTable(driver, open));
+  return panel;
+}
+
+function allYearsForm(data, driver, savedShift, send) {
   const shiftName = `All-year shift (%) · ${driver.label}`;
   const shift = focusKey(node("input", {type: "text", inputmode: "decimal",
     maxlength: 64, placeholder: "e.g. +10 or -15", "aria-label": shiftName,
@@ -237,14 +321,8 @@ function editor(data, open, send, savedShift) {
     if (message) shift.focus({preventScroll: true});
     else send("shift", {driver: data.driver, value: amount});
   };
-  panel.append(node("div", {class: "editor-grid"},
-    node("div", {}, node("p", {class: "scope"}, driver.scope),
-      driver.terms ? node("p", {class: "quiet note"}, `Input price basis: ${driver.terms}.`) : null,
-      form, warning, node("p", {class: "quiet note"},
-        "Percent versus the locked pricing baseline. Replaces annual or range edits.")),
-    plot(driver)),
-    annualTable(driver, open));
-  return panel;
+  return node("div", {}, form, warning, node("p", {class: "quiet note"},
+    "Percent versus the locked pricing baseline. Replaces annual or range edits."));
 }
 function comparison(data) {
   const field = node("section", {class: "studio-field"},
@@ -294,13 +372,19 @@ export default function render({data, parentElement, setTriggerValue}) {
     }
     setTriggerValue("action", {nonce, kind, context: data.context, ...details});
   };
+  const toEditor = () => jump(root.querySelector("#assumptions"));
+  const toResult = () => jump(root.querySelector("#focus-result"));
   const delta = node("div", {class: "bridge"});
-  if (data.movement.length) delta.append(node("section", {role: "status"},
-    node("h2", {}, "What moved?"), ...data.movement.map(text => node("p", {class: "quiet"}, text))));
+  const [summary, ...explanation] = data.movement;
+  if (summary) delta.append(node("section", {},
+    node("h2", {}, "What moved?"),
+    node("p", {class: "movement-summary", role: "status"}, summary),
+    explanation.length ? details("movement", "Show attribution details", open,
+      ...explanation.map(text => node("p", {class: "quiet"}, text))) : null));
   delta.append(button("Inspect in Matrix", "matrix", () => send("matrix")));
   root.replaceChildren(...[
-    data.quotes.length ? readout(data, open, send) : null, delta,
-    node("div", {class: "workspace"}, editor(data, open, send, typedShift), comparison(data)),
+    data.quotes.length ? readout(data, open, send, toEditor) : null, delta,
+    node("div", {class: "workspace"}, editor(data, open, send, typedShift, toResult), comparison(data)),
   ].filter(el => el !== null));
   root.setAttribute("aria-busy", state.pending ? "true" : "false");
   const live = parentElement.querySelector(".focus-announcement");

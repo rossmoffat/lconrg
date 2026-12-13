@@ -535,6 +535,75 @@ class Workspace:
             + ledger
         )
 
+    def append(
+        self,
+        new_cases: Portfolio,
+        *,
+        fuelled_technologies: Set[TechnologyId],
+    ) -> None:
+        """Extend the opening, pricing, working and Undo states without replaying edits.
+
+        New pairs start at their uploaded values. Historical edits retain the scope
+        they had when applied, and Undo affects those edits, not subsequently
+        appended cases. Existing technology fuel scope cannot change on append.
+        """
+        additions = {
+            key: case
+            for key in new_cases.keys()
+            if (case := new_cases.case_for(key)) is not None
+        }
+        if not additions:
+            raise ValueError("Select at least one new case to append.")
+        with self._lock:
+            if self._draft is not None and self._draft.error is None:
+                raise ValueError("Finish the pending edit before appending cases.")
+            if additions.keys() & self._state.inputs.keys():
+                raise ValueError("A case pair already exists. Nothing was appended.")
+            existing_techs = {key.technology_id for key in self._state.inputs}
+            if fuelled_technologies & existing_techs != self._fuelled:
+                raise ValueError(
+                    "Append cannot change the fuel scope of loaded technologies."
+                )
+            evaluated = self._evaluate_additions(additions)
+            extended: dict[int, _State] = {}
+
+            def add(state: _State) -> _State:
+                if id(state) not in extended:
+                    extended[id(state)] = _State(
+                        state.inputs | additions,
+                        replace(
+                            state.revision, cases=dict(state.revision.cases) | evaluated
+                        ),
+                    )
+                return extended[id(state)]
+
+            history = deque(
+                ((add(work), add(price)) for work, price in self._history),
+                maxlen=self._history.maxlen,
+            )
+            self._pinned, self._pricing, self._state = (
+                add(self._pinned),
+                add(self._pricing),
+                add(self._state),
+            )
+            self._history = history
+            self._fuelled = frozenset(fuelled_technologies) & {
+                key.technology_id for key in self._state.inputs
+            }
+
+    def _evaluate_additions(
+        self, additions: dict[CaseKey, Case]
+    ) -> dict[CaseKey, CaseEvaluation]:
+        result: dict[CaseKey, CaseEvaluation] = {}
+        for key, case in additions.items():
+            evaluated = self._cache.evaluate(key, case)
+            if isinstance(evaluated, InvalidCase):
+                raise ValueError(
+                    f"{key.technology_id} / {key.scenario_id}: {evaluated.error}"
+                )
+            result[key] = evaluated
+        return result
+
     @property
     def pricing_baseline(self) -> Revision:
         """Return the locked pricing anchor; independent of the peer comparator."""

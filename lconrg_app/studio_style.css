@@ -92,7 +92,7 @@
   display: flex;
   align-items: center;
   gap: .8rem;
-  padding-bottom: .6rem;
+  padding-bottom: .2rem;
 }
 .studio-mast .studio-mark {
   display: grid;
@@ -501,4 +501,18 @@ body:has(.st-key-studio_shell) [data-testid="stColorPickerPopover"] :is(input, l
     min-block-size: 44px;
     font-size: 1rem !important;
   }
+}
+
+/* Keep provenance secondary but available without an extra full-width row. */
+.st-key-studio_sourcebar [data-testid="stHorizontalBlock"] {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.st-key-studio_sourcebar [data-testid="stColumn"]:last-child {
+  flex: 0 0 auto;
+  width: max-content;
+}
+@media (max-width: 650px) {
+  .studio-mast { padding: 0; }
+  .st-key-studio_sourcebar button { min-height: 44px; }
 }

@@ -38,7 +38,7 @@ def test_classic_default_and_focus_opt_in(entrypoint):
     assert not app.exception
     assert 'aria-label="LCONRG Focus"' in studio_html(app)
     assert quote_values(app)[0] == "£86.79/MWh"
-    assert "Pinned comparator: CCGT / Reference" in _text(app)
+    assert "Comparison benchmark: CCGT / Reference" in _text(app)
     assert not any(slider.key == "base_fuel_slider" for slider in app.slider)
     app.toggle(key="studio_focus_enabled").set_value(False).run()
     assert app.title[0].value == "LCOE Scenario Lab"
@@ -50,19 +50,19 @@ def test_selection_preserves_pin_until_an_explicit_pin_action(entrypoint):
     app = _focus(entrypoint)
     app.selectbox(key="studio_technology").select("engines").run()
     assert not app.exception
-    assert "Pinned comparator: CCGT / Reference" in _text(app)
+    assert "Comparison benchmark: CCGT / Reference" in _text(app)
     assert "Discount rates differ" in _text(app)
     comparison = focus_data(app)["comparison"]
     assert [row[0] for row in comparison[:3]] == ["Onshore wind", "CCGT", "Gas engines"]
     assert comparison[2][2] == "Selected"
     assert app.selectbox(key="studio_technology").value == "engines"
-    assert "Pinned comparator: CCGT / Reference" in _text(app)
+    assert "Comparison benchmark: CCGT / Reference" in _text(app)
     app.button(key="studio_pin_selected").click().run()
-    assert "Pinned comparator: Gas engines / Reference" in _text(app)
+    assert "Comparison benchmark: Gas engines / Reference" in _text(app)
     app.selectbox(key="studio_technology").select("ccgt").run()
     app.selectbox(key="studio_scenario").select("gas-shock").run()
     assert quote_values(app)[0] == "£98.53/MWh"
-    assert "Pinned comparator: Gas engines / Reference" in _text(app)
+    assert "Comparison benchmark: Gas engines / Reference" in _text(app)
     assert focus_data(app)["scenario"] == "Gas shock"
 
 
@@ -83,7 +83,7 @@ def test_missing_and_invalid_states_without_test_fixture(entrypoint):
     app.selectbox(key="studio_technology").select("onshore-wind").run()
     assert not quote_values(app)
     assert "Not loaded: no case was supplied" in _text(app)
-    assert "Pinned comparator: CCGT / Reference" in _text(app)
+    assert "Comparison benchmark: CCGT / Reference" in _text(app)
 
 
 def test_incomparable_basis_has_no_peer_delta():
@@ -101,7 +101,7 @@ def test_incomparable_basis_has_no_peer_delta():
     peer = evaluate_case(Portfolio({key: other}), key)
     assert isinstance(active, ValidCase) and isinstance(peer, ValidCase)
     quotes = cost_payload(active, active, peer, str, None)
-    assert "Pinned peer delta withheld" in quotes[0]["note"]
+    assert "Comparison benchmark delta withheld" in quotes[0]["note"]
 
 
 def test_stale_component_events_are_rejected_after_case_change(entrypoint):

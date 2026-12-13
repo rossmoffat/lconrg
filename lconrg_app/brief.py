@@ -6,6 +6,7 @@ from typing import Any
 
 import pandas as pd
 
+from .focus_attribution import display_delta
 from .focus_metrics import _dispatch_cost
 from .snapshot import FOCUS_SCHEMA_VERSION, Snapshot, _compatible
 
@@ -112,14 +113,14 @@ def _comparison(active: dict[str, Any], pin: dict[str, Any] | None, mode: str) -
         return '<div class="card"><h2>Comparator</h2><p>None frozen.</p></div>'
     if mode == "comparable":
         difference = active["result"]["lcoe"] - pin["result"]["lcoe"]
-        detail = f"<p><b>{difference:+,.2f} £/net MWh</b> vs comparator.</p>"
+        detail = f"<p><b>{difference:+,.2f} £/net MWh</b> vs comparison benchmark.</p>"
     else:
         detail = (
             "<p><b>Delta withheld.</b> Monetary or discount-date conventions "
             "are not confirmed as comparable.</p>"
         )
     return (
-        '<div class="card"><h2>Pinned comparator</h2>'
+        '<div class="card"><h2>Comparison benchmark</h2>'
         f"<p>{_s(pin['label'])} · {_money(pin['result']['lcoe'])}/net MWh</p>"
         f"<p class='note'>{_s(_basis(pin))} · discount rate {_s(_discount(pin))}.</p>"
         f"<p class='note'>Operating role: {_s(pin['role'])}.</p>{detail}</div>"
@@ -275,7 +276,8 @@ def frozen_cost_table(
     ):
         delta = "Withheld"
         if basis_ok and a is not None and b is not None:
-            delta = "Unchanged" if abs(a - b) < 0.005 else f"{a - b:+,.2f} £/{prefix}"
+            change = display_delta(a, b)
+            delta = "Unchanged" if not change else f"{change:+,.2f} £/{prefix}"
         rows.append(
             (
                 measure,
@@ -340,7 +342,7 @@ system services or operating roles.</p>
 <section><h2>Key effective assumptions</h2>{_assumptions(active)}</section>
 <section><h2>Gas price assumption</h2>{_gas_chart(gas)}</section>
 <section>{_ledger(active)}</section>
-<footer>Revision {_s(data["revision"])} · {_s(data["created_utc"])}
+<footer>Frozen R{data["revision"]:02d} · {_s(data["created_utc"])}
  · engine {_s(data["engine"]["version"])}
 <br>SHA-256 <code>{_s(snapshot.content_hash)}</code></footer>
 </main></body></html>"""

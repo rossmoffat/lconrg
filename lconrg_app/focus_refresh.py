@@ -42,6 +42,12 @@ def _owner(store: DraftStore[RefreshCopy]) -> bytes | None:
     return store.owner_for(cookie, subject)
 
 
+def forget_refresh_binding() -> None:
+    """Discard this session's handle, leaving any existing saved record untouched."""
+    st.session_state.pop(_TICKET_KEY, None)
+    st.session_state.pop(_CONTEXT_KEY, None)
+
+
 def load_refresh() -> RefreshCopy | None:
     """Restore by URL handle and native browser identity on a fresh session."""
     keys = st.query_params.get_all(WORKSPACE_PARAM)
