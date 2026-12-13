@@ -19,13 +19,41 @@ This is a python package for calculating the levelised cost of energy for a give
 Installation
 ------------
 
+In a fresh virtual environment (Python 3.11–3.13), install the current
+distribution. Use the environment's Python in the commands below.
+
 .. code-block:: console
 
-   pip install lconrg-uk
+   python -m pip install lconrg-uk
 
-The package installs as ``lconrg-uk`` but imports as ``lconrg``, and the
-command-line tool is ``lconrg``. Releases up to 2024.5.26 were published on
-PyPI as ``lconrg``; that project is no longer updated.
+The distribution is named ``lconrg-uk``, but both the import and the
+command-line tool are named ``lconrg``. Releases up to 2024.5.26 were published
+on PyPI as ``lconrg``; that distribution is no longer updated.
+
+The last legacy release required Python 3.9 or 3.10. If your current
+environment still uses one of those versions, create a fresh virtual
+environment with Python 3.11–3.13 and use the installation command above.
+You can leave the old environment intact.
+
+If you are reusing an environment with a supported Python version that
+already contains the legacy distribution, uninstall it first:
+
+.. code-block:: console
+
+   python -m pip uninstall lconrg
+   python -m pip install lconrg-uk
+
+Both distributions install the same import package. Uninstalling the legacy
+distribution after installing its successor can remove files the successor
+needs. If both were installed together, uninstall both and reinstall
+``lconrg-uk`` in that environment, or start in a fresh virtual environment.
+
+Check that the import and the command-line tool work:
+
+.. code-block:: console
+
+   python -c "import lconrg; print(lconrg.__version__)"
+   lconrg --help
 
 Scenario calculator
 -------------------
