@@ -103,8 +103,13 @@ def _wait_for_metric(page: Page, value: str) -> None:
     expect(_metric(page)).to_contain_text(value)
 
 
-def _shift_field(page: Page) -> Locator:
-    return page.get_by_role("textbox", name=SHIFT_LABEL, exact=True)
+def _shift_field(page: Page, driver: str) -> Locator:
+    # Older Streamlit briefly keeps the outgoing driver's form mounted during
+    # a rerun. Match the requested driver and wait for a single current field.
+    field = page.get_by_role("textbox", name=f"{SHIFT_LABEL} · {driver}", exact=True)
+    expect(field).to_have_count(1)
+    expect(field).to_be_visible()
+    return field
 
 
 def _select_driver(page: Page, name: str) -> None:
@@ -114,9 +119,8 @@ def _select_driver(page: Page, name: str) -> None:
     expect(radio).to_be_checked()
 
 
-def _edit(page: Page, value: str) -> None:
-    field = _shift_field(page)
-    expect(field).to_be_visible()
+def _edit(page: Page, driver: str, value: str) -> None:
+    field = _shift_field(page, driver)
     field.fill(value)
     field.press("Enter")
 
@@ -153,22 +157,22 @@ def _no_wide_page(page: Page, width: int) -> None:
 
 def _exercise_edits(page: Page) -> dict[str, int]:
     base = _revision(page)
-    gas = _shift_field(page)
+    gas = _shift_field(page, "Gas price")
     expect(gas).to_have_value("")
     gas.focus()
     # Check real keyboard traversal and use Enter to commit the edit.
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
     expect(gas).to_be_focused()
-    _edit(page, "+25")
+    _edit(page, "Gas price", "+25")
     _wait_for_metric(page, "98.53")
     assert _revision(page) == base + 1
     _select_driver(page, "Load factor")
-    _edit(page, "-20")
+    _edit(page, "Load factor", "-20")
     _wait_for_metric(page, "102.90")
     assert _revision(page) == base + 2
     expect(page.get_by_text(re.compile(r"Pinned comparator:.*86\.79"))).to_be_visible()
-    _edit(page, "-100")
+    _edit(page, "Load factor", "-100")
     expect(
         page.get_by_text(re.compile(r"generation.*positive", re.I)).first
     ).to_be_visible()
@@ -386,10 +390,10 @@ def _rtt(page: Page) -> float:
     return statistics.median(result)
 
 
-def _timed_edit(page: Page, value: str) -> dict[str, Any]:
+def _timed_edit(page: Page, driver: str, value: str) -> dict[str, Any]:
     previous = _metric(page).inner_text().strip()
     future = _revision(page) + 1
-    spin = _shift_field(page)
+    spin = _shift_field(page, driver)
     spin.fill(value)
     page.evaluate(
         TIMING,
@@ -417,8 +421,10 @@ def _profile(page: Page, scope: tuple[str, str, str], count: int) -> dict[str, A
     driver, first, second = scope
     _select_driver(page, driver)
     for value in (first, second, first):
-        _timed_edit(page, value)
-    samples = [_timed_edit(page, second if i % 2 == 0 else first) for i in range(count)]
+        _timed_edit(page, driver, value)
+    samples = [
+        _timed_edit(page, driver, second if i % 2 == 0 else first) for i in range(count)
+    ]
     return {
         "samples": samples,
         "visible_ack_ms": _percentiles([row["ack_ms"] for row in samples]),

@@ -36,7 +36,9 @@ def _assumption(app, value):
 
 def _shift(app, value):
     control = next(
-        control for control in app.text_input if control.label == "All-year shift (%)"
+        control
+        for control in app.text_input
+        if control.label.startswith("All-year shift (%) · ")
     )
     control.set_value(value)
     return (

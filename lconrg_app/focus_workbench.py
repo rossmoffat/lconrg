@@ -83,7 +83,7 @@ def _all_years(
 ) -> None:
     with st.form(key=f"{key}_all_years", border=False):
         value = st.text_input(
-            "All-year shift (%)",
+            f"All-year shift (%) · {_LABELS[driver]}",
             placeholder="e.g. 35 or -10",
             help="Scales every year of the locked pricing baseline, replacing "
             "any exact-year overrides. 35 means 35% above baseline.",
