@@ -23,7 +23,8 @@ from qa.studio_browser import (
     _text,
 )
 
-CONTRAST = """element => {
+CONTRAST = """async (element, onLight) => {
+const measure = () => {
   const rgb = colour => colour.match(/[-.0-9]+/g)?.map(Number) || [];
   const ancestors = [];
   let current = element;
@@ -45,12 +46,23 @@ CONTRAST = """element => {
   const bg = lum(under);
   const fg = lum(rgb(getComputedStyle(element).color));
   return {background: bg, contrast: (Math.max(bg, fg)+.05)/(Math.min(bg, fg)+.05)};
+};
+  // WebKit can paint the new view before Streamlit inserts its style block.
+  // Wait for the actual measured palette, never treating visibility as proof.
+  const deadline = performance.now() + 4000;
+  let result = measure();
+  while (performance.now() < deadline &&
+         (result.contrast < 4.5 || (onLight && result.background <= 0.55))) {
+    await new Promise(resolve => setTimeout(resolve, 30));
+    result = measure();
+  }
+  return result;
 }"""
 
 
 def _readable(node: Locator, *, on_light: bool = True) -> dict[str, float]:
     expect(node).to_be_visible()
-    colours = node.evaluate(CONTRAST)
+    colours = node.evaluate(CONTRAST, on_light)
     assert colours["contrast"] >= 4.5, colours
     if on_light:
         assert colours["background"] > 0.55, colours
