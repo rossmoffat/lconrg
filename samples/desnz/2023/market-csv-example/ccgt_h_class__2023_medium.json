@@ -1,0 +1,31 @@
+{
+  "plant": {
+    "capacity_mw": 1200,
+    "efficiency": 0.53,
+    "start_year": 2025,
+    "lifetime_years": 25,
+    "availability": 0.93,
+    "capital_cost_gbp": {
+      "2020": 5160000.0,
+      "2021": 6840000.0,
+      "2022": 294920000.0,
+      "2023": 294920000.0,
+      "2024": 147459999.99999997
+    },
+    "fixed_opex_gbp": 24240000.0,
+    "variable_opex_gbp_per_mwh": 2.0,
+    "fuel_carbon_intensity_t_per_mwh": 0.18293515358361775
+  },
+  "scenario": {
+    "load_factor": 1,
+    "hours_in_year": 8760,
+    "market_data_csv": "ccgt-market.csv"
+  },
+  "financial": {
+    "base_year": 2020,
+    "discount_rate": 0.075,
+    "price_basis": "real",
+    "price_base_year": 2021,
+    "discount_rate_basis": "real"
+  }
+}

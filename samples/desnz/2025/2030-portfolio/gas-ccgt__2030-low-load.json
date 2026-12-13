@@ -1,0 +1,31 @@
+{
+  "plant": {
+    "capacity_mw": 1666,
+    "efficiency": 0.54,
+    "start_year": 2030,
+    "lifetime_years": 25,
+    "availability": 1,
+    "capital_cost_gbp": {
+      "2025": 14327600.0,
+      "2026": 18992400.0,
+      "2027": 591640000.0,
+      "2028": 760680000.0,
+      "2029": 338080000.0
+    },
+    "fixed_opex_gbp": 38151400,
+    "variable_opex_gbp_per_mwh": 5,
+    "fuel_carbon_intensity_t_per_mwh": 0.183
+  },
+  "scenario": {
+    "load_factor": 0.05,
+    "hours_in_year": 8760,
+    "market_data_csv": "gas-and-traded-carbon-2024-gbp.csv"
+  },
+  "financial": {
+    "base_year": 2024,
+    "discount_rate": 0.089,
+    "price_base_year": 2024,
+    "price_basis": "real",
+    "discount_rate_basis": "real"
+  }
+}
