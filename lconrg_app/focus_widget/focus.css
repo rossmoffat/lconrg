@@ -141,3 +141,14 @@ th:first-child { text-align: left; }
   .exact-form { grid-template-columns: minmax(0, .65fr) minmax(0, 1fr); }
   .exact-form button { grid-column: 1 / -1; justify-self: start; }
 }
+
+.editor-actions { display: flex; align-items: center; gap: .35rem; }
+.pending-message { visibility: hidden; color: var(--pine); font-size: .76rem; }
+.focus-widget[aria-busy="true"] .pending-message { visibility: visible; }
+.focus-announcement {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  clip-path: inset(50%);
+  overflow: hidden; white-space: nowrap;
+}

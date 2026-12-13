@@ -1,0 +1,737 @@
+{
+  "workload": "10 technologies \u00d7 8 scenarios; 8 fuelled technologies",
+  "browser": "151.0.7922.34",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "logical_cpus": 9,
+  "health_probe_rtt_median_ms": 44,
+  "cold_staged_import_server_ms": 561.39,
+  "cold_navigation_to_marker_browser_ms": 3179.26,
+  "targets_ms_not_assumed": {
+    "visible_ack_p95": 100,
+    "active_metric_p95": 250
+  },
+  "case_only": {
+    "samples": [
+      {
+        "ack_ms": 3.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 460.9000000000233,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 4
+      },
+      {
+        "ack_ms": 10.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 343.9000000000233,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 5
+      },
+      {
+        "ack_ms": 12.799999999988358,
+        "ack_kind": "busy_status",
+        "metric_ms": 499.5,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 6
+      },
+      {
+        "ack_ms": 2.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 489.80000000004657,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 7
+      },
+      {
+        "ack_ms": 4.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 470.20000000001164,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 8
+      },
+      {
+        "ack_ms": 2.8999999999650754,
+        "ack_kind": "busy_status",
+        "metric_ms": 563.7999999999884,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 9
+      },
+      {
+        "ack_ms": 3.599999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 376.3999999999651,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 10
+      },
+      {
+        "ack_ms": 6.300000000046566,
+        "ack_kind": "busy_status",
+        "metric_ms": 533.6000000000349,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 11
+      },
+      {
+        "ack_ms": 2,
+        "ack_kind": "busy_status",
+        "metric_ms": 449.79999999998836,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 12
+      },
+      {
+        "ack_ms": 2.7000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 560.8999999999651,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 13
+      },
+      {
+        "ack_ms": 3.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 519,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 14
+      },
+      {
+        "ack_ms": 5.2999999999883585,
+        "ack_kind": "busy_status",
+        "metric_ms": 514.7000000000116,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 15
+      },
+      {
+        "ack_ms": 12.400000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 546.1000000000349,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 16
+      },
+      {
+        "ack_ms": 7.300000000046566,
+        "ack_kind": "busy_status",
+        "metric_ms": 549.6000000000349,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 17
+      },
+      {
+        "ack_ms": 2.599999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 681.8999999999651,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 18
+      },
+      {
+        "ack_ms": 9.799999999988358,
+        "ack_kind": "busy_status",
+        "metric_ms": 560.5,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 19
+      },
+      {
+        "ack_ms": 12.299999999988358,
+        "ack_kind": "busy_status",
+        "metric_ms": 601.7999999999884,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 20
+      },
+      {
+        "ack_ms": 14.099999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 614,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 21
+      },
+      {
+        "ack_ms": 5.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 613.4000000000233,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 22
+      },
+      {
+        "ack_ms": 15.200000000011642,
+        "ack_kind": "busy_status",
+        "metric_ms": 448.20000000001164,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 23
+      },
+      {
+        "ack_ms": 4,
+        "ack_kind": "busy_status",
+        "metric_ms": 499.6000000000349,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 24
+      },
+      {
+        "ack_ms": 10.899999999965075,
+        "ack_kind": "busy_status",
+        "metric_ms": 414,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 25
+      },
+      {
+        "ack_ms": 12.700000000011642,
+        "ack_kind": "busy_status",
+        "metric_ms": 596.7000000000116,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 26
+      },
+      {
+        "ack_ms": 14.700000000011642,
+        "ack_kind": "busy_status",
+        "metric_ms": 586.8999999999651,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 27
+      },
+      {
+        "ack_ms": 9.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 503.9000000000233,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 28
+      },
+      {
+        "ack_ms": 2,
+        "ack_kind": "busy_status",
+        "metric_ms": 509.1000000000349,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 29
+      },
+      {
+        "ack_ms": 2,
+        "ack_kind": "busy_status",
+        "metric_ms": 523.7999999999884,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 30
+      },
+      {
+        "ack_ms": 13.299999999988358,
+        "ack_kind": "busy_status",
+        "metric_ms": 363.0999999999767,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 31
+      },
+      {
+        "ack_ms": 6.2999999999883585,
+        "ack_kind": "busy_status",
+        "metric_ms": 573.7000000000116,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 32
+      },
+      {
+        "ack_ms": 2.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 318.5,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 33
+      },
+      {
+        "ack_ms": 6.7000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 339.79999999998836,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 34
+      },
+      {
+        "ack_ms": 10.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 293.4000000000233,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 35
+      },
+      {
+        "ack_ms": 8.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 291.5999999999767,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 36
+      },
+      {
+        "ack_ms": 2.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 429.79999999998836,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 37
+      },
+      {
+        "ack_ms": 10.299999999988358,
+        "ack_kind": "busy_status",
+        "metric_ms": 416.6000000000349,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 38
+      },
+      {
+        "ack_ms": 8.299999999988358,
+        "ack_kind": "busy_status",
+        "metric_ms": 475.19999999995343,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 39
+      },
+      {
+        "ack_ms": 5.7000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 447.79999999998836,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 40
+      },
+      {
+        "ack_ms": 2.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 478.9000000000233,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 41
+      },
+      {
+        "ack_ms": 2.1000000000349246,
+        "ack_kind": "busy_status",
+        "metric_ms": 489.4000000000233,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 42
+      },
+      {
+        "ack_ms": 9.600000000034925,
+        "ack_kind": "busy_status",
+        "metric_ms": 528.3000000000466,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 43
+      },
+      {
+        "ack_ms": 7.699999999953434,
+        "ack_kind": "busy_status",
+        "metric_ms": 412,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 44
+      },
+      {
+        "ack_ms": 5,
+        "ack_kind": "busy_status",
+        "metric_ms": 621.0999999999767,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 45
+      },
+      {
+        "ack_ms": 12,
+        "ack_kind": "busy_status",
+        "metric_ms": 395.70000000001164,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 46
+      },
+      {
+        "ack_ms": 11.600000000034925,
+        "ack_kind": "busy_status",
+        "metric_ms": 592.3000000000466,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 47
+      },
+      {
+        "ack_ms": 7.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 425.20000000001164,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 48
+      },
+      {
+        "ack_ms": 10.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 429.5999999999767,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 49
+      },
+      {
+        "ack_ms": 2.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 465,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 50
+      },
+      {
+        "ack_ms": 4.599999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 354.5,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 51
+      },
+      {
+        "ack_ms": 14.200000000011642,
+        "ack_kind": "busy_status",
+        "metric_ms": 509.9000000000233,
+        "metric": "85.96\n\u00a3/MWh",
+        "revision": 52
+      },
+      {
+        "ack_ms": 2.699999999953434,
+        "ack_kind": "busy_status",
+        "metric_ms": 375,
+        "metric": "87.71\n\u00a3/MWh",
+        "revision": 53
+      }
+    ],
+    "visible_ack_ms": {
+      "p50": 6.5,
+      "p95": 14.2
+    },
+    "active_metric_ms": {
+      "p50": 489.6,
+      "p95": 614
+    }
+  },
+  "shared_scenario": {
+    "samples": [
+      {
+        "ack_ms": 7.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 573.2000000000116,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 57
+      },
+      {
+        "ack_ms": 12.200000000011642,
+        "ack_kind": "busy_status",
+        "metric_ms": 510.0999999999767,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 58
+      },
+      {
+        "ack_ms": 5.400000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 408.20000000001164,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 59
+      },
+      {
+        "ack_ms": 8.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 341.9000000000233,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 60
+      },
+      {
+        "ack_ms": 14.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 563.7999999999884,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 61
+      },
+      {
+        "ack_ms": 9.099999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 392.19999999995343,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 62
+      },
+      {
+        "ack_ms": 2.099999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 349.29999999998836,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 63
+      },
+      {
+        "ack_ms": 7.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 559.3999999999651,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 64
+      },
+      {
+        "ack_ms": 5.600000000034925,
+        "ack_kind": "busy_status",
+        "metric_ms": 523.7999999999884,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 65
+      },
+      {
+        "ack_ms": 5,
+        "ack_kind": "busy_status",
+        "metric_ms": 526.6999999999534,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 66
+      },
+      {
+        "ack_ms": 8.200000000011642,
+        "ack_kind": "busy_status",
+        "metric_ms": 341.20000000001164,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 67
+      },
+      {
+        "ack_ms": 17.699999999953434,
+        "ack_kind": "busy_status",
+        "metric_ms": 567,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 68
+      },
+      {
+        "ack_ms": 11,
+        "ack_kind": "busy_status",
+        "metric_ms": 410.29999999998836,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 69
+      },
+      {
+        "ack_ms": 8.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 502.79999999998836,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 70
+      },
+      {
+        "ack_ms": 9.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 410.5,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 71
+      },
+      {
+        "ack_ms": 2.7000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 369.6000000000349,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 72
+      },
+      {
+        "ack_ms": 4.800000000046566,
+        "ack_kind": "busy_status",
+        "metric_ms": 519.5,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 73
+      },
+      {
+        "ack_ms": 11.099999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 609.7000000000116,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 74
+      },
+      {
+        "ack_ms": 1.7999999999883585,
+        "ack_kind": "busy_status",
+        "metric_ms": 491.70000000001164,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 75
+      },
+      {
+        "ack_ms": 11.299999999988358,
+        "ack_kind": "busy_status",
+        "metric_ms": 554.4000000000233,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 76
+      },
+      {
+        "ack_ms": 11.599999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 511.20000000001164,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 77
+      },
+      {
+        "ack_ms": 13,
+        "ack_kind": "busy_status",
+        "metric_ms": 544.5999999999767,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 78
+      },
+      {
+        "ack_ms": 2.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 382.30000000004657,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 79
+      },
+      {
+        "ack_ms": 3.400000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 419.4000000000233,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 80
+      },
+      {
+        "ack_ms": 9.700000000011642,
+        "ack_kind": "busy_status",
+        "metric_ms": 565.2000000000116,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 81
+      },
+      {
+        "ack_ms": 11.099999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 361.29999999998836,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 82
+      },
+      {
+        "ack_ms": 3.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 536.2999999999884,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 83
+      },
+      {
+        "ack_ms": 7.599999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 528.8999999999651,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 84
+      },
+      {
+        "ack_ms": 5.300000000046566,
+        "ack_kind": "busy_status",
+        "metric_ms": 305,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 85
+      },
+      {
+        "ack_ms": 1.7999999999883585,
+        "ack_kind": "busy_status",
+        "metric_ms": 366.70000000001164,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 86
+      },
+      {
+        "ack_ms": 3.3999999999650754,
+        "ack_kind": "busy_status",
+        "metric_ms": 342.19999999995343,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 87
+      },
+      {
+        "ack_ms": 12.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 470.8999999999651,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 88
+      },
+      {
+        "ack_ms": 6.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 374.80000000004657,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 89
+      },
+      {
+        "ack_ms": 5.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 503.5,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 90
+      },
+      {
+        "ack_ms": 11.799999999988358,
+        "ack_kind": "busy_status",
+        "metric_ms": 544.2999999999884,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 91
+      },
+      {
+        "ack_ms": 10.399999999965075,
+        "ack_kind": "busy_status",
+        "metric_ms": 560.8999999999651,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 92
+      },
+      {
+        "ack_ms": 2.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 369.29999999998836,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 93
+      },
+      {
+        "ack_ms": 3,
+        "ack_kind": "busy_status",
+        "metric_ms": 595.2999999999884,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 94
+      },
+      {
+        "ack_ms": 2.5,
+        "ack_kind": "busy_status",
+        "metric_ms": 725,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 95
+      },
+      {
+        "ack_ms": 13.599999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 624.2999999999884,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 96
+      },
+      {
+        "ack_ms": 2.900000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 656.7000000000116,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 97
+      },
+      {
+        "ack_ms": 11.599999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 461.29999999998836,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 98
+      },
+      {
+        "ack_ms": 4.599999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 641.8999999999651,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 99
+      },
+      {
+        "ack_ms": 2.2999999999883585,
+        "ack_kind": "busy_status",
+        "metric_ms": 657.2000000000116,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 100
+      },
+      {
+        "ack_ms": 2.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 432.20000000001164,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 101
+      },
+      {
+        "ack_ms": 13.599999999976717,
+        "ack_kind": "busy_status",
+        "metric_ms": 676.9000000000233,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 102
+      },
+      {
+        "ack_ms": 13.800000000046566,
+        "ack_kind": "busy_status",
+        "metric_ms": 650.2000000000116,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 103
+      },
+      {
+        "ack_ms": 4.400000000023283,
+        "ack_kind": "busy_status",
+        "metric_ms": 462.70000000001164,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 104
+      },
+      {
+        "ack_ms": 2.2000000000116415,
+        "ack_kind": "busy_status",
+        "metric_ms": 431.4000000000233,
+        "metric": "99.45\n\u00a3/MWh",
+        "revision": 105
+      },
+      {
+        "ack_ms": 4.100000000034925,
+        "ack_kind": "busy_status",
+        "metric_ms": 662.7000000000116,
+        "metric": "94.75\n\u00a3/MWh",
+        "revision": 106
+      }
+    ],
+    "visible_ack_ms": {
+      "p50": 7.05,
+      "p95": 13.8
+    },
+    "active_metric_ms": {
+      "p50": 510.65,
+      "p95": 662.7
+    }
+  }
+}

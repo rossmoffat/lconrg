@@ -35,9 +35,21 @@ If using a sanctioned compatible Chromium binary already installed, pass
 `--executable /absolute/path/to/chromium`. For WebKit install the official
 Playwright WebKit browser, then pass `--browser webkit`; that is not an iPhone
 Safari pass. The Studio browser workflow runs Chromium with both the locked
-Streamlit release and the 1.50.0 floor, plus a separately reported WebKit job.
-To reproduce the floor locally, add `--with 'streamlit==1.50.0'` to the
-Streamlit server command.
+Streamlit release and the 1.51.0 floor, plus a separately reported WebKit job.
+To reproduce the floor locally, add `--with 'streamlit==1.51.0'` to the
+Streamlit server command. The locked Chromium job also uses the browser's
+actual 400% tab zoom at 1280px and checks a 320px CSS viewport and that a
+focused input remains on screen. To repeat, run the normal entry point above
+and then:
+
+```sh
+uv run --locked --group app --with 'playwright==1.62.0' \
+  python -m qa.studio_zoom
+```
+
+This test uses the full bundled headless Chromium browser with a temporary
+profile and zoom-only extension. It does not change a user's browser
+settings. A narrow viewport in the regular smoke test is a separate check.
 
 ## Warm 10×8 performance
 
@@ -61,13 +73,15 @@ values; this is a repeat-edit test with possible cache hits, not a test of
 the first calculation for novel inputs. The timer starts at the real keydown and
 uses browser animation frames after a visible busy status or new revision for
 acknowledgment, and after a new headline and coherent revision for completion.
-The evidence panel must carry the same revision number. Raw results, p50/p95,
+The selected comparison row must match the working quote, and the evidence
+panel must carry the same revision number. Raw results, p50/p95,
 browser build, CPU count and median local HTTP health-probe RTT are saved in
 `studio-qa-artifacts/benchmark.json`. The health probe is not the WebSocket
 round-trip latency. Cold JSON staging/commit and cold navigation to rendered
 preview are reported separately; the staging metric excludes network file
-upload and browser binding work. The performance workload uses exact-entry
-commits; exercise a physical slider drag separately.
+upload and browser binding work. The performance workload uses signed
+all-year edits committed with Enter; the per-year editor is exercised in
+browser smoke, not in the timed sample.
 
 Targets, not guarantees: p95 visible acknowledgment ≤100 ms and active
 headline ≤250 ms on the documented runner. If no earlier busy state painted,
@@ -76,7 +90,35 @@ labels it `revision_visible`. Timing on shared CI is diagnostic. Do not change
 the default because the harness ran or because an empty result omitted a
 measurement; check the values and compare to a stable runner.
 
-## Observed on one local browser runner
+## Components v2 measurement, 13 December 2026
+
+The [raw 100-edit run](studio-benchmark-2026-12-13.json) used Chromium
+151.0.7922.34, Streamlit 1.68.0, Playwright 1.62.0 and Python 3.12 on a
+managed Linux runner (AMD EPYC 9V74, 9 logical CPUs exposed). The local
+browser and server shared the runner, with concurrent unrelated work;
+these are diagnostic timings, not a controlled performance comparison
+or a hosted-service guarantee. Loopback HTTP health probe median: 44.00 ms.
+Each scope warmed three times and then alternated two known values 50 times.
+
+| Scope | Samples | Visible acknowledgment p50 / p95 | Active result p50 / p95 |
+| --- | ---: | ---: | ---: |
+| One case: load factor | 50 | 6.50 / 14.20 ms | 489.60 / 614.00 ms |
+| One scenario: shared gas | 50 | 7.05 / 13.80 ms | 510.65 / 662.70 ms |
+
+All samples painted the new **Updating…** indicator before the result.
+The cold synthetic staged import took 561.39 ms server-side; navigation
+until the seeded marker and first headline took 3,179.26 ms in the browser.
+The visible-acknowledgment target passed. The 250 ms active-result target
+did **not** pass in either scope. Keep Focus opt-in. For the next measurement,
+separate the Python computation time from transport, rerender and paint on an
+otherwise idle runner before choosing where to optimise. No claim is made
+about a first-time assumption edit, a real iPhone, or a remote session.
+
+The browser smoke test also asserts a persistent polite announcement after
+a successful edit and verifies access to the annual-values table. This
+checks the DOM contract, not what an actual screen reader says.
+
+## Earlier local observation (before the visible indicator)
 
 One 100-edit diagnostic run completed on Chromium 138.0.7204.0, Streamlit
 1.68.0 and Linux (9 logical CPUs). The loopback HTTP health probe took a
@@ -97,14 +139,15 @@ on a controlled runner before a default switch or a latency claim.
 ## Before enabling Studio by default
 
 - Test 320, 390, 768 and 1440 CSS-px viewports with no page-wide horizontal
-  scrolling. The full Matrix may have its own contained scrolling. Run real
-  desktop 400% browser zoom separately; a resized viewport isn't that test.
+  scrolling. The full Matrix may have its own contained scrolling. Confirm
+  the separate 400% Chromium tab-zoom check. A resized viewport alone
+  is not a zoom test.
 - Use a screen reader and keyboard to traverse the preview toggle, case
-  selectors, each exact input and slider, table alternative, and download
+  selectors, both assumption edit modes, the table alternative and download
   controls. Confirm one useful edit announcement; check that the focused
   control stays visible and that the chart legend and values are readable
   without colour. Automated DOM checks are not screen-reader/contrast sign-off.
-- Run a real iPhone Safari check including portrait reflow, keyboard/slider,
+- Run a real iPhone Safari check including portrait reflow, keyboard and signed input,
   file chooser, downloadable ledger, and Brief; test print pagination on A4,
   especially for longer tables. A successful headless PDF generation is not a
   visual print sign-off.
