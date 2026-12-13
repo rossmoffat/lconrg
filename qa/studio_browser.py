@@ -420,8 +420,39 @@ def _studio_hierarchy(page: Page, width: int) -> None:
         assert control["height"] >= 44
 
 
+def _pricing_folds(page: Page) -> None:
+    readout = page.locator(".st-key-studio_readout")
+    folds = readout.locator("summary")
+    expect(folds).to_have_count(3)
+    for fold in folds.all():
+        fold.click()
+        expect(fold).to_have_css("background-color", "rgb(255, 255, 255)")
+        expect(fold).to_have_css("color", "rgb(19, 101, 79)")
+    groups = readout.locator(".studio-breakdown")
+    expect(groups).to_have_count(3)
+    for group in groups.all():
+        expect(group).to_have_css("padding-left", "0px")
+        values = group.locator("dd").all_text_contents()
+        assert values and all(re.fullmatch(r"[−-]?[\d,]+\.\d{2}", v) for v in values)
+        first = group.locator("dt").first.bounding_box()
+        box = group.bounding_box()
+        assert first and box and abs(first["x"] - box["x"]) < 2
+    page.set_viewport_size({"width": 320, "height": 900})
+    _no_wide_page(page, 320)
+    for fold in folds.all():
+        fold.click()
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+
 def smoke(page: Page, url: str) -> dict[str, Any]:
     """Assert golden edits, keyboard activation, reflow, and upload recovery."""
+    dark_page = page.context.new_page()
+    try:
+        dark_page.emulate_media(color_scheme="dark")
+        _open_focus(dark_page, url)
+        _pricing_folds(dark_page)
+    finally:
+        dark_page.close()
     _open_focus(page, url)
     for width in WIDTHS:
         page.set_viewport_size({"width": width, "height": 900})
@@ -437,9 +468,11 @@ def smoke(page: Page, url: str) -> dict[str, Any]:
     _matrix(page)
     _brief(page)
     _select_view(page, "Focus")
+    _wait_for_metric(page, "98.53")
     _upload_and_recover(page)
     return {
         "reflow_widths_css_px": WIDTHS,
+        "expanded_breakdowns_dark_mode": True,
         "upload_recovery": True,
         "ledger_ratio_gbp_per_mwh": ledger,
         "matrix_reflow": True,

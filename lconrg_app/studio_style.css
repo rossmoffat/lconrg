@@ -173,7 +173,7 @@
 .st-key-studio_casebar [data-baseweb="select"] > div { min-height: 34px; }
 
 .st-key-studio_readout {
-  --studio-context-height: 38px;
+  --studio-context-height: 40px;
   background: var(--studio-sheet);
   border-block: 1px solid var(--studio-rule);
 }
@@ -249,6 +249,25 @@
 }
 .st-key-studio_readout [data-testid="stExpander"] summary > span > span:first-child {
   order: 2;
+}
+/* Streamlit paints open disclosures with its system theme. The readout is
+   always paper, including hovered and open headers in a dark session. */
+.st-key-studio_shell .st-key-studio_readout [data-testid="stExpander"] details,
+.st-key-studio_shell .st-key-studio_readout [data-testid="stExpander"] details > summary {
+  background: var(--studio-sheet);
+  color: var(--studio-pine);
+  border-radius: 0;
+}
+.st-key-studio_shell .st-key-studio_readout [data-testid="stExpander"] details[open]
+  > summary { border-bottom: 1px solid var(--studio-rule); }
+.st-key-studio_readout [data-testid="stTooltipIcon"] :is(button, svg) {
+  color: var(--studio-muted);
+  opacity: 1;
+}
+.st-key-studio_shell .studio-breakdown,
+.st-key-studio_shell .studio-breakdown :is(dt, dd) {
+  margin-inline: 0;
+  padding-inline: 0;
 }
 .studio-breakdown-unit, .studio-breakdown { font-size: .8rem; }
 .studio-breakdown-unit { color: var(--studio-muted) !important; }

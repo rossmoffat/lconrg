@@ -13,13 +13,31 @@ from .studio_finance import comparable
 from .studio_style import breakdown, quote
 
 
+def _inapplicable_costs(active: ValidCase, known_unfuelled: bool) -> set[str]:
+    plant = active.effective_inputs.plant
+    result = set()
+    # Absence from the shared gas-edit scope does not establish that an imported
+    # plant is unfuelled (for example, it could burn hydrogen or use a flat price).
+    if known_unfuelled:
+        result.add("fuel_gbp")
+    if plant.fuel_carbon_intensity_t_per_mwh == 0 or plant.carbon_capture_rate == 1:
+        result.add("carbon_emissions_gbp")
+    if plant.fuel_carbon_intensity_t_per_mwh == 0 or plant.carbon_capture_rate == 0:
+        result.add("carbon_transport_storage_gbp")
+    return result
+
+
 def render_readout(
     active: ValidCase,
     pricing: ValidCase,
     peer: ValidCase | None,
     label: Callable[[CaseKey], str],
+    *,
+    known_unfuelled: bool = False,
 ) -> None:
     """Provide the LCOE-first native readout and consistent cost breakdowns."""
+    omitted = _inapplicable_costs(active, known_unfuelled)
+    omitted_labels = {COST_LABELS[cost] for cost in omitted}
     years = operating_years(active)
     selected = st.session_state.get("studio_delivery_selection")
     if (
@@ -64,6 +82,7 @@ def render_readout(
                     {
                         COST_LABELS.get(str(name), str(name)): value
                         for name, value in components.items()
+                        if name not in omitted or value != 0
                     },
                     "Whole-life components · £/MWh net",
                     stacked=True,
@@ -90,11 +109,17 @@ def render_readout(
                 if current.srmc is None:
                     st.info("No modeled generation for this delivery selection.")
                 else:
-                    breakdown(current.srmc_parts, "Variable costs · £/MWh net")
+                    breakdown(
+                        {
+                            name: value
+                            for name, value in current.srmc_parts.items()
+                            if name not in omitted_labels or value != 0
+                        },
+                        "Variable costs · £/MWh net",
+                    )
                 st.caption(
-                    "Fuel, carbon, storage and variable O&M. Average uses discounted "
-                    "net generation weights. A single year uses that year’s net "
-                    "generation. Constant efficiency; no start-up or no-load costs."
+                    "The average is weighted by discounted net generation. "
+                    "Uses constant efficiency and excludes start-up and no-load costs."
                 )
         with fixed:
             quote(

@@ -21,6 +21,7 @@ from .focus_examples import (
     ENGINES,
     SCENARIOS,
     TECHNOLOGIES,
+    WIND,
     example_portfolio,
 )
 from .focus_import import CaseSource, render_intake
@@ -379,7 +380,14 @@ def _show_focus(workspace: Workspace) -> None:
             with options:
                 _case_options(workspace, active, revision)
     if isinstance(active, ValidCase) and isinstance(base, ValidCase):
-        render_readout(active, base, pin[0] if pin else None, _label)
+        render_readout(
+            active,
+            base,
+            pin[0] if pin else None,
+            _label,
+            known_unfuelled=st.session_state.studio_example
+            and key.technology_id == WIND,
+        )
     elif isinstance(active, MissingCase):
         st.info("Not loaded: no case was supplied for this technology and scenario.")
     elif isinstance(active, InvalidCase):

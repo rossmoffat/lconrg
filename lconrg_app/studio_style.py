@@ -96,7 +96,7 @@ def breakdown(parts: dict[str, float], unit: str, *, stacked: bool = False) -> N
                 f'<i style="width:{value / total:.5%};background:{color}"></i>'
             )
             swatch = f'<i aria-hidden="true" style="background:{color}"></i>'
-        rows.append(f"<div><dt>{swatch}{escape(name)}</dt><dd>{value:,.4f}</dd></div>")
+        rows.append(f"<div><dt>{swatch}{escape(name)}</dt><dd>{value:,.2f}</dd></div>")
     stack = (
         f'<div class="studio-stack" aria-hidden="true">{"".join(segments)}</div>'
         if bars

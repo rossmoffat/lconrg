@@ -91,3 +91,30 @@ field_strip("Test", [("Invalid <case>", None, "Invalid")])
     html = studio_html(app)
     assert "Invalid &lt;case&gt;" in html
     assert "studio-field-track" not in html
+
+
+def test_wind_breakdown_omits_nonapplicable_costs_without_rounding_engine(entrypoint):
+    app = _focus(entrypoint)
+    app.selectbox(key="studio_technology").select("onshore-wind").run()
+    html = studio_html(app)
+    assert not app.exception
+    assert quote_values(app) == ["£51.01/MWh", "£0.50/MWh", "£145.91/kW/year"]
+    assert "<dt>Variable O&amp;M</dt><dd>0.50</dd>" in html
+    assert "<dt>Annualised CAPEX</dt><dd>115.91</dd>" in html
+    assert "<dt>Fixed O&amp;M</dt><dd>30.00</dd>" in html
+    for cost in ("Fuel", "Carbon emissions", "CO₂ transport and storage"):
+        assert f"{cost}</dt>" not in html
+    active = app.session_state.studio_active
+    cashflows = app.session_state.studio_working.cases[active].result.annual_cashflows
+    assert "carbon_transport_storage_gbp" in cashflows
+    assert sum(cashflows["capital_gbp"]) > 0
+
+
+def test_unpriced_but_applicable_fuel_stays_visible(entrypoint):
+    app = _focus(entrypoint)
+    next(f for f in app.text_input if "All-year shift" in f.label).set_value("-100")
+    next(b for b in app.button if b.label == "Apply").click().run()
+    assert not app.exception
+    html = studio_html(app)
+    assert "<dt>Fuel</dt><dd>0.00</dd>" in html
+    assert "CO₂ transport and storage</dt>" not in html
