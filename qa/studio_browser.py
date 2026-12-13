@@ -17,6 +17,7 @@ from time import perf_counter
 from typing import Any
 
 from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from qa.studio_data import json_upload, sample_upload
 
@@ -140,8 +141,7 @@ def _open_focus(page: Page, url: str) -> None:
 
 
 def _no_wide_page(page: Page, width: int) -> None:
-    overflow = page.evaluate(
-        """() => {
+    offenders = """() => {
           const candidates = [
             document.documentElement,
             ...document.querySelectorAll('[data-testid="stAppViewContainer"], main')
@@ -151,7 +151,19 @@ def _no_wide_page(page: Page, width: int) -> None:
             .map(node => [node.tagName, node.dataset.testid, node.clientWidth,
                           node.scrollWidth]);
         }"""
-    )
+    # Native data grids resize in a ResizeObserver callback. Require a clean
+    # painted layout rather than measuring a stale desktop canvas mid-resize.
+    try:
+        page.wait_for_function(
+            f"() => innerWidth === {width} && ({offenders})().length === 0",
+            timeout=5000,
+        )
+    except PlaywrightTimeoutError:
+        overflow = page.evaluate(offenders)
+        raise AssertionError(
+            f"Page-level overflow at {width} CSS pixels: {overflow}"
+        ) from None
+    overflow = page.evaluate(offenders)
     assert not overflow, f"Page-level overflow at {width} CSS pixels: {overflow}"
 
 
@@ -265,8 +277,11 @@ def _matrix(page: Page) -> None:
     ).to_be_visible()
     expect(page.get_by_text("Selected-scenario comparison", exact=True)).to_be_visible()
     page.set_viewport_size({"width": 320, "height": 850})
+    tables = page.locator('[data-testid="stDataFrame"]')
+    before = tables.count()
     _text(page, "Show full scenario grid").click()
-    expect(page.locator('[data-testid="stDataFrame"]').first).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^Full scenario grid · £/MWh"))).to_be_visible()
+    expect(tables).to_have_count(before + 1)
     _no_wide_page(page, 320)
     page.set_viewport_size({"width": 1440, "height": 900})
 
