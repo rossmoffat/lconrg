@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 
-import pandas as pd
 import streamlit as st
 
 from lconrg.scenario import COST_LABELS
@@ -11,33 +10,7 @@ from .evaluation import ValidCase
 from .focus_metrics import focus_metrics, operating_years
 from .portfolio import CaseKey
 from .studio_finance import comparable
-
-
-def _currency(value: float | None, unit: str) -> str:
-    return "Not available" if value is None else f"£{value:,.2f}/{unit}"
-
-
-def _delta(value: float | None, base: float | None, unit: str) -> None:
-    if value is None or base is None:
-        st.caption("No comparable pricing-baseline movement.")
-    else:
-        difference = value - base
-        direction = (
-            "No movement" if abs(difference) < 0.005 else f"{difference:+,.2f} £/{unit}"
-        )
-        st.caption(f"{direction} vs pricing baseline")
-
-
-def _breakdown(parts: dict[str, float], unit: str) -> None:
-    st.dataframe(
-        pd.DataFrame(
-            [(name, value) for name, value in parts.items()],
-            columns=["Component", unit],
-        ),
-        column_config={unit: st.column_config.NumberColumn(format="%.4f")},
-        hide_index=True,
-        width="stretch",
-    )
+from .studio_style import breakdown, quote
 
 
 def render_readout(
@@ -52,71 +25,91 @@ def render_readout(
     if (
         st.session_state.pop("studio_sync_delivery", False)
         or "studio_delivery_period" not in st.session_state
+        or (selected is not None and selected not in years)
     ):
         st.session_state.studio_delivery_period = (
-            selected if selected in years else None
+            selected if selected in years else "average"
         )
-    if selected is not None and selected not in years:
-        st.session_state.studio_delivery_period = None
-    main, dispatch, fixed = st.columns([1.4, 1, 1], gap="medium")
-    dispatch_metric = dispatch.container()
-    with dispatch:
-        year = st.selectbox(
-            "Delivery period",
-            [None, *years],
-            format_func=lambda value: (
-                f"{years[0]}–{years[:6][-1]} weighted average"
-                if value is None
-                else str(value)
-            ),
-            key="studio_delivery_period",
-        )
-    st.session_state.studio_delivery_selection = year
-    current, anchor = focus_metrics(active, year), focus_metrics(pricing, year)
-    basis_ok = comparable(active, pricing)
-    with main:
-        st.metric("Whole-life cost · LCOE", _currency(current.lcoe, "MWh"))
-        _delta(current.lcoe, anchor.lcoe if basis_ok else None, "MWh")
-        st.caption("Per net MWh over the asset life.")
-        with st.expander("LCOE breakdown"):
-            _breakdown(
-                {
-                    COST_LABELS.get(str(name), str(name)): value
-                    for name, value in active.result.cost_breakdown_gbp_per_mwh.items()
-                },
-                "£/MWh net",
+    with st.container(key="studio_readout"):
+        main, dispatch, fixed = st.columns([1.16, 1, 1], gap=None)
+        dispatch_metric = dispatch.container()
+        with dispatch:
+            period = st.selectbox(
+                "Delivery period",
+                ["average", *years],
+                format_func=lambda value: (
+                    f"{years[0]}–{years[:6][-1] % 100:02d} avg."
+                    if value == "average" and len(years) > 1
+                    else (str(years[0]) if value == "average" else str(value))
+                ),
+                key="studio_delivery_period",
+                help="Average for the first six operating years, weighted by "
+                "discounted net generation. Or choose a single year.",
             )
-            if peer is not None and comparable(active, peer):
-                movement = current.lcoe - peer.result.lcoe_gbp_per_mwh
-                st.write(f"{movement:+,.2f} £/MWh vs pinned peer {label(peer.key)}.")
-            elif peer is not None:
-                st.caption(
-                    "Pinned peer delta withheld: financial conventions differ "
-                    "or are unconfirmed."
+        year = period if isinstance(period, int) else None
+        st.session_state.studio_delivery_selection = year
+        current, anchor = focus_metrics(active, year), focus_metrics(pricing, year)
+        basis_ok = comparable(active, pricing)
+        with main:
+            components = active.result.cost_breakdown_gbp_per_mwh
+            quote(
+                "Whole-life cost · LCOE",
+                current.lcoe,
+                "MWh",
+                anchor.lcoe if basis_ok else None,
+            )
+            st.html('<p class="studio-quote-context">Lifetime · per net MWh</p>')
+            with st.expander("LCOE breakdown"):
+                breakdown(
+                    {
+                        COST_LABELS.get(str(name), str(name)): value
+                        for name, value in components.items()
+                    },
+                    "Whole-life components · £/MWh net",
+                    stacked=True,
                 )
-    with dispatch_metric:
-        st.metric("Dispatch cost · SRMC", _currency(current.srmc, "MWh"))
-        _delta(current.srmc, anchor.srmc if basis_ok else None, "MWh")
-    with dispatch:
-        with st.expander("SRMC breakdown"):
-            if current.srmc is None:
-                st.info("No modeled generation for this delivery selection.")
-            else:
-                _breakdown(current.srmc_parts, "£/MWh net")
-            st.caption(
-                "Fuel, carbon, storage and variable O&M. Average uses discounted net "
-                "generation weights. A single year uses that year’s net generation. "
-                "Constant efficiency. Excludes start-up and no-load costs."
+                if peer is not None and comparable(active, peer):
+                    movement = current.lcoe - peer.result.lcoe_gbp_per_mwh
+                    st.write(
+                        f"{movement:+,.2f} £/MWh vs pinned peer {label(peer.key)}."
+                    )
+                elif peer is not None:
+                    st.caption(
+                        "Pinned peer delta withheld: financial conventions differ "
+                        "or are unconfirmed."
+                    )
+        with dispatch_metric:
+            quote(
+                "Dispatch cost · SRMC",
+                current.srmc,
+                "MWh",
+                anchor.srmc if basis_ok else None,
             )
-    with fixed:
-        st.metric("Annualised fixed cost", _currency(current.fixed, "kW/year"))
-        _delta(current.fixed, anchor.fixed if basis_ok else None, "kW/year")
-        with st.expander("Annualised fixed cost breakdown"):
-            _breakdown(current.fixed_parts, "£/kW/year")
-            st.caption(
-                "Discounted CAPEX and fixed O&M per discounted installed kW-year. "
-                "Not a firm capacity cost."
+        with dispatch:
+            with st.expander("SRMC breakdown"):
+                if current.srmc is None:
+                    st.info("No modeled generation for this delivery selection.")
+                else:
+                    breakdown(current.srmc_parts, "Variable costs · £/MWh net")
+                st.caption(
+                    "Fuel, carbon, storage and variable O&M. Average uses discounted "
+                    "net generation weights. A single year uses that year’s net "
+                    "generation. Constant efficiency; no start-up or no-load costs."
+                )
+        with fixed:
+            quote(
+                "Annualised fixed cost",
+                current.fixed,
+                "kW/year",
+                anchor.fixed if basis_ok else None,
             )
+            st.html('<p class="studio-quote-context">Per installed kW</p>')
+            with st.expander("Annualised fixed cost breakdown"):
+                breakdown(current.fixed_parts, "Annualised components · £/kW/year")
+                st.caption(
+                    "Discounted CAPEX and fixed O&M per discounted installed kW-year. "
+                    "Not a firm capacity cost."
+                )
 
 
 def render_calculation(active: ValidCase, pricing: ValidCase) -> None:

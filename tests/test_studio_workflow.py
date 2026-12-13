@@ -9,6 +9,7 @@ import pytest
 from lconrg_app.evaluation import ValidCase
 from lconrg_app.focus_examples import CCGT, ENGINES, REFERENCE, WIND
 from lconrg_app.portfolio import CaseKey, ScenarioId, TechnologyId
+from tests.studio_visual_helpers import quote_values, studio_quotes
 
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest
@@ -42,9 +43,7 @@ def _shift(app, value):
     )
     control.set_value(value)
     return (
-        next(button for button in app.button if button.label == "Apply all years")
-        .click()
-        .run()
+        next(button for button in app.button if button.label == "Apply").click().run()
     )
 
 
@@ -54,10 +53,10 @@ def _button(app, key):
 
 def test_shared_curve_then_case_load_undo_and_evidence(focus):
     scope = (CaseKey(CCGT, REFERENCE), CaseKey(ENGINES, REFERENCE))
-    assert focus.metric[0].value == "£86.79/MWh"
+    assert quote_values(focus)[0] == "£86.79/MWh"
     _shift(focus, "25")
     assert not focus.exception
-    assert focus.metric[0].value == "£98.53/MWh"
+    assert quote_values(focus)[0] == "£98.53/MWh"
     workspace = focus.session_state["studio_workspace"]
     assert workspace.current.changed_keys == scope
     wind_key = CaseKey(WIND, REFERENCE)
@@ -68,7 +67,7 @@ def test_shared_curve_then_case_load_undo_and_evidence(focus):
     _assumption(focus, "load")
     _shift(focus, "-20")
     assert not focus.exception
-    assert focus.metric[0].value == "£102.90/MWh"
+    assert quote_values(focus)[0] == "£102.90/MWh"
     assert workspace.current.changed_keys == scope[:1]
     assert "Pinned comparator: CCGT / Reference" in " ".join(
         entry.value for entry in focus.caption
@@ -96,15 +95,15 @@ def test_shared_curve_then_case_load_undo_and_evidence(focus):
     )
     assert not focus.exception
     _button(focus, "studio_undo")
-    assert focus.metric[0].value == "£98.53/MWh"
+    assert quote_values(focus)[0] == "£98.53/MWh"
 
 
 def test_bad_load_draft_preserves_revision_and_result(focus):
     _assumption(focus, "load")
     _shift(focus, "-100")
     assert not focus.exception
-    assert focus.metric[0].value == "£86.79/MWh"
-    assert "Working revision 0" in [entry.value for entry in focus.caption]
+    assert quote_values(focus)[0] == "£86.79/MWh"
+    assert any(entry.value.startswith("Working revision 0") for entry in focus.caption)
     assert any("Lifetime discounted generation" in item.value for item in focus.error)
 
 
@@ -155,7 +154,7 @@ def test_partial_import_requires_binding_and_explicit_clean_commit(focus):
     )
     _button(focus, "studio_stage_import")
     assert any("needs an explicit CSV binding" in item.value for item in focus.error)
-    assert focus.metric[0].value == "£86.79/MWh"
+    assert quote_values(focus)[0] == "£86.79/MWh"
     control = next(
         box
         for box in focus.selectbox
@@ -164,7 +163,7 @@ def test_partial_import_requires_binding_and_explicit_clean_commit(focus):
     control.select("gas.csv").run()
     _button(focus, "studio_stage_import")
     assert not focus.exception
-    assert focus.metric[0].value == "£86.79/MWh"
+    assert quote_values(focus)[0] == "£86.79/MWh"
     assert focus.button(key="studio_load_import").proto.disabled
     ready = next(m for m in focus.multiselect if m.label == "Ready cases to load")
     key = CaseKey(TechnologyId("demo-tech"), ScenarioId("central"))
@@ -191,7 +190,7 @@ def test_exact_year_entry_without_drag_and_rebase_undo(focus):
     _shift(focus, "25")
     active = CaseKey(CCGT, REFERENCE)
     workspace = focus.session_state["studio_workspace"]
-    assert focus.metric[0].value == "£98.53/MWh"
+    assert quote_values(focus)[0] == "£98.53/MWh"
     _button(focus, "studio_rebase")
     assert workspace.pricing_baseline.cases[
         active
@@ -204,18 +203,18 @@ def test_exact_year_entry_without_drag_and_rebase_undo(focus):
     ].effective_inputs.scenario.fuel_price_gbp_per_mwh
     assert values[2030] == 45.0 and values[2031] == 34.5
     _button(focus, "studio_undo")
-    assert focus.metric[0].value == "£98.53/MWh"
+    assert quote_values(focus)[0] == "£98.53/MWh"
     _button(focus, "studio_reset")
-    assert focus.metric[0].value == "£86.79/MWh"
+    assert quote_values(focus)[0] == "£86.79/MWh"
     _button(focus, "studio_undo")
-    assert focus.metric[0].value == "£98.53/MWh"
+    assert quote_values(focus)[0] == "£98.53/MWh"
     assert "Pinned comparator: CCGT / Reference" in " ".join(
         entry.value for entry in focus.caption
     )
 
 
 def test_native_metric_context_and_portable_recovery(focus):
-    labels = [metric.label for metric in focus.metric]
+    labels = [label for label, _ in studio_quotes(focus)]
     assert labels == [
         "Whole-life cost · LCOE",
         "Dispatch cost · SRMC",
@@ -231,14 +230,14 @@ def test_native_metric_context_and_portable_recovery(focus):
         str(Path(__file__).resolve().parents[1] / "streamlit_app.py")
     ).run()
     separate.toggle(key="studio_focus_enabled").set_value(True).run()
-    assert separate.metric[0].value == "£86.79/MWh"
+    assert quote_values(separate)[0] == "£86.79/MWh"
     assert "studio_draft_download" not in separate.session_state
     separate.file_uploader(key="studio_draft_upload").set_value(
         ("local-draft.json", raw, "application/json")
     ).run()
     _button(separate, "studio_restore_draft")
     assert not separate.exception
-    assert separate.metric[0].value == "£98.53/MWh"
+    assert quote_values(separate)[0] == "£98.53/MWh"
     assert separate.selectbox(key="studio_delivery_period").value == 2032
     assert next(r for r in separate.radio if r.label == "Assumption").value == "carbon"
     assert separate.button(key="studio_undo").proto.disabled

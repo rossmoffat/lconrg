@@ -22,6 +22,7 @@ from .revisions import (
     driver_values,
     input_terms,
 )
+from .studio_style import scope_chip
 
 Driver = Literal["gas", "carbon", "load"]
 _LABELS = {"gas": "Gas price", "carbon": "Carbon price", "load": "Load factor"}
@@ -53,9 +54,20 @@ def _chart(
         alt.Chart(source)
         .mark_line(point=len(working) <= 8)
         .encode(
-            x=alt.X("Year:O", axis=alt.Axis(labelAngle=0, labelOverlap=True)),
+            x=alt.X(
+                "Year:Q",
+                scale=alt.Scale(zero=False, nice=False),
+                axis=alt.Axis(labelAngle=0, labelOverlap=True, format="d", tickCount=6),
+            ),
             y=alt.Y("Value:Q", title=_UNITS[driver], scale=alt.Scale(zero=False)),
-            color=alt.Color("Curve:N"),
+            color=alt.Color(
+                "Curve:N",
+                scale=alt.Scale(
+                    domain=["Pricing baseline", "Working"],
+                    range=["#718d7f", "#13654f"],
+                ),
+                legend=alt.Legend(title=None, orient="bottom"),
+            ),
             strokeDash=alt.StrokeDash(
                 "Curve:N",
                 scale=alt.Scale(
@@ -63,13 +75,28 @@ def _chart(
                 ),
                 legend=None,
             ),
-            tooltip=["Year:O", "Curve:N", alt.Tooltip("Value:Q", format=",.2f")],
+            tooltip=[
+                alt.Tooltip("Year:Q", format="d"),
+                "Curve:N",
+                alt.Tooltip("Value:Q", format=",.2f"),
+            ],
         )
+        .properties(height=142, background="transparent")
+        .configure_axis(
+            gridColor="#cbd6cd",
+            labelColor="#4f635b",
+            titleColor="#4f635b",
+            domain=False,
+            tickColor="#cbd6cd",
+            labelLimit=84,
+        )
+        .configure_legend(labelColor="#4f635b")
+        .configure_view(stroke=None)
     )
     if "width" in signature(st.altair_chart).parameters:
-        st.altair_chart(chart, width="stretch")
+        st.altair_chart(chart, width="stretch", theme=None)
     else:
-        st.altair_chart(chart, use_container_width=True)
+        st.altair_chart(chart, use_container_width=True, theme=None)
     frame = source.pivot(index="Year", columns="Curve", values="Value")
     with st.expander("Annual values table"):
         st.dataframe(frame, width="stretch")
@@ -82,13 +109,19 @@ def _all_years(
     apply: Callable[[Edit], None],
 ) -> None:
     with st.form(key=f"{key}_all_years", border=False):
-        value = st.text_input(
-            f"All-year shift (%) · {_LABELS[driver]}",
-            placeholder="e.g. 35 or -10",
-            help="Scales every year of the locked pricing baseline, replacing "
-            "any exact-year overrides. 35 means 35% above baseline.",
+        input_col, button_col = st.columns(
+            [2, 1], gap="small", vertical_alignment="bottom"
         )
-        if st.form_submit_button("Apply all years", type="primary"):
+        with input_col:
+            value = st.text_input(
+                f"All-year shift (%) · {_LABELS[driver]}",
+                placeholder="e.g. +10 or -15",
+                help="Scales every year of the locked pricing baseline, replacing "
+                "any exact-year overrides. 35 means 35% above baseline.",
+            )
+        with button_col:
+            submitted = st.form_submit_button("Apply", type="primary")
+        if submitted:
             try:
                 percentage = float(value)
                 if not isfinite(percentage) or percentage < -100:
@@ -149,7 +182,6 @@ def render_workbench(
     apply: Callable[[Edit], None],
 ) -> None:
     """Edit one driver and show its pricing baseline and current annual profile."""
-    st.subheader("Edit assumptions")
     if not isinstance(active, ValidCase):
         return
     available: tuple[Driver, ...] = (
@@ -165,33 +197,37 @@ def render_workbench(
         st.session_state[driver_key] = (
             preferred if preferred in available else available[0]
         )
-    driver = st.radio(
-        "Assumption",
-        available,
-        format_func=_LABELS.__getitem__,
-        horizontal=True,
-        key=driver_key,
-    )
+    with st.container(key="studio_drivers"):
+        driver = st.radio(
+            "Assumption",
+            available,
+            format_func=_LABELS.__getitem__,
+            horizontal=True,
+            key=driver_key,
+            label_visibility="collapsed",
+        )
     st.session_state.studio_active_driver = driver
     before = driver_values(baseline.effective_inputs, driver)
     current = driver_values(active.effective_inputs, driver)
     scale = 100 if driver == "load" else 1
-    st.caption(
-        f"Pricing baseline {_readout(before, scale=scale)} · "
-        f"Working {_readout(current, scale=scale)} {_UNITS[driver]}."
-    )
-    if driver == "load":
-        st.info(f"Case only · {label(active.key)}.")
-    else:
-        names = ", ".join(label(pair) for pair in fuelled_pairs)
-        mode, year = input_terms(active.effective_inputs, _FIELDS[driver])
-        term = f"{mode} {year}" if year is not None else mode
-        st.info(f"Shared · {names}. Selected input terms: {term}.")
-        st.caption("Exact prices affect only cases operating in that calendar year.")
-    identity = f"studio_edit_{identity}_{driver}_{revision.number}"
-    edit_all, edit_year = st.tabs(["All years", "Exact year"])
-    with edit_all:
+    with st.container(key="studio_driver_layout"):
+        editor, figure = st.columns([1, 1.45], gap="small")
+    with editor:
+        st.caption(
+            f"Pricing baseline {_readout(before, scale=scale)} · "
+            f"Working {_readout(current, scale=scale)} {_UNITS[driver]}."
+        )
+        if driver == "load":
+            scope_chip(f"Case only · {label(active.key)}.")
+        else:
+            names = ", ".join(label(pair) for pair in fuelled_pairs)
+            mode, year = input_terms(active.effective_inputs, _FIELDS[driver])
+            term = f"{mode} {year}" if year is not None else mode
+            scope_chip(f"Shared · {names}.")
+            st.caption(f"{term.capitalize()} · Exact edits affect the selected year.")
+        identity = f"studio_edit_{identity}_{driver}_{revision.number}"
         _all_years(driver, active, identity, apply)
-    with edit_year:
+    with figure:
+        _chart(before, current, driver)
+    with st.expander("Edit individual years"):
         _year(driver, active, current, identity, apply)
-    _chart(before, current, driver)
