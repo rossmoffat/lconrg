@@ -37,7 +37,11 @@ def mount_focus(data: dict[str, Any]) -> object:
     # Isolation defaults to true on both 1.51 and the locked Streamlit.
     draw = st.components.v2.component(
         "lconrg_focus",
-        html='<div class="focus-widget"></div>',
+        html=(
+            '<div class="focus-widget"></div>'
+            '<p class="focus-announcement" role="status" aria-live="polite" '
+            'aria-atomic="true"></p>'
+        ),
         css=(_ASSETS / "focus.css").read_text(encoding="utf-8"),
         js=(_ASSETS / "focus.js").read_text(encoding="utf-8"),
     )

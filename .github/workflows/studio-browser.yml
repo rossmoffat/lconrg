@@ -67,6 +67,20 @@ jobs:
             --retry-delay 1 http://127.0.0.1:8502/_stcore/health
           uv run "${args[@]}" python -m qa.studio_browser smoke \
             --browser "$BROWSER_ENGINE" --out studio-qa-artifacts
+      - name: Check 400% Chromium tab zoom
+        if: matrix.browser == 'chromium' && matrix.streamlit == 'locked'
+        shell: bash
+        run: |
+          args=(--locked --group app --with "$PLAYWRIGHT_SPEC")
+          uv run "${args[@]}" python -m streamlit run streamlit_app.py \
+            --server.address=127.0.0.1 --server.port=8502 --server.headless=true \
+            --server.fileWatcherType=none --browser.gatherUsageStats=false \
+            >studio-qa-artifacts/zoom-streamlit.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --silent --show-error --fail --retry 45 --retry-connrefused \
+            --retry-delay 1 http://127.0.0.1:8502/_stcore/health
+          uv run "${args[@]}" python -m qa.studio_zoom --out studio-qa-artifacts
       - name: Store smoke report or failure trace
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

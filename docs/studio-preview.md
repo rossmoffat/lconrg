@@ -20,12 +20,14 @@ Studio's working state is not a shared or durable account workspace.
 
 1. Open **Focus**. Select the CCGT in the Reference scenario and pin it as the
    comparator. The synthetic base case is **£86.79/MWh**.
-2. In **Edit assumptions**, set **Gas curve multiplier (%)** to **125%**.
-   This increases the loaded gas curve by 25% for the two gas-fired cases in
-   Reference, not wind or other scenarios. The CCGT moves to **£98.53/MWh**.
-3. Set the selected CCGT operating load factor to **48%**. This is a share of
-   available hours and affects only that case. Its LCOE moves to **£102.90/MWh**
-   while the pin stays at **£86.79/MWh**.
+2. Under **Edit assumptions**, select **Gas price**, enter **+25** in
+   **All-year shift (%)**, and apply. This increases the locked baseline gas
+   curve by 25% for the two fuelled cases in Reference, not for wind or other
+   scenarios. The CCGT moves to **£98.53/MWh**.
+3. Select **Load factor**, enter **-20** in **All-year shift (%)**,
+   and apply. This moves the CCGT from 60% to 48% of available hours without
+   changing the other cases. Its LCOE moves to **£102.90/MWh** while the pinned
+   peer stays at **£86.79/MWh**.
 4. Open the evidence below the comparison to check the gas curve, cost
    breakdown and annual ledger. Discounted costs fell from approximately
    £3.10bn to £2.94bn after both edits, but discounted generation fell further

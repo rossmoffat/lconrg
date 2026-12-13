@@ -34,12 +34,10 @@ TIMING = """
   const surface = target.getRootNode();
   const signalled = node => node.getClientRects().length > 0 &&
       getComputedStyle(node).visibility === "visible";
-  const status = () =>
-      Boolean(surface.querySelector('.focus-widget[aria-busy="true"]')) ||
-      Array.from(document.querySelectorAll(
-      '[data-testid="stStatusWidget"], [role="status"]'))
-      .some(node => signalled(node) &&
-          /running|applying|updating/i.test(node.textContent));
+  const status = () => {
+      const pending = surface.querySelector('[data-pending]');
+      return pending && signalled(pending);
+  };
   const observer = new MutationObserver(check);
   function stop() {
       observing = false;
@@ -61,20 +59,21 @@ TIMING = """
           `(?:^|\\n)Working revision ${targetRevision}(?:$| ·|\\n)`
       ).test(document.body.innerText);
       const didUpdate = metric && metric !== initialMetric && revision;
-      if (ack === null && (status() || didUpdate)) {
-          const kind = status() ? "busy_status" : "revision_visible";
-          ack = {kind};
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-              ack.ms = performance.now() - started;
-          }));
+      if (ack === null && status()) {
+          requestAnimationFrame(() => {
+              if (ack === null && status()) {
+                  ack = {ms: performance.now() - started, kind: "busy_status"};
+              }
+          });
       }
       if (didUpdate) {
           stop();
           requestAnimationFrame(() => requestAnimationFrame(() => {
+              const elapsed = performance.now() - started;
               window.__studioQA.result = {
-                  ack_ms: ack.ms, ack_kind: ack.kind,
-                  metric_ms: performance.now() - started,
-                  metric, revision: targetRevision
+                  ack_ms: ack?.ms ?? elapsed,
+                  ack_kind: ack?.kind ?? "revision_visible",
+                  metric_ms: elapsed, metric, revision: targetRevision
               };
           }));
       }
@@ -222,6 +221,10 @@ def _exercise_edits(page: Page) -> dict[str, int]:
     _edit(page, "Gas price", "+25")
     _wait_for_metric(page, "98.53")
     assert _revision(page) == base + 1
+    expect(page.locator(".focus-announcement")).to_have_text(
+        f"Working revision {base + 1}. Whole-life cost 98.53 pounds per megawatt-hour."
+    )
+    assert page.locator(".focus-announcement").get_attribute("aria-live") == "polite"
     _select_driver(page, "Load factor")
     _edit(page, "Load factor", "-20")
     _wait_for_metric(page, "102.90")
@@ -275,6 +278,14 @@ def _component_controls(page: Page) -> None:
     _button(page, "Undo last edit").click()
     _wait_for_metric(page, "98.53")
     _text(page, "Edit individual years").click()
+    _text(page, "Annual values table").click()
+    expect(
+        page.locator('details[data-detail="annual"]').get_by_role("table")
+    ).to_be_visible()
+    expect(
+        page.get_by_role("img", name=re.compile("working and pricing baseline"))
+    ).to_be_visible()
+    _text(page, "Annual values table").click()
 
 
 def _upload_and_recover(page: Page) -> None:
@@ -580,6 +591,8 @@ def _timed_edit(page: Page, driver: str, value: str) -> dict[str, Any]:
     expect(
         page.get_by_role("heading", name=re.compile(r"^Generation cost · "))
     ).to_be_visible()
+    selected = page.locator(".studio-field .selected strong")
+    expect(selected).to_have_text(result["metric"].split("£", 1)[0].strip())
     return result
 
 

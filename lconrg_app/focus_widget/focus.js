@@ -137,7 +137,10 @@ function editor(data, open, send, savedYear, savedShift) {
   const driver = data.drivers[data.driver];
   const panel = node("section", {class: "studio-editor", "aria-labelledby": "assumptions"},
     node("div", {class: "editor-head"}, node("h2", {id: "assumptions"}, "Edit assumptions"),
-      button("Undo last edit", "undo", () => send("undo"))));
+      node("div", {class: "editor-actions"},
+        node("span", {class: "pending-message", "data-pending": "", "aria-hidden": "true"},
+          "Updating…"),
+        button("Undo last edit", "undo", () => send("undo")))));
   panel.querySelector("button").disabled = !data.undo;
   if (data.error) panel.append(node("p", {role: "alert", class: "error"}, data.error));
   if (!driver) return panel;
@@ -228,7 +231,7 @@ export default function render({data, parentElement, setTriggerValue}) {
   const send = (kind, details = {}) => {
     if (state.pending) return;
     const nonce = `${Date.now()}-${Math.random()}`;
-    state.pending = {nonce, focus: root.getRootNode().activeElement?.dataset?.focus};
+    state.pending = {nonce, kind, focus: root.getRootNode().activeElement?.dataset?.focus};
     root.setAttribute("aria-busy", "true");
     for (const control of root.querySelectorAll("button, select, input[type=radio]")) {
       control.disabled = true;
@@ -244,6 +247,15 @@ export default function render({data, parentElement, setTriggerValue}) {
     node("div", {class: "workspace"}, editor(data, open, send, year, typedShift), comparison(data)),
   ].filter(el => el !== null));
   root.setAttribute("aria-busy", state.pending ? "true" : "false");
+  const live = parentElement.querySelector(".focus-announcement");
+  if (!sameCase && live) live.textContent = "";
+  if (sameCase && live && prev.pending && prev.pending.nonce === data.ack
+      && !data.error && ["shift", "year", "undo"].includes(prev.pending.kind)) {
+    const quote = data.quotes[0];
+    live.textContent = quote
+      ? `Working revision ${data.context[3]}. Whole-life cost ${money(quote.value)} pounds per megawatt-hour.`
+      : `Working revision ${data.context[3]}.`;
+  }
   if (activeKey && (active === document.body || root.contains(active) || !active || active.isConnected === false)) {
     [...root.querySelectorAll("[data-focus]")].find(el => el.dataset.focus === activeKey)
       ?.focus({preventScroll: true});
