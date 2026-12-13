@@ -300,7 +300,11 @@ Focus Studio: editable costs and local drafts
 --------------------------------------------
 
 Open the **Try Focus preview** toggle in the Streamlit app. Classic remains the
-default and is unchanged. Focus reads three measures from the same calculation:
+default and is unchanged. Studio's cost readout, assumptions editor and
+comparison rail share an isolated Streamlit Components v2 widget (Streamlit
+1.51 or newer). The other views, file intake and evidence use Streamlit's
+native controls. The browser draws the chart and sends edit requests; Python
+validates them, owns revisions and computes all three measures:
 
 * Whole-life LCOE is discounted lifetime cost divided by discounted net MWh.
 * Dispatch SRMC uses modeled fuel, carbon, carbon transport and storage, and

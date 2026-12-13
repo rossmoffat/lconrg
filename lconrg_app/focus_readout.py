@@ -1,16 +1,16 @@
 """Native Streamlit readout and evidence for the three Focus costs."""
 
 from collections.abc import Callable
+from typing import Any
 
 import streamlit as st
 
 from lconrg.scenario import COST_LABELS
 
 from .evaluation import ValidCase
-from .focus_metrics import focus_metrics, operating_years
+from .focus_metrics import focus_metrics
 from .portfolio import CaseKey
 from .studio_finance import comparable
-from .studio_style import breakdown, quote
 
 
 def _inapplicable_costs(active: ValidCase, known_unfuelled: bool) -> set[str]:
@@ -27,114 +27,104 @@ def _inapplicable_costs(active: ValidCase, known_unfuelled: bool) -> set[str]:
     return result
 
 
-def render_readout(
+def cost_payload(
     active: ValidCase,
     pricing: ValidCase,
     peer: ValidCase | None,
     label: Callable[[CaseKey], str],
+    year: int | None,
     *,
     known_unfuelled: bool = False,
-) -> None:
-    """Provide the LCOE-first native readout and consistent cost breakdowns."""
+) -> list[dict[str, Any]]:
+    """Prepare the three readouts from a single Python ledger."""
     omitted = _inapplicable_costs(active, known_unfuelled)
     omitted_labels = {COST_LABELS[cost] for cost in omitted}
-    years = operating_years(active)
-    selected = st.session_state.get("studio_delivery_selection")
-    if (
-        st.session_state.pop("studio_sync_delivery", False)
-        or "studio_delivery_period" not in st.session_state
-        or (selected is not None and selected not in years)
-    ):
-        st.session_state.studio_delivery_period = (
-            selected if selected in years else "average"
-        )
-    with st.container(key="studio_readout"):
-        main, dispatch, fixed = st.columns([1.16, 1, 1], gap=None)
-        dispatch_metric = dispatch.container()
-        with dispatch:
-            period = st.selectbox(
-                "Delivery period",
-                ["average", *years],
-                format_func=lambda value: (
-                    f"{years[0]}–{years[:6][-1] % 100:02d} avg."
-                    if value == "average" and len(years) > 1
-                    else (str(years[0]) if value == "average" else str(value))
-                ),
-                key="studio_delivery_period",
-                help="Average for the first six operating years, weighted by "
-                "discounted net generation. Or choose a single year.",
+    current, baseline = focus_metrics(active, year), focus_metrics(pricing, year)
+    basis_ok = comparable(active, pricing)
+    peer_note = ""
+    if peer is not None:
+        if comparable(active, peer):
+            movement = current.lcoe - peer.result.lcoe_gbp_per_mwh
+            peer_note = f"{movement:+,.2f} £/MWh vs pinned peer {label(peer.key)}."
+        else:
+            peer_note = (
+                "Pinned peer delta withheld: financial conventions differ "
+                "or are unconfirmed."
             )
-        year = period if isinstance(period, int) else None
-        st.session_state.studio_delivery_selection = year
-        current, anchor = focus_metrics(active, year), focus_metrics(pricing, year)
-        basis_ok = comparable(active, pricing)
-        with main:
-            components = active.result.cost_breakdown_gbp_per_mwh
-            quote(
-                "Whole-life cost · LCOE",
-                current.lcoe,
-                "MWh",
-                anchor.lcoe if basis_ok else None,
-            )
-            st.html('<p class="studio-quote-context">Lifetime · per net MWh</p>')
-            with st.expander("LCOE breakdown"):
-                breakdown(
-                    {
-                        COST_LABELS.get(str(name), str(name)): value
-                        for name, value in components.items()
-                        if name not in omitted or value != 0
-                    },
-                    "Whole-life components · £/MWh net",
-                    stacked=True,
-                )
-                if peer is not None and comparable(active, peer):
-                    movement = current.lcoe - peer.result.lcoe_gbp_per_mwh
-                    st.write(
-                        f"{movement:+,.2f} £/MWh vs pinned peer {label(peer.key)}."
-                    )
-                elif peer is not None:
-                    st.caption(
-                        "Pinned peer delta withheld: financial conventions differ "
-                        "or are unconfirmed."
-                    )
-        with dispatch_metric:
-            quote(
-                "Dispatch cost · SRMC",
-                current.srmc,
-                "MWh",
-                anchor.srmc if basis_ok else None,
-            )
-        with dispatch:
-            with st.expander("SRMC breakdown"):
-                if current.srmc is None:
-                    st.info("No modeled generation for this delivery selection.")
-                else:
-                    breakdown(
-                        {
-                            name: value
-                            for name, value in current.srmc_parts.items()
-                            if name not in omitted_labels or value != 0
-                        },
-                        "Variable costs · £/MWh net",
-                    )
-                st.caption(
-                    "The average is weighted by discounted net generation. "
-                    "Uses constant efficiency and excludes start-up and no-load costs."
-                )
-        with fixed:
-            quote(
-                "Annualised fixed cost",
-                current.fixed,
-                "kW/year",
-                anchor.fixed if basis_ok else None,
-            )
-            st.html('<p class="studio-quote-context">Per installed kW</p>')
-            with st.expander("Annualised fixed cost breakdown"):
-                breakdown(current.fixed_parts, "Annualised components · £/kW/year")
-                st.caption(
-                    "Discounted CAPEX and fixed O&M per discounted installed kW-year. "
-                    "Not a firm capacity cost."
-                )
+    return [
+        _quote(
+            "Whole-life cost · LCOE",
+            current.lcoe,
+            baseline.lcoe if basis_ok else None,
+            "£/MWh",
+            "Lifetime · per net MWh",
+            "LCOE breakdown",
+            "Whole-life components · £/MWh net",
+            {
+                COST_LABELS.get(str(name), str(name)): value
+                for name, value in active.result.cost_breakdown_gbp_per_mwh.items()
+                if name not in omitted or value != 0
+            },
+            peer_note,
+        ),
+        _quote(
+            "Dispatch cost · SRMC",
+            current.srmc,
+            baseline.srmc if basis_ok else None,
+            "£/MWh",
+            "",
+            "SRMC breakdown",
+            "Variable costs · £/MWh net",
+            {
+                name: value
+                for name, value in current.srmc_parts.items()
+                if name not in omitted_labels or value != 0
+            },
+            (
+                "No modeled generation for this delivery selection."
+                if current.srmc is None
+                else "The average is weighted by discounted net generation. "
+                "Uses constant efficiency and excludes start-up and no-load costs."
+            ),
+        ),
+        _quote(
+            "Annualised fixed cost",
+            current.fixed,
+            baseline.fixed if basis_ok else None,
+            "£/kW/year",
+            "Per installed kW",
+            "Annualised fixed cost breakdown",
+            "Annualised components · £/kW/year",
+            current.fixed_parts,
+            "Discounted CAPEX and fixed O&M per discounted installed kW-year. "
+            "Not a firm capacity cost.",
+        ),
+    ]
+
+
+def _quote(
+    label: str,
+    value: float | None,
+    baseline: float | None,
+    unit: str,
+    context: str,
+    fold: str,
+    basis: str,
+    parts: dict[str, float],
+    note: str,
+) -> dict[str, Any]:
+    delta = value - baseline if value is not None and baseline is not None else None
+    return dict(
+        label=label,
+        value=value,
+        delta=delta,
+        unit=unit,
+        context=context,
+        fold=fold,
+        basis=basis,
+        parts=list(parts.items()),
+        note=note,
+    )
 
 
 def render_calculation(active: ValidCase, pricing: ValidCase) -> None:
