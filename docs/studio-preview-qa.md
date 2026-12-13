@@ -112,7 +112,14 @@ The visible-acknowledgment target passed. The 250 ms active-result target
 did **not** pass in either scope. Keep Focus opt-in. For the next measurement,
 separate the Python computation time from transport, rerender and paint on an
 otherwise idle runner before choosing where to optimise. No claim is made
-about a first-time assumption edit, a real iPhone, or a remote session.
+about a first-time edit through the browser, a real iPhone, or a remote session.
+
+A separate process-level check timed only Python's `Workspace.apply` on the
+same fixture (50 edits per scope after warm-up, no browser or evidence render).
+With repeat values, p95 was 0.25 ms case-only and 1.18 ms shared. With 50
+distinct values, p95 was 8.86 ms case-only and 71.56 ms shared. This does not
+identify the precise browser bottleneck, but it makes the Streamlit rerun and
+render path a better first place to investigate than rewriting the calculator.
 
 The browser smoke test also asserts a persistent polite announcement after
 a successful edit and verifies access to the annual-values table. This
@@ -135,6 +142,27 @@ comparison row and evidence revision. The cold staged import took 529.95 ms
 server-side, and browser navigation to the seeded marker took 2,860.29 ms.
 Neither target was met in this observation. Check first-time inputs and rerun
 on a controlled runner before a default switch or a latency claim.
+
+## Classic parity and rollout decision
+
+A feature can be available through a case file without being editable in the
+Studio interface. Keep those distinctions visible when considering rollout.
+
+| Workflow | Classic | Focus preview | Rollout implication |
+| --- | --- | --- | --- |
+| Exact edits and sliders | Paired sliders and exact fields | Signed all-year and exact-year edits for gas, carbon and load; no general slider replacement | Assess the workflow change with analysts before replacing Classic. |
+| Annual inputs and forecasts | Direct annual-profile CSVs and optional market forecast | Annual inputs in a case JSON; explicitly bind a market CSV at import | Keep Classic for direct annual-profile uploads unless there is an agreed replacement. |
+| Plant, finance and capital timing | Edit plant/finance assumptions and annual capital spend in-app | Loaded inputs are inspectable; change these inputs in the case file and re-import | Material gap for building a scenario from scratch in the browser. |
+| Maintenance, decommissioning and residual value | Add, edit or remove a dated lifecycle schedule in-app | Supported by the engine and imported case, but no in-app lifecycle schedule editor | Material gap for adjusting lifecycle spend in the browser. |
+| Compare and export | A separately editable second case; annual cashflow CSV | Portfolio comparison, locked pricing baseline and independent pinned peer; revision-specific cashflows and frozen Brief | Both workflows exist, but Studio does not reproduce the inline second-case form. |
+| Signed prices | Exact signed price inputs | Signed exact-year gas/carbon prices are supported for eligible fuelled cases; load remains bounded | Retain signed price and edit-scope regression coverage. |
+
+**Decision: leave Classic as the default.** The unresolved browser-editing
+gaps, failed active-result timing gate, and pending manual accessibility and
+device checks mean this is not a cutover recommendation. Record any explicitly
+approved deferrals and get maintainer sign-off before changing the default.
+The fallback remains the same launch command and opt-in toggle. No PyPI
+release, tag, or version bump is part of this review.
 
 ## Before enabling Studio by default
 

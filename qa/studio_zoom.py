@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from math import isclose
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -43,9 +44,10 @@ def main() -> None:
         context = playwright.chromium.launch_persistent_context(
             str(root / "profile"),
             channel="chromium",
-            viewport={"width": 1280, "height": 900},
+            no_viewport=True,
             ignore_default_args=["--disable-extensions"],
             args=[
+                "--window-size=1280,900",
                 f"--disable-extensions-except={extension}",
                 f"--load-extension={extension}",
             ],
@@ -53,6 +55,11 @@ def main() -> None:
         page = context.pages[0]
         try:
             _open_focus(page, args.base_url)
+            initial = page.evaluate(
+                "() => ({width: innerWidth, pixelRatio: devicePixelRatio})"
+            )
+            if not 1200 <= initial["width"] <= 1280:
+                raise AssertionError(f"Unexpected desktop starting viewport: {initial}")
             worker = (
                 context.service_workers[0]
                 if context.service_workers
@@ -67,13 +74,16 @@ def main() -> None:
                 }""",
                 f"{location.scheme}://{location.netloc}",
             )
-            if factor != 4:
+            if not isclose(factor, 4):
                 raise AssertionError(f"Expected 400% tab zoom, got {factor}.")
             page.wait_for_function(
-                "window.innerWidth === 320 && window.devicePixelRatio === 4",
+                """({width, pixelRatio}) => Math.abs(innerWidth - width / 4) <= 1
+                  && Math.abs(devicePixelRatio - 4 * pixelRatio) < 1e-6""",
+                arg=initial,
                 timeout=10_000,
             )
-            _no_wide_page(page, 320)
+            css_width = page.evaluate("innerWidth")
+            _no_wide_page(page, css_width)
             shift = _shift_field(page, "Gas price")
             shift.focus()
             expect(shift).to_be_in_viewport()
@@ -89,7 +99,13 @@ def main() -> None:
                 )
             page.screenshot(path=args.out / "zoom-400.png")
             (args.out / "zoom-400.json").write_text(
-                json.dumps({"tab_zoom": factor, "css_viewport_width": 320}),
+                json.dumps(
+                    {
+                        "tab_zoom": round(factor, 6),
+                        "initial_viewport_width": initial["width"],
+                        "css_viewport_width": css_width,
+                    }
+                ),
                 encoding="utf-8",
             )
         except Exception:
