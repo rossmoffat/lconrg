@@ -150,3 +150,73 @@ def test_wizard_capital_years_use_shared_limits(schedule):
 
     with pytest.raises(click.BadParameter, match="from 1800 to 2400"):
         _capital_schedule(schedule)
+
+
+def test_run_rejects_outlying_spend_before_allocating_years(tmp_path, monkeypatch):
+    def unexpected_year_index(*args, **kwargs):
+        pytest.fail("RangeIndex was constructed before validating the combined span.")
+
+    runner = CliRunner()
+    data = json.loads(runner.invoke(main, ["example"]).stdout)
+    data["plant"]["decommissioning_gbp"] = {"3030": 1}
+    case = tmp_path / "overlong.json"
+    case.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr("lconrg.scenario.pd.RangeIndex", unexpected_year_index)
+
+    result = runner.invoke(main, ["run", str(case)])
+    assert result.exit_code == 1
+    assert "Error:" in result.output
+    assert "Ledger spans 2028 to 3030" in result.output
+    assert "Check the spending years and plant lifetime." in result.output
+    assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize(
+    "field", ["major_maintenance_gbp", "decommissioning_gbp", "residual_value_gbp"]
+)
+@pytest.mark.parametrize(
+    ("schedule", "expected"),
+    [
+        (1000, "must be a year-to-amount object"),
+        (None, "must be a year-to-amount object"),
+        ([1000], "must be a year-to-amount object"),
+        ({"not-a-year": 1000}, "must map integer years to amounts"),
+        ({"2032": "1000"}, "for 2032 must be a finite number"),
+    ],
+)
+def test_run_rejects_malformed_whole_life_schedules(
+    tmp_path, field, schedule, expected
+):
+    runner = CliRunner()
+    data = json.loads(runner.invoke(main, ["example"]).stdout)
+    data["plant"][field] = schedule
+    case = tmp_path / "malformed.json"
+    case.write_text(json.dumps(data), encoding="utf-8")
+
+    result = runner.invoke(main, ["run", str(case)])
+    assert result.exit_code == 1
+    assert "Error:" in result.output
+    assert f"{field} {expected}" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_run_keeps_valid_whole_life_costs_after_operations(tmp_path):
+    runner = CliRunner()
+    data = json.loads(runner.invoke(main, ["example"]).stdout)
+    data["plant"].update(
+        major_maintenance_gbp={"2032": 11},
+        decommissioning_gbp={"2058": 22},
+        residual_value_gbp={"2058": 33},
+    )
+    case = tmp_path / "whole-life.json"
+    case.write_text(json.dumps(data), encoding="utf-8")
+    csv = tmp_path / "whole-life.csv"
+
+    result = runner.invoke(main, ["run", str(case), "--csv", str(csv), "--json"])
+    assert result.exit_code == 0, result.output
+    ledger = pd.read_csv(csv).set_index("year")
+    assert ledger.index.min() == 2028
+    assert ledger.loc[2032, "major_maintenance_gbp"] == 11
+    assert ledger.loc[2058, "decommissioning_gbp"] == 22
+    assert ledger.loc[2058, "residual_value_gbp"] == -33
+    assert ledger.loc[2058, "generation_mwh"] == 0

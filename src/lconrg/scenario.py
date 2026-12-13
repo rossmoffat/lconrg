@@ -60,6 +60,7 @@ COST_LABELS = {
 # Year range accepted by the CLI and app inputs. The calculation accepts any year.
 MIN_YEAR = 1800
 MAX_YEAR = 2400
+_MAX_LEDGER_YEARS = 1000
 MONETARY_INPUTS.update({name: name for name in LIFECYCLE_COSTS})
 
 
@@ -176,6 +177,8 @@ def _number(value: float, label: str) -> float:
 
 
 def _dated_values(profile: YearMapping | pd.Series, label: str) -> dict[int, float]:
+    if not isinstance(profile, (Mapping, pd.Series)):
+        raise ValueError(f"{label} must be a year-to-amount object.")
     values = {}
     for key, value in profile.items():
         year = _year(key)
@@ -278,16 +281,24 @@ def _ledger_years(
     capital: dict[int, float],
     lifecycle: dict[str, dict[int, float]],
 ) -> pd.RangeIndex:
-    spending_years = set(capital).union(
-        *(amounts.keys() for amounts in lifecycle.values())
-    )
-    first_year = min(spending_years, default=start_year)
-    last_year = max(spending_years, default=start_year)
-    return pd.RangeIndex(
-        min(start_year, first_year),
-        max(start_year + lifetime, last_year + 1),
-        name="year",
-    )
+    if lifetime > _MAX_LEDGER_YEARS:
+        raise ValueError(
+            f"Lifetime of {lifetime:,} years exceeds the maximum ledger span "
+            f"of {_MAX_LEDGER_YEARS:,} years. Check lifetime_years."
+        )
+    first_year, last_year = start_year, start_year + lifetime - 1
+    for schedule in (capital, *lifecycle.values()):
+        if schedule:
+            first_year = min(first_year, min(schedule))
+            last_year = max(last_year, max(schedule))
+    span = last_year - first_year + 1
+    if span > _MAX_LEDGER_YEARS:
+        raise ValueError(
+            f"Ledger spans {first_year} to {last_year} ({span:,} years); "
+            f"the maximum is {_MAX_LEDGER_YEARS:,} years. "
+            "Check the spending years and plant lifetime."
+        )
+    return pd.RangeIndex(first_year, last_year + 1, name="year")
 
 
 def _operating_costs(
@@ -409,9 +420,9 @@ def _build_ledger(
 ) -> pd.DataFrame:
     inputs = _validate_plant_and_finance(plant, financial)
     start_year, lifetime = inputs.start_year, inputs.lifetime
-    operating_years = pd.RangeIndex(start_year, start_year + lifetime, name="year")
     capital, lifecycle = _lifecycle_schedules(plant)
     ledger_years = _ledger_years(start_year, lifetime, capital, lifecycle)
+    operating_years = pd.RangeIndex(start_year, start_year + lifetime, name="year")
     production, operating_costs = _operating_costs(
         plant, scenario, inputs, operating_years
     )
@@ -451,6 +462,7 @@ def calculate_lcoe(
     Years before the base year are compounded forward. Capital is allocated
     across producing years in proportion to discounted generation, as are
     operating costs from idle years. Annual LCOE is undefined in idle years.
+    The combined operating and spending window must not exceed 1,000 years.
     """
     ledger = _build_ledger(plant, scenario, financial)
     discount = ledger.discount_factor
