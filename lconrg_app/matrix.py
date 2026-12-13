@@ -1,4 +1,4 @@
-"""Native Matrix review of the shared, evaluated Studio revision."""
+"""Native comparisons for an evaluated Studio workspace and its pricing baseline."""
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -10,15 +10,43 @@ import pandas as pd
 import streamlit as st
 
 from .evaluation import CaseEvaluation, InvalidCase, ValidCase
+from .focus_attribution import display_delta
+from .focus_metrics import focus_metrics
 from .portfolio import CaseKey, ScenarioId, TechnologyId
 from .revisions import Revision
 from .studio_finance import comparable, nominal_rate, price_basis
+
+_MEASURES = ("LCOE", "SRMC", "Annualised fixed cost")
+_SORTS = ("Lowest first", "Highest first")
+_DESNZ_CENTRAL = ScenarioId("2030-central")
+_DESNZ_GAS_LOAD_SCENARIOS = {"2030-low-load", "2030-high-load"}
+_DESNZ_CENTRAL_ONLY_TECHS = {
+    "onshore-wind",
+    "fixed-offshore-wind",
+    "large-scale-solar",
+}
+_INSPECT_KEYS = ("studio_matrix_technology", "studio_matrix_scenario")
+_COMPACT_CSS = """
+<style>
+.st-key-studio_matrix_compact, .st-key-studio_matrix_detail_toggle {
+    display: none !important;
+}
+@media (max-width: 640px) {
+    .st-key-studio_matrix_compact, .st-key-studio_matrix_detail_toggle {
+        display: flex !important;
+    }
+    .st-key-studio_matrix_default_table { display: none !important; }
+}
+</style>
+"""
 
 
 @dataclass(frozen=True)
 class _Cell:
     label: str
     value: float | None
+    baseline: float | None
+    change: float | None
     rate: float | None
     status: str
 
@@ -34,18 +62,85 @@ def _display_names(names: Mapping[_LabelId, str]) -> dict[_LabelId, str]:
     }
 
 
-def _cell(label: str, result: CaseEvaluation | None, anchor: ValidCase | None) -> _Cell:
-    if isinstance(result, InvalidCase):
-        return _Cell(label, None, None, "Invalid")
-    if not isinstance(result, ValidCase):
-        return _Cell(label, None, None, "Not loaded")
-    candidate_basis = price_basis(result)
-    value = result.result.lcoe_gbp_per_mwh
-    if candidate_basis is None or not isfinite(value):
-        return _Cell(label, None, None, "Basis not established")
-    if anchor is None or not comparable(anchor, result):
-        return _Cell(label, None, None, "Not comparable to selected case")
-    return _Cell(label, value, nominal_rate(result), "")
+def _metric(case: ValidCase, measure: str, year: int | None) -> float | None:
+    if measure == "LCOE":
+        return case.result.lcoe_gbp_per_mwh
+    if measure == "Annualised fixed cost":
+        return case.result.annualised_fixed_cost_gbp_per_kw_year
+    return focus_metrics(case, year).srmc
+
+
+def _anchor(
+    preferred: CaseEvaluation | None, revision: Revision, scenario: ScenarioId
+) -> ValidCase | None:
+    if isinstance(preferred, ValidCase) and price_basis(preferred) is not None:
+        return preferred
+    return next(
+        (
+            cell
+            for key, cell in revision.cases.items()
+            if key.scenario_id == scenario
+            and isinstance(cell, ValidCase)
+            and price_basis(cell) is not None
+        ),
+        None,
+    )
+
+
+@dataclass(frozen=True)
+class _Comparison:
+    working: Revision
+    pricing: Revision
+    anchor: ValidCase | None
+    measure: str
+    year: int | None
+    is_desnz: bool
+
+    @property
+    def unit(self) -> str:
+        return "£/kW/year" if self.measure == "Annualised fixed cost" else "£/MWh"
+
+    def sparse(self, key: CaseKey) -> bool:
+        if (
+            not self.is_desnz
+            or key.scenario_id not in _DESNZ_GAS_LOAD_SCENARIOS
+            or key.technology_id not in _DESNZ_CENTRAL_ONLY_TECHS
+        ):
+            return False
+        central = CaseKey(key.technology_id, _DESNZ_CENTRAL)
+        return isinstance(self.working.cases.get(central), ValidCase) and not any(
+            item.technology_id == key.technology_id
+            and item.scenario_id != _DESNZ_CENTRAL
+            for item in self.working.cases
+        )
+
+    def cell(self, key: CaseKey, label: str) -> _Cell:
+        current = self.working.cases.get(key)
+        if not isinstance(current, ValidCase):
+            status = (
+                "Invalid"
+                if isinstance(current, InvalidCase)
+                else "Not modelled for this gas-load scenario"
+                if self.sparse(key)
+                else "Not loaded"
+            )
+            return _Cell(label, None, None, None, None, status)
+        if price_basis(current) is None:
+            return _Cell(label, None, None, None, None, "Basis not established")
+        if self.anchor is None or not comparable(self.anchor, current):
+            return _Cell(label, None, None, None, None, "Not comparable on this basis")
+
+        value = _metric(current, self.measure, self.year)
+        if value is None or not isfinite(value):
+            return _Cell(label, None, None, None, None, "No net generation in period")
+        prior = self.pricing.cases.get(key)
+        baseline = (
+            _metric(prior, self.measure, self.year)
+            if isinstance(prior, ValidCase) and comparable(prior, current)
+            else None
+        )
+        change = None if baseline is None else display_delta(value, baseline)
+        return _Cell(label, value, baseline, change, nominal_rate(current), "")
 
 
 def _ordered(cells: Sequence[_Cell], *, descending: bool) -> list[_Cell]:
@@ -57,25 +152,170 @@ def _ordered(cells: Sequence[_Cell], *, descending: bool) -> list[_Cell]:
     return [*available, *(cell for cell in cells if cell.value is None)]
 
 
-def _inspect(result: CaseEvaluation | None, name: str) -> None:
+def _set_inspection(key: CaseKey) -> None:
+    st.session_state[_INSPECT_KEYS[0]] = key.technology_id
+    st.session_state[_INSPECT_KEYS[1]] = key.scenario_id
+
+
+def _controls(
+    active: CaseKey,
+    technologies: Mapping[TechnologyId, str],
+    scenarios: Mapping[ScenarioId, str],
+) -> tuple[str, bool, ScenarioId]:
+    if st.session_state.get("studio_matrix_source") != active or (
+        st.session_state.get(_INSPECT_KEYS[1]) not in scenarios
+        or st.session_state.get(_INSPECT_KEYS[0]) not in technologies
+    ):
+        st.session_state["studio_matrix_source"] = active
+        _set_inspection(
+            CaseKey(
+                active.technology_id
+                if active.technology_id in technologies
+                else next(iter(technologies)),
+                active.scenario_id
+                if active.scenario_id in scenarios
+                else next(iter(scenarios)),
+            )
+        )
+
+    metric, scenario_control, order_control = st.columns(3, gap="small")
+    with metric:
+        measure = st.radio("Cost measure", _MEASURES, key="studio_matrix_focus_metric")
+    with scenario_control:
+        scenario = st.selectbox(
+            "Matrix scenario",
+            list(scenarios),
+            index=None,
+            format_func=scenarios.__getitem__,
+            key=_INSPECT_KEYS[1],
+        )
+    with order_control:
+        order = st.selectbox("Matrix cost order", _SORTS, key="studio_matrix_order")
+    return measure, order == _SORTS[1], scenario or active.scenario_id
+
+
+def _format(value: float | None, *, signed: bool = False) -> str:
+    if value is None:
+        return "—"
+    return f"{value:+,.2f}" if signed else f"{value:,.2f}"
+
+
+def _show_ranked(comparison: _Comparison, cells: Sequence[_Cell]) -> None:
+    st.subheader("Selected-scenario comparison")
+    if comparison.anchor is not None:
+        st.text(price_basis(comparison.anchor) or "Basis not established")
+    else:
+        st.info("No available case has an established monetary basis.")
+    if comparison.measure == "SRMC":
+        st.caption(
+            f"SRMC delivery period: {comparison.year}."
+            if comparison.year is not None
+            else "SRMC uses the first six operating years of each case."
+        )
+    st.caption(
+        "Cost ranking only; dispatchability and investment merit are not ranked."
+    )
+    if len({round(cell.rate, 10) for cell in cells if cell.rate is not None}) > 1:
+        st.caption("Ranked cases use different discount rates.")
+    st.html(_COMPACT_CSS)
+    with st.container(key="studio_matrix_compact"):
+        for cell in cells:
+            result = (
+                f"£{cell.value:,.2f}{comparison.unit.removeprefix('£')}"
+                if cell.value is not None
+                else cell.status
+            )
+            st.text(f"{cell.label} · {result}")
+    with st.container(key="studio_matrix_detail_toggle"):
+        details = st.checkbox(
+            "Show detailed comparison columns", key="studio_matrix_detail_columns"
+        )
+    table_key = "studio_matrix_full_table" if details else "studio_matrix_default_table"
+    with st.container(key=table_key):
+        rows = [
+            (
+                cell.label,
+                _format(cell.baseline),
+                cell.status or _format(cell.value),
+                _format(cell.change, signed=True),
+            )
+            for cell in cells
+        ]
+        st.table(
+            pd.DataFrame(
+                rows,
+                columns=[
+                    "Technology",
+                    f"Baseline ({comparison.unit})",
+                    "Working",
+                    "Change",
+                ],
+            ),
+            border="horizontal",
+        )
+        st.caption("— means no comparable baseline or result is available.")
+
+
+def _inspect(
+    comparison: _Comparison,
+    selected: CaseKey,
+    name: str,
+) -> None:
     st.subheader("Selected Matrix case")
     st.text(name)
+    result = comparison.working.cases.get(selected)
     if not isinstance(result, ValidCase):
-        message = (
-            f"Invalid: {result.error}"
-            if isinstance(result, InvalidCase)
-            else "Not loaded for this technology and scenario."
-        )
-        st.text(message)
+        if isinstance(result, InvalidCase):
+            st.text(f"Invalid: {result.error}")
+        elif comparison.sparse(selected):
+            st.text("Not modelled for this gas-load scenario")
+            st.button(
+                "View central case",
+                key="studio_matrix_view_central",
+                on_click=_set_inspection,
+                args=(CaseKey(selected.technology_id, _DESNZ_CENTRAL),),
+            )
+        else:
+            st.text("Not loaded for this technology and scenario.")
         return
-    finance = result.effective_inputs.financial
-    st.metric(
-        "Levelised cost of electricity", f"£{result.result.lcoe_gbp_per_mwh:,.2f}/MWh"
+    value = _metric(result, comparison.measure, comparison.year)
+    title = (
+        "Levelised cost of electricity"
+        if comparison.measure == "LCOE"
+        else comparison.measure
     )
-    st.text(price_basis(result) or "Basis not established; excluded from ranking.")
+    if value is None:
+        st.info("No net generation in the selected delivery period.")
+    else:
+        st.metric(title, f"£{value:,.2f}{comparison.unit.removeprefix('£')}")
+    finance = result.effective_inputs.financial
     st.caption(
         f"Discount base: {finance.base_year} · rate: {nominal_rate(result):.1%}."
     )
+
+
+def _show_grid(
+    comparison: _Comparison,
+    technologies: Mapping[TechnologyId, str],
+    scenarios: Mapping[ScenarioId, str],
+) -> None:
+    rows = []
+    for technology_id, name in technologies.items():
+        row = [name]
+        for scenario_id in scenarios:
+            cell = comparison.cell(CaseKey(technology_id, scenario_id), name)
+            row.append(cell.status or _format(cell.value))
+        rows.append(row)
+    unit = comparison.unit
+    measure = comparison.measure
+    st.caption(
+        f"Full scenario grid · working {measure} ({unit}) where comparable. "
+        "Scroll the grid for more columns."
+    )
+    columns = ["Technology", *scenarios.values()]
+    if columns.count("Technology") > 1:
+        columns[0] = "Technology (row)"
+    st.dataframe(pd.DataFrame(rows, columns=columns), hide_index=True, width="stretch")
 
 
 def render_matrix(
@@ -85,105 +325,61 @@ def render_matrix(
     scenario_labels: Mapping[ScenarioId, str],
     *,
     comparison: str | None = None,
+    pricing: Revision | None = None,
+    delivery_year: int | None = None,
+    is_desnz: bool = False,
 ) -> CaseKey:
-    """Inspect the shared revision without changing its pinned comparator."""
+    """Compare a working revision while keeping sparse inspection local."""
     st.header("Technology × scenario matrix")
-    st.caption(f"Working revision {revision.number} · generation cost only")
+    baseline = pricing if pricing is not None else revision
+    st.caption(
+        f"Working revision R{revision.number:02d} · "
+        f"locked pricing baseline R{baseline.number:02d}"
+    )
     if comparison is not None:
-        st.text(f"Pinned comparator: {comparison}")
+        st.text(f"Comparison benchmark: {comparison}")
     if not technology_labels or not scenario_labels:
         st.info("Load at least one technology and scenario to compare.")
         return active
 
     technologies = _display_names(technology_labels)
     scenarios = _display_names(scenario_labels)
-    technology_default = (
-        active.technology_id
-        if active.technology_id in technologies
-        else next(iter(technologies))
+    measure, descending, scenario = _controls(active, technologies, scenarios)
+    pending = st.session_state[_INSPECT_KEYS[0]]
+    preferred = (
+        revision.cases.get(CaseKey(pending, scenario))
+        if pending in technologies
+        else None
     )
-    scenario_default = (
-        active.scenario_id if active.scenario_id in scenarios else next(iter(scenarios))
+    view = _Comparison(
+        revision,
+        baseline,
+        _anchor(preferred, revision, scenario),
+        measure,
+        delivery_year,
+        is_desnz,
     )
-    if st.session_state.get("studio_matrix_source") != active or (
-        st.session_state.get("studio_matrix_scenario") not in scenarios
-        or st.session_state.get("studio_matrix_technology") not in technologies
-    ):
-        st.session_state["studio_matrix_source"] = active
-        st.session_state["studio_matrix_scenario"] = scenario_default
-        st.session_state["studio_matrix_technology"] = technology_default
-    scenario = st.selectbox(
-        "Matrix scenario",
-        list(scenarios),
-        index=None,
-        format_func=scenarios.__getitem__,
-        key="studio_matrix_scenario",
-    )
+    rows = [
+        view.cell(CaseKey(key, scenario), name) for key, name in technologies.items()
+    ]
+    _show_ranked(view, _ordered(rows, descending=descending))
+
     technology = st.selectbox(
         "Inspect technology",
         list(technologies),
         index=None,
         format_func=technologies.__getitem__,
-        key="studio_matrix_technology",
+        key=_INSPECT_KEYS[0],
     )
-    if scenario is None or technology is None:
+    if technology is None:
         return active
-
     selected = CaseKey(technology, scenario)
-    result = revision.cases.get(selected)
-    anchor = result if isinstance(result, ValidCase) else None
-    basis = price_basis(anchor) if anchor is not None else None
-    _inspect(result, f"{technologies[technology]} / {scenarios[scenario]}")
-    st.subheader("Selected-scenario comparison")
-    st.caption(
-        "LCOE does not measure dispatchability, capacity value or investment merit."
-    )
-    order = st.selectbox(
-        "Matrix cost order",
-        ("Lowest first", "Highest first"),
-        key="studio_matrix_order",
-    )
-    cells = [
-        _cell(name, revision.cases.get(CaseKey(key, scenario)), anchor)
-        for key, name in technologies.items()
-    ]
-    ordered = _ordered(cells, descending=order == "Highest first")
-    if basis is None:
-        st.info(
-            "Select a valid case with a known financial basis to rank compatible costs."
-        )
-    else:
-        st.text(basis)
-    for cell in ordered:
-        status = cell.status if cell.value is None else f"£{cell.value:,.2f}/MWh"
-        st.text(f"{cell.label} · {status}")
-    if len({round(cell.rate, 10) for cell in ordered if cell.rate is not None}) > 1:
-        st.caption("Ranked cases use different discount rates.")
-
+    _inspect(view, selected, f"{technologies[technology]} / {scenarios[scenario]}")
     if st.checkbox("Show full scenario grid", key="studio_matrix_grid"):
-        _render_grid(revision, technologies, scenarios, anchor)
-    return selected
-
-
-def _render_grid(
-    revision: Revision,
-    technologies: Mapping[TechnologyId, str],
-    scenarios: Mapping[ScenarioId, str],
-    anchor: ValidCase | None,
-) -> None:
-    rows = []
-    for tech_id, name in technologies.items():
-        row = [name]
-        for scenario_id in scenarios:
-            cell = _cell(
-                name, revision.cases.get(CaseKey(tech_id, scenario_id)), anchor
-            )
-            row.append(cell.status if cell.value is None else f"{cell.value:,.2f}")
-        rows.append(row)
-    st.caption(
-        "Full scenario grid · £/MWh where comparable. Scroll the grid for more columns."
-    )
-    columns = ["Technology", *scenarios.values()]
-    if columns.count("Technology") > 1:
-        columns[0] = "Technology (row)"
-    st.dataframe(pd.DataFrame(rows, columns=columns), hide_index=True, width="stretch")
+        _show_grid(view, technologies, scenarios)
+    if isinstance(revision.cases.get(selected), ValidCase):
+        # Mark the submitted value, not the formerly supplied active case:
+        # the next rerun can be a second real widget change, not a no-op sync.
+        st.session_state["studio_matrix_source"] = selected
+        return selected
+    return active

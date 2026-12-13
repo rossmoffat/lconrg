@@ -11,19 +11,20 @@ import platform
 import re
 import statistics
 import sys
+from contextlib import suppress
 from math import ceil
 from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
+from playwright.sync_api import Browser, Error, Locator, Page, expect, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from qa.studio_data import json_upload, sample_upload
 
 METRIC = ".studio-quote-number"
-REVISION = re.compile(r"^Working revision (\d+)(?:$| ·)")
-WIDTHS = (320, 390, 768, 1440)
+REVISION = re.compile(r"^Working revision R?(\d+)(?:$| ·)")
+WIDTHS = (320, 390, 651, 700, 768, 1440)
 SHIFT_LABEL = "All-year shift (%)"
 
 # Start at Enter in the browser; exclude Python polling time.
@@ -56,7 +57,7 @@ TIMING = """
       if (!observing || started === undefined) return;
       const metric = surface.querySelector(metricSelector)?.innerText.trim();
       const revision = new RegExp(
-          `(?:^|\\n)Working revision ${targetRevision}(?:$| ·|\\n)`
+          `(?:^|\\n)Working revision R?0*${targetRevision}(?:$| ·|\\n)`
       ).test(document.body.innerText);
       const didUpdate = metric && metric !== initialMetric && revision;
       if (ack === null && status()) {
@@ -229,9 +230,12 @@ def _exercise_edits(page: Page) -> dict[str, int]:
     _edit(page, "Load factor", "-20")
     _wait_for_metric(page, "102.90")
     assert _revision(page) == base + 2
-    _text(page, "Pinned comparator").click()
-    expect(page.get_by_text(re.compile(r"Pinned comparator:.*86\.79"))).to_be_visible()
-    _text(page, "Pinned comparator").click()
+    _text(page, "Comparison benchmark").click()
+    panel = page.get_by_test_id("stExpander").filter(has_text="Comparison benchmark")
+    expect(
+        panel.get_by_text(re.compile(r"Comparison benchmark:.*86\.79"))
+    ).to_be_visible()
+    _text(page, "Comparison benchmark").click()
     _edit(page, "Load factor", "-100")
     expect(
         page.get_by_text(re.compile(r"generation.*positive", re.I)).first
@@ -267,32 +271,42 @@ def _component_controls(page: Page) -> None:
     delivery.select_option("average")
     expect(srmc).to_have_attribute("data-value", average)
 
-    _text(page, "Edit a year range").click()
-    range_editor = page.locator('[data-testid="stExpander"]').filter(
-        has_text="Edit a year range"
-    )
-    years = range_editor.locator('[data-testid="stSelectbox"]')
-    expect(years).to_have_count(2)
-    for year in years.all():
-        expect(year).to_be_visible()
-    field = range_editor.locator('[data-testid="stNumberInput"] input')
+    _edit_method(page, "Year range", "range")
+    bulk = page.locator(".st-key-studio_profile_edits")
+    expect(bulk.locator('[data-testid="stSelectbox"]')).to_have_count(2)
+    bulk.get_by_text("Percentage shift", exact=True).click()
+    expect(bulk.get_by_text("Shift from baseline (%)", exact=True)).to_be_visible()
+    bulk.get_by_text("Flat value", exact=True).click()
+    expect(bulk.get_by_text("Gas price (£/MWh HHV)", exact=True)).to_be_visible()
+    field = bulk.get_by_label("Gas price (£/MWh HHV)", exact=True)
+    expect(field).to_have_count(1)
+    expect(field).to_be_visible()
     field.fill("45")
     _button(page, "Apply to range").click()
-    expect(_metric(page)).not_to_contain_text("98.53")
-    _button(page, "Undo last edit").click()
+    _wait_for_metric(page, "121.64")
+    _button(page, "Undo last change").click()
     _wait_for_metric(page, "98.53")
-    _text(page, "Edit annual profile").click()
-    profile = page.locator('[data-testid="stExpander"]').filter(
-        has_text="Edit annual profile"
-    )
-    expect(profile.locator('[data-testid="stDataFrame"]')).to_be_visible()
+    _edit_method(page, "Annual values", "annual")
+    expect(page.locator('[data-testid="stDataFrame"]').last).to_be_visible()
     expect(_button(page, "Apply table edits")).to_be_visible()
+    _edit_method(page, "All years")
     expect(
         page.get_by_role("img", name=re.compile("working and pricing baseline"))
     ).to_be_visible()
 
 
-def _upload_and_recover(page: Page) -> None:
+def _edit_method(page: Page, name: str, method: str | None = None) -> None:
+    choice = page.get_by_role("radio", name=name, exact=True)
+    if not choice.is_checked():
+        choice.locator("xpath=..").click()
+    expect(choice).to_be_checked()
+    if method:
+        expect(
+            page.locator(f'#studio-bulk-heading[data-method="{method}"]')
+        ).to_be_visible()
+
+
+def _upload_and_recover(page: Page, url: str) -> None:
     uploader = page.locator('[data-testid="stFileUploader"]').filter(
         has_text="Upload case JSONs and market CSVs"
     )
@@ -302,20 +316,25 @@ def _upload_and_recover(page: Page) -> None:
     uploader = uploader.locator('input[type="file"]')
     uploader.set_input_files(
         [
-            sample_upload("qa-ccgt", "qa-reference"),
+            sample_upload("qa-ccgt", "reference"),
             json_upload("qa-invalid", "qa-reference", b"{"),
         ]
     )
-    # The upload list is painted before the backend receives the full batch.
-    # Wait for both server-generated mapping rows before staging.
-    request_rows = page.get_by_text(
-        re.compile(r"^Technology ID — qa-(?:ccgt|invalid)__qa-reference\.json$")
+    # Wait for bound input values, not the browser's upload progress labels.
+    ready_input = page.get_by_role(
+        "textbox", name="Technology ID — qa-ccgt__reference.json", exact=True
     )
-    expect(request_rows).to_have_count(2)
-    _button(page, "Stage import").click()
+    bad_input = page.get_by_role(
+        "textbox", name="Technology ID — qa-invalid__qa-reference.json", exact=True
+    )
+    expect(ready_input).to_have_value("qa-ccgt")
+    expect(bad_input).to_have_value("qa-invalid")
+    stage = _button(page, "Stage import")
+    stage.press("Enter")
     expect(
-        page.get_by_text(re.compile(r"Expecting property name", re.I))
+        page.get_by_text(re.compile(r"qa-invalid.*Expecting property name", re.I))
     ).to_be_visible(timeout=15_000)
+    expect(page.get_by_text(re.compile(r"^Ready: qa-ccgt / reference"))).to_be_visible()
     load = _button(page, "Load selected cases")
     expect(load).to_be_disabled()
     # Remove the rejected file and stage again. The AppTest suite separately
@@ -331,10 +350,111 @@ def _upload_and_recover(page: Page) -> None:
     expect(
         page.get_by_role("textbox", name=re.compile(r"Technology ID.*qa-invalid"))
     ).to_have_count(0)
+    revision = _revision(page)
+    edited = _metric(page).get_attribute("data-value")
+    assert edited and "98.53" in edited
+    append = _text(page, "Append to loaded cases")
+    if not page.get_by_role("checkbox", name="Append to loaded cases").is_checked():
+        append.click()
     _button(page, "Stage import").click()
     expect(load).to_be_enabled()
     load.click()
-    _wait_for_metric(page, "86.79")
+    expect(
+        page.get_by_text(re.compile(r"Appended 1 case.*Undo history", re.I))
+    ).to_be_visible()
+    assert _revision(page) == revision
+    expect(_metric(page)).to_have_attribute("data-value", edited)
+    expect(_button(page, "Undo last edit")).to_be_enabled()
+    _select_view(page, "Matrix")
+    appended_case = page.get_by_role("row").filter(
+        has=page.get_by_role("cell", name="Qa Ccgt", exact=True)
+    )
+    expect(appended_case).to_contain_text("86.79")
+    _select_view(page, "Focus")
+    expect(_metric(page)).to_have_attribute("data-value", edited)
+
+    # Cancellation has to preserve the old portfolio and not simply dismiss text.
+    # Stage and confirm a fresh replacement case; do not depend on retained files.
+    upload_label = _text(page, "Import portfolio")
+    if not append.is_visible():
+        upload_label.click()
+    previous = page.locator('[data-testid="stFileUploaderFile"]').filter(
+        has_text=re.compile(r"qa-cc", re.I)
+    )
+    if previous.is_visible():
+        previous.get_by_role("button").click()
+        expect(previous).to_have_count(0)
+    replace = _button(page, "Replace portfolio and discard working changes")
+
+    def stage_replacement() -> None:
+        if not append.is_visible():
+            upload_label.click()
+        mapping = page.get_by_text(re.compile(r"Technology ID.*qa-replacement"))
+        if not mapping.is_visible():
+            uploader.set_input_files(sample_upload("qa-replacement", "qa-reference"))
+        expect(mapping).to_be_visible()
+        if page.get_by_role("checkbox", name="Append to loaded cases").is_checked():
+            append.click()
+        _button(page, "Stage import").click()
+        expect(load).to_be_enabled()
+        load.click()
+        expect(replace).to_be_visible()
+
+    stage_replacement()
+    _button(page, "Cancel replacement").click()
+    expect(replace).not_to_be_visible()
+    mapping = page.get_by_role(
+        "textbox", name="Technology ID — qa-replacement__qa-reference.json"
+    )
+    expect(mapping).to_have_value("qa-replacement")
+    expect(_metric(page)).to_have_attribute("data-value", edited)
+    assert _revision(page) == revision
+    # Test confirmation from an independent dirty workspace rather than
+    # racing the importer remount immediately after clicking Cancel.
+    other = page.context.new_page()
+    try:
+        _open_focus(other, url)
+        _edit(other, "Gas price", "+25")
+        _wait_for_metric(other, "98.53")
+        _text(other, "Import portfolio").click()
+        file_input = (
+            other.locator('[data-testid="stFileUploader"]')
+            .filter(has_text="Upload case JSONs and market CSVs")
+            .locator('input[type="file"]')
+        )
+        file_input.set_input_files(sample_upload("qa-replacement", "qa-reference"))
+        expect(
+            other.get_by_text(re.compile(r"Technology ID.*qa-replacement"))
+        ).to_be_visible()
+        checkbox = other.get_by_role("checkbox", name="Append to loaded cases")
+        if checkbox.is_checked():
+            _text(other, "Append to loaded cases").click()
+        expect(checkbox).not_to_be_checked()
+        _button(other, "Stage import").click()
+        _button(other, "Load selected cases").click()
+        _button(other, "Replace portfolio and discard working changes").click()
+        _wait_for_metric(other, "86.79")
+        assert _revision(other) == 0
+    finally:
+        other.close()
+
+
+def _choose_native(page: Page, key: str, value: str) -> None:
+    # Streamlit 1.51 mounts BaseWeb options and current releases mount a RAC
+    # listbox. Scope away from <option> elements in the Focus shadow component.
+    widget = page.locator(f".st-key-{key}")
+    expect(widget.get_by_role("combobox")).to_be_visible()
+    baseweb = widget.locator('[data-baseweb="select"]')
+    if baseweb.count():
+        baseweb.click()
+        # BaseWeb renders role=option inside a portal with no listbox role.
+        choices = page.locator('[data-baseweb="popover"]').filter(visible=True)
+    else:
+        widget.get_by_role("combobox").click()
+        choices = page.get_by_role("listbox").filter(visible=True)
+    option = choices.get_by_role("option", name=value, exact=True)
+    expect(option).to_have_count(1)
+    option.click()
 
 
 def _select_view(page: Page, view: str) -> None:
@@ -344,14 +464,21 @@ def _select_view(page: Page, view: str) -> None:
 
 def _evidence(page: Page) -> float:
     _text(page, "Show assumptions and evidence").click()
-    expect(page.get_by_text("Gas price curve", exact=False).first).to_be_visible()
+    expect(
+        page.get_by_role("heading", name="Gas price curve", exact=True)
+    ).to_be_visible()
+    chart = page.locator('[aria-label="Vega visualization"]')
+    expect(chart.locator("canvas, svg").first).to_be_visible()
+    expect(
+        page.get_by_text(re.compile(r"Cannot create property.*bottom"))
+    ).to_have_count(0)
     _text(page, "Gas price data table").click()
     table = page.locator('[data-testid="stExpander"]').filter(
         has_text="Gas price data table"
     )
     expect(table.locator('[data-testid="stDataFrame"]')).to_be_visible()
     expect(
-        _text(page, f"Evidence from working revision {_revision(page)}")
+        _text(page, f"Evidence from working revision R{_revision(page):02d}")
     ).to_be_visible()
     _text(page, "Show annual cash flows").click()
     with page.expect_download() as downloaded:
@@ -377,21 +504,71 @@ def _matrix(page: Page) -> None:
     tables = page.locator('[data-testid="stDataFrame"]')
     before = tables.count()
     _text(page, "Show full scenario grid").click()
-    expect(page.get_by_text(re.compile(r"^Full scenario grid · £/MWh"))).to_be_visible()
+    expect(
+        page.get_by_text(re.compile(r"^Full scenario grid · .*£/MWh"))
+    ).to_be_visible()
     expect(tables).to_have_count(before + 1)
     _no_wide_page(page, 320)
     page.set_viewport_size({"width": 1440, "height": 900})
 
 
-def _brief(page: Page) -> None:
+def _brief(page: Page, url: str) -> None:
     _select_view(page, "Brief")
-    freeze = _button(page, "Freeze this revision")
-    if not freeze.is_visible():
-        _text(page, "Decision Brief").click()
+    freeze = _button(page, "Freeze current revision")
+    note = page.get_by_role("textbox", name="Decision context (optional)")
+    expect(note).to_be_visible()
+    first_line = "QA decision: hold the existing sensitivity."
+    second_line = "Second line: preserve the assumptions."
+    first_note = f"{first_line}\n{second_line}"
+    note.press_sequentially(first_line)
+    note.press("Enter")
+    note.press_sequentially(second_line)
+    expect(note).to_have_value(first_note)
+    note.press("Tab")
+    download = _button(page, "Download printable brief")
+    expect(download).not_to_be_visible()
     freeze.click()
     with page.expect_download() as downloaded:
-        _button(page, "Download printable brief").click()
+        download.click()
     contents = downloaded.value.path().read_text(encoding="utf-8")
+    for line in first_note.splitlines():
+        assert line in contents
+    expect(
+        page.get_by_text(first_note.splitlines()[1], exact=False).last
+    ).to_be_visible()
+    _text(page, "Technical exports").click()
+    with page.expect_download() as replay:
+        _button(page, "Download replay snapshot").click()
+    replay_data = replay.value.path().read_bytes()
+    payload = json.loads(replay_data)["payload"]
+    assert payload["context"] == first_note
+    assert abs(payload["active"]["result"]["lcoe"] - 98.53) < 0.01
+    _select_view(page, "Focus")
+    _select_driver(page, "Gas price")
+    _edit(page, "Gas price", "+40")
+    expect(_metric(page)).not_to_contain_text("98.53")
+    _select_view(page, "Brief")
+    expect(
+        page.get_by_text(
+            re.compile(r"frozen file doesn.t match this working revision", re.I)
+        ).first
+    ).to_be_visible()
+    expect(download).not_to_be_visible()
+    stale = page.get_by_role("button", name=re.compile(r"^Download frozen R\d+$"))
+    with page.expect_download() as old:
+        stale.click()
+    assert old.value.path().read_text(encoding="utf-8") == contents
+    note.fill("QA decision: update the sensitivity for committee.")
+    freeze.click()
+    with page.expect_download() as second:
+        download.click()
+    regenerated = second.value.path().read_text(encoding="utf-8")
+    assert "QA decision: update the sensitivity for committee." in regenerated
+    assert regenerated != contents
+    _reopen_replay(page, url, replay_data)
+    _select_view(page, "Focus")
+    _button(page, "Undo last edit").click()
+    _wait_for_metric(page, "98.53")
     stand_alone = page.context.new_page()
     try:
         stand_alone.set_viewport_size({"width": 390, "height": 850})
@@ -422,6 +599,40 @@ def _brief(page: Page) -> None:
         stand_alone.close()
 
 
+def _reopen_replay(page: Page, url: str, data: bytes) -> None:
+    browser = page.context.browser
+    assert browser
+    replay_context = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        replay = replay_context.new_page()
+        _open_focus(replay, url)
+        _select_view(replay, "Brief")
+        _text(replay, "Reproduce a frozen case").click()
+        expect(
+            replay.get_by_text("It does not restore", exact=False).first
+        ).to_be_visible()
+        uploader = replay.locator('[data-testid="stFileUploader"]').filter(
+            has_text="Replay snapshot JSON"
+        )
+        uploader.locator('input[type="file"]').set_input_files(
+            {
+                "name": "frozen-replay.json",
+                "mimeType": "application/json",
+                "buffer": data,
+            }
+        )
+        _button(replay, "Open frozen case in Focus").click()
+        _wait_for_metric(replay, "98.53")
+        expect(replay.get_by_role("radio", name="Gas price", exact=True)).to_have_count(
+            0
+        )
+        expect(
+            replay.get_by_role("radio", name="Load factor", exact=True)
+        ).to_be_visible()
+    finally:
+        replay_context.close()
+
+
 def _studio_hierarchy(page: Page, width: int) -> None:
     expect(page.locator(".st-key-studio_shell")).to_have_css(
         "background-color", "rgb(245, 243, 235)"
@@ -449,6 +660,15 @@ def _studio_hierarchy(page: Page, width: int) -> None:
         assert abs(edits["y"] - comparison["y"]) < 24
     elif width in (320, 390):
         assert edits["y"] < comparison["y"]
+    if width in (651, 700, 768):
+        support_folds = page.locator(".quote:not(.hero) summary")
+        expect(support_folds).to_have_count(2)
+        top = [fold.bounding_box() for fold in support_folds.all()]
+        assert all(box is not None for box in top)
+        assert (
+            max(box["y"] for box in top if box) - min(box["y"] for box in top if box)
+            <= 2
+        ), (width, top)
     if width == 1440:
         prices = page.locator(METRIC).all()
         assert len(prices) == 3
@@ -472,18 +692,34 @@ def _studio_hierarchy(page: Page, width: int) -> None:
             ".st-key-studio_technology :is([data-baseweb='select'] > div, "
             ".react-aria-ComboBox > [role='group'])"
         ).bounding_box()
-        exact = (
-            page.locator('[data-testid="stExpander"]')
-            .filter(has_text="Edit annual profile")
-            .locator("summary")
-        )
-        target = exact.bounding_box()
+        target = _button(page, "Edit assumptions").bounding_box()
         assert control is not None and target is not None
         assert target["height"] >= 40
         assert control["height"] >= 44
         assert control["width"] >= 110
         options = _text(page, "Case options").bounding_box()
         assert options and options["width"] >= 65
+
+
+def _focus_jump(page: Page) -> None:
+    page.set_viewport_size({"width": 390, "height": 780})
+    jump = _button(page, "Edit assumptions")
+    page.get_by_test_id("stMain").evaluate("el => el.scrollTop = 0")
+    expect(_metric(page)).to_be_in_viewport()
+    expect(jump).to_be_in_viewport()
+    jump.focus()
+    jump.press("Enter")
+    editor = page.locator("#assumptions")
+    expect(editor).to_be_focused()
+    expect(editor).to_be_in_viewport()
+    back = _button(page, "Back to result")
+    back.focus()
+    back.press("Enter")
+    result = page.locator("#focus-result")
+    expect(result).to_be_focused()
+    expect(result).to_be_in_viewport()
+    _no_wide_page(page, 390)
+    page.set_viewport_size({"width": 1440, "height": 900})
 
 
 def _pricing_folds(page: Page) -> None:
@@ -530,14 +766,15 @@ def smoke(page: Page, url: str) -> dict[str, Any]:
         )
         _no_wide_page(page, width)
         _studio_hierarchy(page, width)
+    _focus_jump(page)
     details = _exercise_edits(page)
     _component_controls(page)
     ledger = _evidence(page)
     _matrix(page)
-    _brief(page)
+    _brief(page, url)
     _select_view(page, "Focus")
     _wait_for_metric(page, "98.53")
-    _upload_and_recover(page)
+    _upload_and_recover(page, url)
     return {
         "reflow_widths_css_px": WIDTHS,
         "expanded_breakdowns_dark_mode": True,
@@ -545,6 +782,9 @@ def smoke(page: Page, url: str) -> dict[str, Any]:
         "ledger_ratio_gbp_per_mwh": ledger,
         "matrix_reflow": True,
         "brief_390px": True,
+        "brief_snapshot_remains_immutable_when_stale": True,
+        "brief_rationale_print_and_replay": True,
+        "keyboard_result_editor_round_trip": True,
         **details,
     }
 
@@ -595,7 +835,9 @@ def _timed_edit(page: Page, driver: str, value: str) -> dict[str, Any]:
     spin.press("Enter")
     page.wait_for_function("window.__studioQA?.result !== undefined", timeout=30_000)
     result = page.evaluate("window.__studioQA.result")
-    evidence = page.get_by_text(f"Evidence from working revision {future}", exact=True)
+    evidence = page.get_by_text(
+        f"Evidence from working revision R{future:02d}", exact=True
+    )
     expect(evidence).to_be_visible()
     assert result["revision"] == future == _revision(page)
     assert result["metric"] == _metric(page).inner_text().strip() != previous
@@ -686,9 +928,15 @@ def main() -> None:
                 else benchmark(page, args.base_url, browser, args.edits)
             )
         except Exception:
-            page.screenshot(path=args.out / f"{args.mode}-failure.png", full_page=True)
+            # A renderer failure may also prevent artifact collection. Do not
+            # hide the failed assertion or browser exception behind a screenshot.
+            with suppress(Error):
+                page.screenshot(
+                    path=args.out / f"{args.mode}-failure.png", full_page=True
+                )
             if tracing:
-                context.tracing.stop(path=args.out / f"{args.mode}-trace.zip")
+                with suppress(Error):
+                    context.tracing.stop(path=args.out / f"{args.mode}-trace.zip")
             raise
         else:
             if tracing:

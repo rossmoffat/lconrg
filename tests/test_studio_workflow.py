@@ -53,12 +53,12 @@ def test_shared_curve_then_case_load_undo_and_evidence(focus):
     assert not focus.exception
     assert quote_values(focus)[0] == "£102.90/MWh"
     assert workspace.current.changed_keys == scope[:1]
-    assert "Pinned comparator: CCGT / Reference" in " ".join(
+    assert "Comparison benchmark: CCGT / Reference" in " ".join(
         entry.value for entry in focus.caption
     )
     focus.checkbox(key="studio_show_evidence").check().run()
     assert not focus.exception
-    assert "Evidence from working revision 2" in [c.value for c in focus.caption]
+    assert "Evidence from working revision R02" in [c.value for c in focus.caption]
     assert any(
         "£3.10bn → £2.94bn" in item.value and "35.74 → 28.59 TWh" in item.value
         for item in focus.caption
@@ -87,7 +87,9 @@ def test_bad_load_draft_preserves_revision_and_result(focus):
     _shift(focus, "-100")
     assert not focus.exception
     assert quote_values(focus)[0] == "£86.79/MWh"
-    assert any(entry.value.startswith("Working revision 0") for entry in focus.caption)
+    assert any(
+        entry.value.startswith("Working revision R00") for entry in focus.caption
+    )
     assert "Lifetime discounted generation" in focus_data(focus)["error"]
 
 
@@ -191,7 +193,7 @@ def test_exact_year_entry_without_drag_and_rebase_undo(focus):
     assert quote_values(focus)[0] == "£86.79/MWh"
     action(focus, "undo")
     assert quote_values(focus)[0] == "£98.53/MWh"
-    assert "Pinned comparator: CCGT / Reference" in " ".join(
+    assert "Comparison benchmark: CCGT / Reference" in " ".join(
         entry.value for entry in focus.caption
     )
 

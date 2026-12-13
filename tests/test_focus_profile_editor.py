@@ -121,13 +121,17 @@ current = workspace.current
 def edit(command):
     workspace.apply(command)
     st.rerun()
+def undo():
+    workspace.undo()
+    st.rerun()
 render_profile_edits(
     current.cases[key], pricing.cases[key], revision_number=current.number,
     epoch='fixture', driver='gas', on_edit=edit,
+    method=METHOD, scope='Updates CCGT and gas engines in Reference.',
+    affected_cases={'CCGT': (2030, 2054), 'Gas engines': (2032, 2054),
+                    'Incomplete peer': None},
+    on_undo=undo, can_undo=workspace.can_undo,
 )
-if st.button('Undo last edit'):
-    workspace.undo()
-    st.rerun()
 """
 
 
@@ -139,10 +143,24 @@ def test_native_range_form_limits_edit_to_requested_years():
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
-    app = AppTest.from_string(_UI).run()
+    app = AppTest.from_string(_UI.replace("METHOD", repr("range"))).run()
     assert not app.exception
     app.selectbox[0].select(2032)
-    app.selectbox[1].select(2034)
+    app.selectbox[1].select(2034).run()
+    assert app.number_input[0].label == "Gas price (£/MWh HHV)"
+    assert any("3 years (2032–2034)" in entry.value for entry in app.caption)
+    assert any(
+        "CCGT: 2032–2034 · Gas engines: 2032–2034" in entry.value
+        for entry in app.caption
+    )
+    assert any(
+        "Year coverage unconfirmed: Incomplete peer" in entry.value
+        for entry in app.caption
+    )
+    assert app.session_state.workspace.current.number == 0
+    app.radio[0].set_value("Percentage shift").run()
+    assert app.number_input[0].label == "Shift from baseline (%)"
+    app.radio[0].set_value("Flat value").run()
     app.number_input[0].set_value(42.0)
     _button(app, "Apply to range").click().run()
     assert not app.exception
@@ -156,18 +174,24 @@ def test_native_grid_submits_edits_as_a_single_revision():
     pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
-    app = AppTest.from_string(_UI).run()
+    app = AppTest.from_string(_UI.replace("METHOD", repr("annual"))).run()
     grid_key = "studio_profile_fixture_ccgt:reference:gas:0_grid"
     app.session_state[grid_key] = {
         "edited_rows": {0: {"Working": 31.0}, 2: {"Working": 36.0}},
         "added_rows": [],
         "deleted_rows": [],
     }
+    app.run()
+    assert any("2 years (2030, 2032)" in entry.value for entry in app.caption)
+    assert any(
+        "CCGT: 2030, 2032 · Gas engines: 2032" in entry.value for entry in app.caption
+    )
+    assert app.session_state.workspace.current.number == 0
     _button(app, "Apply table edits").click().run()
     assert not app.exception
     ws = app.session_state.workspace
     assert ws.current.number == 1
     assert _profile(ws, CCGT_REFERENCE, "gas")[2030] == 31.0
     assert _profile(ws, CCGT_REFERENCE, "gas")[2032] == 36.0
-    _button(app, "Undo last edit").click().run()
+    _button(app, "Undo last change").click().run()
     assert _profile(ws, CCGT_REFERENCE, "gas")[2030] == 28.0

@@ -77,9 +77,9 @@ def test_matrix_selection_drives_shared_case_without_moving_pinned_comparator():
     app.selectbox(key="studio_matrix_scenario").select("gas-shock").run()
     assert app.session_state.active.scenario_id == "gas-shock"
     assert app.metric[0].value == "£98.53/MWh"
-    assert "Pinned comparator: CCGT / Reference · £86.79/MWh" in _text(app)
+    assert "Comparison benchmark: CCGT / Reference · £86.79/MWh" in _text(app)
     app.selectbox(key="studio_matrix_technology").select("engines").run()
-    assert app.session_state.active.technology_id == "engines"
+    assert app.session_state.active.technology_id == "ccgt"
     assert not app.metric
     assert any(value.startswith("Invalid:") for value in _text(app))
     next(
@@ -91,6 +91,83 @@ def test_matrix_selection_drives_shared_case_without_moving_pinned_comparator():
         button for button in app.button if button.label == "Apply shared gas edit"
     ).click().run()
     assert app.metric[0].value == "£98.53/MWh"
-    assert "Pinned comparator: CCGT / Reference · £86.79/MWh" in _text(app)
-    assert any("Working revision 1" in item.value for item in app.caption)
+    assert "Comparison benchmark: CCGT / Reference · £86.79/MWh" in _text(app)
+    assert any("Working revision R01" in item.value for item in app.caption)
     assert not app.exception
+
+
+_DESNZ_SCRIPT = """
+import streamlit as st
+from lconrg_app.focus_sources import (
+    DESNZ_SCENARIOS, DESNZ_TECHNOLOGIES, load_desnz_sample,
+)
+from lconrg_app.matrix import render_matrix
+from lconrg_app.revisions import Workspace
+
+if "book" not in st.session_state:
+    loaded = load_desnz_sample()
+    st.session_state.book = Workspace(
+        loaded.portfolio, fuelled_technologies=loaded.fuelled,
+    )
+    st.session_state.active = loaded.portfolio.keys()[0]
+book = st.session_state.book
+active = st.session_state.active
+st.session_state.active = render_matrix(
+    book.current,
+    active,
+    DESNZ_TECHNOLOGIES,
+    DESNZ_SCENARIOS,
+    comparison="Gas CCGT / 2030 central load",
+    pricing=book.pricing_baseline,
+    delivery_year=2032,
+    is_desnz=True,
+)
+"""
+
+
+@pytest.mark.parametrize("order", ["scenario first", "technology first"])
+def test_desnz_back_to_back_options_do_not_drop_selection(order):
+    app = AppTest.from_string(_DESNZ_SCRIPT).run()
+    scenario = "studio_matrix_scenario", "2030-low-load"
+    tech = "studio_matrix_technology", "gas-reciprocating-engine"
+    controls = (scenario, tech) if order == "scenario first" else (tech, scenario)
+    for key, value in controls:
+        app.selectbox(key=key).select(value).run()
+    assert not app.exception
+    assert app.session_state.active.technology_id == "gas-reciprocating-engine"
+    assert app.session_state.active.scenario_id == "2030-low-load"
+    assert app.metric[0].value == "£238.07/MWh"
+
+
+def test_desnz_missing_inspection_preserves_ranking_and_working_case():
+    app = AppTest.from_string(_DESNZ_SCRIPT).run()
+    app.selectbox(key="studio_matrix_scenario").select("2030-low-load").run()
+    prior = app.session_state.active
+    app.selectbox(key="studio_matrix_technology").select("onshore-wind").run()
+    assert not app.exception
+    assert app.session_state.active == prior
+    assert not app.metric
+    assert "Not modelled for this gas-load scenario" in _text(app)
+    for technology in ("Gas CCGT", "Gas reciprocating engine"):
+        assert any(row.startswith(f"{technology} · £") for row in _text(app))
+    app.button(key="studio_matrix_view_central").click().run()
+    assert app.session_state.active.technology_id == "onshore-wind"
+    assert app.session_state.active.scenario_id == "2030-central"
+    assert app.metric[0].value == "£59.93/MWh"
+
+
+def test_selected_metric_controls_table_grid_and_inspection():
+    app = AppTest.from_string(_DESNZ_SCRIPT).run()
+    assert not any("SRMC delivery period" in cap.value for cap in app.caption)
+    app.radio(key="studio_matrix_focus_metric").set_value("SRMC").run()
+    assert any("SRMC delivery period: 2032." in cap.value for cap in app.caption)
+    rows = app.table[0].value.set_index("Technology")
+    app.checkbox(key="studio_matrix_grid").check().run()
+    grid = app.dataframe[0].value.set_index("Technology")
+    assert rows.loc["Gas CCGT", "Working"] == grid.loc["Gas CCGT", "2030 central load"]
+    assert app.metric[0].value == f"£{rows.loc['Gas CCGT', 'Working']}/MWh"
+    assert any("working SRMC" in cap.value for cap in app.caption)
+    app.radio(key="studio_matrix_focus_metric").set_value("Annualised fixed cost").run()
+    assert not any("SRMC delivery period" in cap.value for cap in app.caption)
+    assert app.metric[0].value.endswith("/kW/year")
+    assert any("working Annualised fixed cost" in cap.value for cap in app.caption)

@@ -24,6 +24,7 @@
   font: 400 .92rem/1.4 Inter, system-ui, -apple-system, sans-serif;
   font-variant-numeric: tabular-nums;
   min-width: 0;
+  container-type: inline-size;
 }
 *, *::before, *::after { box-sizing: border-box; }
 h2, p, figure, dl, dd { margin: 0; }
@@ -141,23 +142,121 @@ svg .base-line { fill: none; stroke: var(--baseline); stroke-width: 2.4; stroke-
 table { border-collapse: collapse; width: 100%; font-size: .83rem; }
 td, th { padding: .2rem .38rem; text-align: right; border-bottom: 1px solid var(--rule); }
 th:first-child { text-align: left; }
-@media (max-width: 920px) {
+/* Price columns share row tracks for every breakpoint. Extra room needed by,
+   for example, a wrapped SRMC title does not move its disclosure on its own. */
+@supports (grid-template-rows: subgrid) {
+  .quote {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 6;
+    row-gap: 0;
+    align-items: start;
+  }
+  .quote > .eyebrow { grid-row: 1; }
+  .quote > .studio-quote-number { grid-row: 2; }
+  .quote > .movement { grid-row: 3; justify-self: start; }
+  .quote > .quote-context { grid-row: 4; }
+  .quote > .edit-jump { grid-row: 5; }
+  .quote > details { grid-row: 6; }
+}
+.quote .eyebrow, .quote .movement, .quote-context, .quote summary {
+  overflow-wrap: anywhere;
+}
+.studio-quote-number strong { min-inline-size: 0; overflow-wrap: anywhere; }
+.quote-context > label { flex-wrap: wrap; }
+.quote-context select { max-inline-size: min(10rem, 100%); }
+.edit-jump {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: .35rem;
+  min-block-size: 36px;
+  margin-block: .15rem;
+  padding-inline: .65rem;
+  border-radius: 6px;
+  background: var(--pill);
+  color: var(--pine);
+  font-weight: 720;
+}
+.edit-jump:hover { background: color-mix(in srgb, var(--pill), var(--pine) 8%); }
+#focus-result, .studio-editor :is(h2, .editor-result) { scroll-margin-block-start: 1rem; }
+.editor-result {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem .6rem;
+  justify-content: space-between;
+  padding: .25rem .55rem;
+  margin-block: 0 .4rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--pine);
+}
+.editor-result > :not(button) { min-inline-size: 0; overflow-wrap: anywhere; }
+.editor-result button { text-decoration: underline; }
+.edit-methods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin-block: .3rem .45rem;
+}
+.edit-methods :is(button, label) {
+  justify-content: center;
+  padding-inline: .55rem;
+  min-block-size: 36px;
+  border-radius: 5px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+.edit-methods :is(button[aria-pressed="true"], label:has(input:checked)) {
+  color: var(--pine);
+  border-color: var(--pine);
+  background: var(--pill);
+}
+@container (max-width: 875px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .studio-field { border-inline-start: 0; border-top: 1px solid var(--rule); padding: .62rem 0 0; }
-  .quote-context label { flex-wrap: wrap; }
-  .quote-context { min-height: 3.5rem; }
 }
-@media (max-width: 650px) {
-  .studio-readout, .editor-grid { grid-template-columns: minmax(0, 1fr); }
-  .quote { padding: .62rem .76rem; }
-  .quote + .quote { border-inline-start: 0; border-top: 1px solid var(--rule); }
-  .quote-context label { flex-wrap: nowrap; }
-  .quote-context { min-height: 44px; }
-  select, summary, button, button.primary, input:not([type="radio"]), .drivers label {
-    min-height: 44px;
-  }
+@container (max-width: 720px) {
+  .studio-readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quote { padding: .48rem .64rem; }
+  .quote + .quote { border-block-start: 1px solid var(--rule); }
+  .quote.hero { grid-column: 1 / -1; padding-block: .58rem; }
+  .quote.hero + .quote { border-inline-start: 0; }
+  .studio-quote-number { min-block-size: 0; }
+  .quote .eyebrow { min-block-size: 0; }
+  .quote-context { min-block-size: 0; align-items: start; }
+  .quote:not(.hero) .studio-quote-number strong { font-size: clamp(1.22rem, 5.25cqi, 1.95rem); }
+  .quote:not(.hero) .quote-context, .quote:not(.hero) .movement { font-size: .76rem; }
+  .quote-context label { align-items: start; }
+  .quote-context select { max-inline-size: 100%; }
+}
+@container (max-width: 545px) {
+  .editor-grid { grid-template-columns: minmax(0, 1fr); }
   .bridge { display: grid; grid-template-columns: minmax(0, 1fr); }
   .bridge button { margin: 0; justify-self: start; padding-left: 0; }
+}
+@container (max-width: 420px) {
+  .quote:not(.hero) .eyebrow { font-size: .72rem; letter-spacing: .01em; }
+  .quote:not(.hero) .studio-quote-number span { font-size: .73rem; }
+  .quote:not(.hero) summary { font-size: .76rem; }
+  .quote:not(.hero) .movement { padding-inline: .42rem; }
+  .quote .breakdown > div { gap: .25rem; }
+  .quote .breakdown dt { overflow-wrap: anywhere; }
+  .quote .breakdown dd { white-space: normal; text-align: end; }
+  svg text { font-size: 19px; }
+  svg .axis-label-minor { display: none; }
+}
+/* Touch sizing is an input capability, not a tablet breakpoint. Small mouse
+   and keyboard windows get the same targets without stretching metric text. */
+@media (pointer: coarse), (any-pointer: coarse), (max-width: 650px) {
+  :is(select, summary, button, button.primary, input:not([type="radio"]), .drivers label,
+      .edit-methods button, .edit-methods label) {
+    min-block-size: 44px;
+  }
+  :is(select, input:not([type="radio"])) { font-size: 16px; }
 }
 
 .editor-actions { display: flex; align-items: center; gap: .35rem; }

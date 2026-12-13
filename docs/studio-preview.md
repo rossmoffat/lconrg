@@ -22,29 +22,32 @@ automatic recovery is not a shared or permanent account workspace.
 
 1. Open **Focus**. Select the CCGT in the Reference scenario. In **Case options**,
    set it as the comparison benchmark. The synthetic base case is **£86.79/MWh**.
-2. Under **Edit assumptions**, select **Gas price**, enter **+25** in
-   **All-year shift (%)**, and apply. This increases the locked baseline gas
+2. Choose **Edit assumptions** below the LCOE headline. Select **Gas price**
+   and **All years**, enter **+25** in **All-year shift (%)**, and apply. This increases the locked baseline gas
    curve by 25% for the two fuelled cases in Reference, not for wind or other
    scenarios. The CCGT moves to **£98.53/MWh**.
 3. Select **Load factor**, enter **-20** in **All-year shift (%)**,
    and apply. This moves the CCGT from 60% to 48% of available hours without
    changing the other cases. Its LCOE moves to **£102.90/MWh** while the pinned
    peer stays at **£86.79/MWh**.
-4. Open **What moved?** to see the gas and load contributions reconcile to
-   the change from the locked pricing baseline. Check the gas curve,
+4. Read the **What moved?** summary. Open its details to see gas and load
+   contributions reconcile to the change from the locked pricing baseline. Check the gas curve,
    cost breakdown and annual ledger for the supporting figures. Discounted costs fell from approximately
    £3.10bn to £2.94bn after both edits, but discounted generation fell further
    from 35.74 to 28.59 TWh. That is why LCOE rose.
-5. In **Matrix**, review the wider technology and scenario comparisons without
-   recreating the cases. Use the single-scenario view on smaller screens.
-6. In **Brief**, choose **Freeze this revision**. Download a printable HTML
-   brief to share, a replay snapshot to reproduce the result, the effective
-   CLI case, or the frozen ledger. Subsequent working edits do not change
-   the frozen revision.
+5. In **Matrix**, choose the metric and scenario to see a single sorted
+   comparison of baseline, working result and change. Inspect a technology
+   or open the full scenario grid for more detail. An absent sample case
+   does not change the working case or erase comparable rows.
+6. In **Brief**, enter the decision rationale and freeze the current revision
+   together. The printable brief is the handoff; replay JSON, CLI case and
+   ledger are technical exports. Working edits do not alter a frozen
+   revision. If the current case has changed, freeze it afresh or explicitly
+   download the older frozen result.
 
 ## Load DESNZ or use your own data
 
-Select **Load DESNZ sample data** to open 15 runnable cases across seven
+Open **Data & sources → Load DESNZ sample data** to open 15 runnable cases across seven
 technologies from the 2025 release. The costs are in real 2024 GBP. These are
 reconstructions from the source assumptions, not copied published LCOE
 outputs. **Model Inputs & Calculation Basis** shows the selected case's inputs
@@ -59,8 +62,10 @@ the cases that should respond to scenario gas edits. Choose **Stage import**,
 review the diagnostics, and select the clean cases before choosing **Load
 selected cases**. An imported case never silently overwrites a loaded pair.
 
-Appending adds to the loaded baseline, not to its working edits. Freeze or
-download results to keep before loading a changed portfolio.
+Appending non-overlapping cases keeps the existing working inputs, pricing
+baseline and undo history. The new cases start at their uploaded assumptions;
+previous scenario edits are not replayed onto them. Replacing an edited
+portfolio is separate and requires confirmation.
 
 Use comparable units and monetary bases. When results lack a confirmed basis,
 do not infer a numeric delta. LCOE is the cost per unit of generation; a lower

@@ -1,7 +1,7 @@
 """Portable JSON files for saving Studio inputs and preferences locally."""
 
 import json
-from collections.abc import Set
+from collections.abc import Mapping, Set
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Any
@@ -9,10 +9,12 @@ from typing import Any
 from lconrg import Case
 from lconrg.case import _unique_json_keys
 
+from .focus_import import CaseSource
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 from .snapshot import _canonical, _case, _engine, _inputs
 
 MAX_DRAFT_BYTES = 2 * 1024**2
+_SOURCE_KINDS = frozenset({"built-in", "desnz", "uploaded", "brief", "draft", "mixed"})
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,9 @@ class FocusDraft:
     driver: str | None = None
     peer: tuple[CaseKey, Case, int] | None = None
     theme: dict[str, str] | None = None
+    source_kind: str | None = None
+    sources: Mapping[CaseKey, CaseSource] | None = None
+    example: bool = False
 
 
 def _rows(portfolio: Portfolio) -> list[dict[str, Any]]:
@@ -133,6 +138,94 @@ def _theme_record(record: object) -> dict[str, str] | None:
     return dict(record)
 
 
+def _safe_source_name(name: object, suffix: str) -> bool:
+    return (
+        isinstance(name, str)
+        and len(name) <= 255
+        and name.casefold().endswith(suffix)
+        and not any(c in name for c in "/\\:")
+        and all(ord(c) >= 32 and ord(c) != 127 for c in name)
+    )
+
+
+def _read_source(row: object) -> tuple[CaseKey, CaseSource]:
+    if not isinstance(row, list) or len(row) not in (5, 6):
+        raise ValueError("Invalid draft case provenance.")
+    tech, scenario, case, market, gas, *extra = row
+    origin = extra[0] if extra else None
+    if (
+        not _safe_source_name(case, ".json")
+        or (market is not None and not _safe_source_name(market, ".csv"))
+        or type(gas) is not bool
+        or (gas and market is None)
+        or (
+            origin is not None
+            and (not isinstance(origin, str) or origin not in _SOURCE_KINDS)
+        )
+    ):
+        raise ValueError("Invalid draft case provenance or filename.")
+    source = (
+        CaseSource(case, market, gas)
+        if origin is None
+        else CaseSource(case, market, gas, origin=origin)
+    )
+    return _key(tech, scenario), source
+
+
+def _source_row(key: CaseKey, source: CaseSource) -> list[object]:
+    return [
+        key.technology_id,
+        key.scenario_id,
+        source.case_name,
+        source.market_name,
+        source.gas_from_market,
+        source.origin,
+    ]
+
+
+def _provenance(
+    record: object, opening: Portfolio
+) -> tuple[str | None, dict[CaseKey, CaseSource] | None, bool]:
+    if record is None:
+        return None, None, False
+    if not isinstance(record, dict) or record.keys() != {"kind", "example", "cases"}:
+        raise ValueError("Invalid draft provenance fields.")
+    kind, example, rows = record["kind"], record["example"], record["cases"]
+    if (
+        not isinstance(kind, str)
+        or kind not in _SOURCE_KINDS
+        or type(example) is not bool
+        or example != (kind == "built-in")
+        or not isinstance(rows, list)
+        or len(rows) > len(opening.keys())
+    ):
+        raise ValueError("Invalid draft provenance.")
+    opening_keys = set(opening.keys())
+    sources = {}
+    for row in rows:
+        key, source = _read_source(row)
+        if key not in opening_keys or key in sources:
+            raise ValueError("Invalid draft case provenance or filename.")
+        sources[key] = source
+    return kind, sources, example
+
+
+def _draft_provenance(draft: FocusDraft) -> dict[str, Any]:
+    record = {
+        "kind": draft.source_kind or "draft",
+        "example": draft.example,
+        "cases": [
+            _source_row(key, source)
+            for key, source in sorted(
+                (draft.sources or {}).items(),
+                key=lambda item: (item[0].technology_id, item[0].scenario_id),
+            )
+        ],
+    }
+    _provenance(record, draft.opening)
+    return record
+
+
 def dump_draft(draft: FocusDraft) -> bytes:
     """Export opening, pricing anchor and current effective inputs locally."""
     payload = {
@@ -148,6 +241,9 @@ def dump_draft(draft: FocusDraft) -> bytes:
         "theme": _theme_record(draft.theme),
         "active": [draft.active.technology_id, draft.active.scenario_id],
     }
+    if draft.source_kind is not None or draft.sources is not None or draft.example:
+        payload["schema"] = "lconrg-focus-draft-3"
+        payload["provenance"] = _draft_provenance(draft)
     data = _canonical(
         {"payload": payload, "sha256": sha256(_canonical(payload)).hexdigest()}
     )
@@ -178,14 +274,17 @@ def _payload(data: bytes) -> dict[str, Any]:
         "peer",
     }
     schema = payload.get("schema")
-    if schema == "lconrg-focus-draft-2":
+    if schema in ("lconrg-focus-draft-2", "lconrg-focus-draft-3"):
         fields.add("theme")
+    if schema == "lconrg-focus-draft-3":
+        fields.add("provenance")
     if payload.keys() != fields:
         raise ValueError("Unrecognised draft fields.")
     if envelope["sha256"] != sha256(_canonical(payload)).hexdigest():
         raise ValueError("Draft integrity check failed.")
     if (
-        schema not in ("lconrg-focus-draft-1", "lconrg-focus-draft-2")
+        schema
+        not in ("lconrg-focus-draft-1", "lconrg-focus-draft-2", "lconrg-focus-draft-3")
         or payload["engine"] != _engine()
     ):
         raise ValueError("Draft schema or engine version is not supported.")
@@ -219,6 +318,7 @@ def load_draft(data: bytes) -> FocusDraft:
         }:
             raise ValueError("Unknown active selection in draft.")
         year, driver = _read_context(payload)
+        kind, sources, example = _provenance(payload.get("provenance"), opening)
         return FocusDraft(
             opening,
             pricing,
@@ -229,6 +329,9 @@ def load_draft(data: bytes) -> FocusDraft:
             driver,
             _read_peer(payload["peer"], opening),
             _theme_record(payload.get("theme")),
+            kind,
+            sources,
+            example,
         )
     except (TypeError, OverflowError, RecursionError, AttributeError) as exc:
         raise ValueError(f"Invalid portable draft: {exc}") from exc

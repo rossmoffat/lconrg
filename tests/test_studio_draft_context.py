@@ -59,3 +59,42 @@ def test_unknown_palette_fields_rejected_before_portable_serialization():
     )
     with pytest.raises(ValueError, match="Invalid draft theme"):
         dump_draft(draft)
+
+
+def test_portable_draft_carries_dataset_and_per_case_provenance():
+    opening = example_portfolio()
+    sources = {
+        STARTING_PAIR: CaseSource("ccgt.json", "market.csv", True, origin="desnz")
+    }
+    draft = FocusDraft(
+        opening,
+        opening,
+        opening,
+        {CCGT, ENGINES},
+        STARTING_PAIR,
+        source_kind="desnz",
+        sources=sources,
+    )
+    restored = load_draft(dump_draft(draft))
+    assert restored.source_kind == "desnz"
+    assert restored.sources == sources
+    assert not restored.example
+    context = StudioContext(
+        STARTING_PAIR, None, None, None, _theme(), "desnz", sources, False
+    )
+    assert StudioContext.from_bytes(context.to_bytes(), opening).sources == sources
+
+
+def test_portable_draft_provenance_is_not_a_file_reference():
+    opening = example_portfolio()
+    draft = FocusDraft(
+        opening,
+        opening,
+        opening,
+        {CCGT},
+        STARTING_PAIR,
+        source_kind="uploaded",
+        sources={STARTING_PAIR: CaseSource("../../private.json")},
+    )
+    with pytest.raises(ValueError, match="filename"):
+        dump_draft(draft)

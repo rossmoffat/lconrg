@@ -14,13 +14,12 @@ def load_style(theme: StudioTheme | None = None) -> None:
     st.html(f"<style>{_STYLES}\n{theme_css(theme or DEFAULT_THEME)}</style>")
 
 
-def masthead(example: bool) -> None:
-    """Render the Studio brand and data provenance in one compact row."""
-    badge = "Illustrative preview" if example else "Loaded portfolio"
+def masthead() -> None:
+    """Render the Studio brand without repeating the data-source status."""
     st.html(
         '<header class="studio-mast">'
         '<span class="studio-mark" aria-hidden="true"></span>'
         '<h1 aria-label="LCONRG Focus">LCONRG</h1>'
         '<span class="studio-wordmark">Studio <span>/ GB power</span></span>'
-        f'<span class="studio-sample">{badge}</span></header>'
+        "</header>"
     )

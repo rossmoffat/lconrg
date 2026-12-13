@@ -196,7 +196,7 @@ def test_html_keeps_snapshot_result_and_escapes_untrusted_labels():
     )
     doc = render_brief(frozen)
     assert "£102.90" in doc and "+16.11 £/net MWh" in doc
-    assert "Revision 4" in doc and frozen.content_hash in doc
+    assert "Frozen R04" in doc and frozen.content_hash in doc
     assert "&lt;script&gt;" in doc and "Gas &amp; steam" in doc
     assert "<script>" not in doc and "<img" not in doc
     assert "&lt;b&gt;Dispatchable&lt;/b&gt;" in doc

@@ -16,7 +16,7 @@ from typing import Any
 
 import pandas as pd
 
-from lconrg import Case, LCOEResult, calculate_lcoe
+from lconrg import Case, FinancialAssumptions, LCOEResult, calculate_lcoe
 from lconrg.case import _parse_case_text, _unique_json_keys
 from lconrg.market import MarketProfile
 from lconrg.scenario import _year
@@ -24,6 +24,7 @@ from lconrg.scenario import _year
 from .evaluation import ValidCase
 from .intake import _validate_years
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
+from .studio_finance import constant_money_year
 
 SCHEMA_VERSION = 1
 FOCUS_SCHEMA_VERSION = 2
@@ -193,9 +194,13 @@ def _freeze_case(
 
 def _compatible(active: dict[str, Any], comparator: dict[str, Any]) -> bool:
     a, b = active["inputs"]["financial"], comparator["inputs"]["financial"]
+    converted = a["inflation_rate"] is not None and b["inflation_rate"] is not None
+    real_year = constant_money_year(FinancialAssumptions(**a))
+    same_real = real_year is not None and real_year == constant_money_year(
+        FinancialAssumptions(**b)
+    )
     return (
-        a["inflation_rate"] is not None
-        and b["inflation_rate"] is not None
+        (converted or same_real)
         and a["base_year"] == b["base_year"]
         and a["price_base_year"] == b["price_base_year"]
     )

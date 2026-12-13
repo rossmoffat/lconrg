@@ -13,8 +13,16 @@ and this project uses calendar versioning.
   and Matrix, test live assumptions against a pinned case, and freeze a
   printable, replayable Brief. Classic remains the default.
 
+### Changed
+
+- Studio makes price edits reachable from the result on mobile, clarifies
+  price and scope, and gives Matrix one metric-aware comparison view.
+
 ### Fixed
 
+- Studio preserves pending analysis when cases are appended, distinguishes a
+  stale frozen Brief from the current working case, and avoids discarding
+  back-to-back Matrix selections.
 - Reject calculator ledgers spanning more than 1,000 years before allocating
   yearly data, with a diagnostic identifying the year range or lifetime.
 - Report malformed whole-life cost schedules by field in CLI case validation.
