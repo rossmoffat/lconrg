@@ -84,7 +84,12 @@ def _render_gas(data: pd.DataFrame) -> None:
                 ),
                 tooltip=["Year:O", "Curve:N", "Input gas price:Q"],
             )
-            .properties(background="transparent", padding=8)
+            # Use the explicit object supported by the Vega renderer bundled
+            # with both the Streamlit floor and the locked release.
+            .properties(
+                background="transparent",
+                padding={"top": 8, "right": 8, "bottom": 8, "left": 8},
+            )
             .configure_axis(
                 titleColor="#142a21",
                 labelColor="#3d5147",

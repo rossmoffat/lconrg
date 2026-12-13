@@ -401,6 +401,7 @@ def _choose_native(page: Page, key: str, value: str) -> None:
     # Streamlit 1.51 mounts BaseWeb options and current releases mount a RAC
     # listbox. Scope away from <option> elements in the Focus shadow component.
     widget = page.locator(f".st-key-{key}")
+    expect(widget.get_by_role("combobox")).to_be_visible()
     baseweb = widget.locator('[data-baseweb="select"]')
     if baseweb.count():
         baseweb.click()
@@ -421,7 +422,14 @@ def _select_view(page: Page, view: str) -> None:
 
 def _evidence(page: Page) -> float:
     _text(page, "Show assumptions and evidence").click()
-    expect(page.get_by_text("Gas price curve", exact=False).first).to_be_visible()
+    expect(
+        page.get_by_role("heading", name="Gas price curve", exact=True)
+    ).to_be_visible()
+    chart = page.get_by_test_id("stVegaLiteChart")
+    expect(chart.locator("canvas, svg[role='graphics-document']").first).to_be_visible()
+    expect(
+        page.get_by_text(re.compile(r"Cannot create property.*bottom"))
+    ).to_have_count(0)
     _text(page, "Gas price data table").click()
     table = page.locator('[data-testid="stExpander"]').filter(
         has_text="Gas price data table"
