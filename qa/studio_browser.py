@@ -230,8 +230,9 @@ def _exercise_edits(page: Page) -> dict[str, int]:
     _wait_for_metric(page, "102.90")
     assert _revision(page) == base + 2
     _text(page, "Comparison benchmark").click()
+    panel = page.get_by_test_id("stExpander").filter(has_text="Comparison benchmark")
     expect(
-        page.get_by_text(re.compile(r"Comparison benchmark:.*86\.79"))
+        panel.get_by_text(re.compile(r"Comparison benchmark:.*86\.79"))
     ).to_be_visible()
     _text(page, "Comparison benchmark").click()
     _edit(page, "Load factor", "-100")
@@ -276,7 +277,9 @@ def _component_controls(page: Page) -> None:
     expect(bulk.get_by_text("Shift from baseline (%)", exact=True)).to_be_visible()
     bulk.get_by_text("Flat value", exact=True).click()
     expect(bulk.get_by_text("Gas price (£/MWh HHV)", exact=True)).to_be_visible()
-    field = bulk.locator('[data-testid="stNumberInput"] input')
+    field = bulk.get_by_label("Gas price (£/MWh HHV)", exact=True)
+    expect(field).to_have_count(1)
+    expect(field).to_be_visible()
     field.fill("45")
     _button(page, "Apply to range").click()
     _wait_for_metric(page, "121.64")
@@ -401,11 +404,14 @@ def _choose_native(page: Page, key: str, value: str) -> None:
     baseweb = widget.locator('[data-baseweb="select"]')
     if baseweb.count():
         baseweb.click()
+        # BaseWeb renders role=option inside a portal with no listbox role.
+        choices = page.locator('[data-baseweb="popover"]').filter(visible=True)
     else:
         widget.get_by_role("combobox").click()
-    listbox = page.get_by_role("listbox").filter(visible=True)
-    expect(listbox).to_have_count(1)
-    listbox.get_by_role("option", name=value, exact=True).click()
+        choices = page.get_by_role("listbox").filter(visible=True)
+    option = choices.get_by_role("option", name=value, exact=True)
+    expect(option).to_have_count(1)
+    option.click()
 
 
 def _select_view(page: Page, view: str) -> None:
