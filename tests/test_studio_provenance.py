@@ -98,3 +98,30 @@ def test_studio_widget_declares_monetary_basis_near_the_headline():
     app.button(key="studio_load_desnz").click().run(timeout=10)
     assert focus_data(app)["price_basis_short"] == "Real 2024 GBP"
     assert app.button(key="studio_load_desnz").label == "Reload DESNZ sample data"
+
+
+def test_portable_draft_restores_desnz_case_provenance_and_money_basis():
+    from tests.studio_visual_helpers import action, focus_data, quote_values
+
+    app = _app()
+    app.button(key="studio_load_desnz").click().run(timeout=10)
+    action(app, "shift", driver="gas", value="10")
+    assert quote_values(app)[0] == "£145.51/MWh"
+    app.button(key="studio_prepare_draft").click().run()
+    data = app.session_state.studio_draft_download
+
+    restored = _app()
+    restored.file_uploader(key="studio_draft_upload").set_value(
+        ("working-draft.json", data, "application/json")
+    ).run()
+    restored.button(key="studio_restore_draft").click().run(timeout=10)
+    assert not restored.exception
+    assert "Data source: DESNZ sample data" in _captions(restored)
+    assert restored.selectbox(key="studio_technology").value == "gas-ccgt"
+    assert focus_data(restored)["price_basis_short"] == "Real 2024 GBP"
+    assert quote_values(restored)[0] == "£145.51/MWh"
+    origins = restored.session_state.studio_sources
+    assert any(
+        source.market_name == "gas-and-traded-carbon-2024-gbp.csv"
+        for source in origins.values()
+    )

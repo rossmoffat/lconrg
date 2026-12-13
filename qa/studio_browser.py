@@ -398,8 +398,12 @@ def _choose_native(page: Page, key: str, value: str) -> None:
     # Streamlit 1.51 mounts BaseWeb options and current releases mount a RAC
     # listbox. Scope away from <option> elements in the Focus shadow component.
     widget = page.locator(f".st-key-{key}")
-    widget.get_by_role("combobox").click()
-    listbox = page.get_by_role("listbox")
+    baseweb = widget.locator('[data-baseweb="select"]')
+    if baseweb.count():
+        baseweb.click()
+    else:
+        widget.get_by_role("combobox").click()
+    listbox = page.get_by_role("listbox").filter(visible=True)
     expect(listbox).to_have_count(1)
     listbox.get_by_role("option", name=value, exact=True).click()
 
@@ -551,9 +555,10 @@ def _reopen_replay(page: Page, url: str, data: bytes) -> None:
         expect(
             replay.get_by_text("It does not restore", exact=False).first
         ).to_be_visible()
-        replay.locator(
-            '[data-testid="stFileUploader"] input[type="file"]'
-        ).set_input_files(
+        uploader = replay.locator('[data-testid="stFileUploader"]').filter(
+            has_text="Replay snapshot JSON"
+        )
+        uploader.locator('input[type="file"]').set_input_files(
             {
                 "name": "frozen-replay.json",
                 "mimeType": "application/json",
@@ -643,7 +648,7 @@ def _studio_hierarchy(page: Page, width: int) -> None:
 def _focus_jump(page: Page) -> None:
     page.set_viewport_size({"width": 390, "height": 780})
     jump = _button(page, "Edit assumptions")
-    page.locator("main").evaluate("el => el.scrollTop = 0")
+    page.get_by_test_id("stMain").evaluate("el => el.scrollTop = 0")
     expect(_metric(page)).to_be_in_viewport()
     expect(jump).to_be_in_viewport()
     jump.focus()

@@ -110,6 +110,14 @@ def _input_and_restore(page: Page) -> tuple[int, str]:
     gas.press("Enter")
     expect(_text(page, "Enter a percentage shift before applying.")).to_be_visible()
     assert _revision(page) == base
+    drivers = page.get_by_role("radiogroup", name="Assumption", exact=True)
+    for name, unit in (
+        ("Gas price", "£/MWh HHV"),
+        ("Carbon price", "£/tCO₂"),
+        ("Load factor", "%"),
+    ):
+        choice = drivers.get_by_role("radio", name=name, exact=True)
+        expect(choice.locator("xpath=..").locator("strong")).to_contain_text(unit)
     _edit(page, "Gas price", "+20")
     _expect_revision(page, base + 1)
     expect(_metric(page)).to_contain_text("96.18")
@@ -278,13 +286,16 @@ def _matrix_refresh(page: Page, revision: int) -> None:
 
 
 def _desnz(page: Page) -> None:
+    source_action = _button(page, "Load DESNZ sample data")
+    expect(source_action).not_to_be_visible()
     _button(page, "Data & sources").click()
-    _button(page, "Load DESNZ sample data").click()
+    source_action.click()
     confirmation = _button(page, "Replace workspace with DESNZ sample")
     expect(confirmation).to_be_visible()
     confirmation.click()
     expect(_text(page, "Data source: DESNZ sample data")).to_be_visible()
     expect(_metric(page)).to_be_visible()
+    expect(_button(page, "Reload DESNZ sample data")).not_to_be_visible()
     expect(page.get_by_text("Monetary basis example", exact=True)).to_have_count(0)
     _readable(_text(page, "Model Inputs & Calculation Basis"))
 
@@ -292,14 +303,12 @@ def _desnz(page: Page) -> None:
 def _sparse_matrix(page: Page) -> None:
     # The published dataset has gas cases at three load factors, but wind/solar
     # only at central. Test both selection orders, never coercing or blanking it.
-    focus_amount = _metric(page).get_attribute("data-value")
-    assert focus_amount
     _select_view(page, "Matrix")
     missing = page.locator('[data-testid="stText"]').get_by_text(
         "Not modelled for this gas-load scenario", exact=True
     )
     scenario, technology = "studio_matrix_scenario", "studio_matrix_technology"
-    central, high = "2030 central load", "2030 high gas load"
+    high = "2030 high gas load"
     _choose_native(page, scenario, high)
     _choose_native(page, technology, "Onshore wind")
     expect(missing).to_be_visible()
@@ -308,6 +317,9 @@ def _sparse_matrix(page: Page) -> None:
     expect(missing).not_to_be_visible()
     _choose_native(page, technology, "Gas CCGT")
     _choose_native(page, technology, "Onshore wind")
+    inspected = page.get_by_test_id("stMetricValue")
+    expect(inspected).to_contain_text("59.93")
+    last_valid_amount = inspected.inner_text()
     _choose_native(page, scenario, high)
     expect(missing).to_be_visible()
     expect(
@@ -319,10 +331,8 @@ def _sparse_matrix(page: Page) -> None:
     ).to_be_visible()
     _text(page, "Annualised fixed cost").click()
     expect(page.get_by_text("Baseline (£/kW/year)", exact=True)).to_be_visible()
-    _choose_native(page, scenario, central)
-    expect(missing).not_to_be_visible()
     _select_view(page, "Focus")
-    expect(_metric(page)).to_have_attribute("data-value", focus_amount)
+    expect(_metric(page)).to_have_attribute("data-value", last_valid_amount)
 
 
 def _tablet_touch(page: Page, url: str) -> None:
