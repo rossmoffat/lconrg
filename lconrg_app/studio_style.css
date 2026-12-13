@@ -527,3 +527,36 @@ body:has(.st-key-studio_shell) [role="option"]:is([data-focused], [aria-selected
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 650px) {
+  /*
+   * Native columns can remain side by side after resize. Put the Matrix
+   * action and assumption chart on complete rows rather than letting their
+   * contents overflow the narrower column.
+   */
+  :is(
+    .st-key-studio_bridge, .st-key-studio_driver_layout
+  ) > :is(
+    [data-testid="stHorizontalBlock"],
+    [data-testid="stLayoutWrapper"]:has(> [data-testid="stHorizontalBlock"])
+  ) { width: 100%; }
+  :is(.st-key-studio_bridge, .st-key-studio_driver_layout)
+    > [data-testid="stHorizontalBlock"],
+  :is(.st-key-studio_bridge, .st-key-studio_driver_layout)
+    > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.st-key-studio_bridge, .st-key-studio_driver_layout)
+    > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+  :is(.st-key-studio_bridge, .st-key-studio_driver_layout)
+    > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]
+    > [data-testid="stColumn"] {
+    width: 100%;
+    min-width: 0;
+  }
+  .st-key-studio_shell .st-key-studio_inspect_matrix button {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+}
