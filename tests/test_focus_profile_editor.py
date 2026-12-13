@@ -161,12 +161,15 @@ def test_native_range_form_limits_edit_to_requested_years():
     app.radio[0].set_value("Percentage shift").run()
     assert app.number_input[0].label == "Shift from baseline (%)"
     app.radio[0].set_value("Flat value").run()
-    app.number_input[0].set_value(42.0)
+    app.number_input[0].set_value(-5.0)
     _button(app, "Apply to range").click().run()
     assert not app.exception
     ws = app.session_state.workspace
     assert ws.current.number == 1
-    assert _profile(ws, CCGT_REFERENCE, "gas")[2032] == 42.0
+    assert _profile(ws, CCGT_REFERENCE, "gas")[2032] == -5.0
+    case = ws.current.cases[CCGT_REFERENCE]
+    assert isinstance(case, ValidCase)
+    assert case.result.annual_cashflows.loc[2032, "fuel_gbp"] < 0
     assert _profile(ws, CCGT_REFERENCE, "gas")[2030] == 28.0
 
 
@@ -195,3 +198,68 @@ def test_native_grid_submits_edits_as_a_single_revision():
     assert _profile(ws, CCGT_REFERENCE, "gas")[2032] == 36.0
     _button(app, "Undo last change").click().run()
     assert _profile(ws, CCGT_REFERENCE, "gas")[2030] == 28.0
+
+
+@pytest.mark.parametrize("state_change", [None, "technology", "revision", "view"])
+def test_component_edit_callback_commits_once_before_render(
+    workspace, monkeypatch, state_change
+):
+    pytest.importorskip("streamlit")
+    from lconrg_app import focus
+    from lconrg_app.focus_component import FOCUS_KEY
+
+    class State(dict):
+        __getattr__ = dict.__getitem__
+        __setattr__ = dict.__setitem__
+
+    active = workspace.current.cases[CCGT_REFERENCE]
+    context = ["preview", str(CCGT), str(REFERENCE), 0, 0]
+    data = {"context": context, "drivers": {"gas": {}}}
+    action = {
+        "context": context,
+        "nonce": "one edit",
+        "kind": "shift",
+        "driver": "gas",
+        "value": "+10",
+    }
+    state = State(
+        {
+            FOCUS_KEY: {"action": action},
+            "studio_workspace": workspace,
+            "studio_working": workspace.current,
+            "studio_widget_epoch": "preview",
+            "studio_widget_ack": None,
+            "studio_view": "Focus",
+            "studio_focus_enabled": True,
+            "studio_technology": CCGT,
+            "studio_scenario": REFERENCE,
+        }
+    )
+    monkeypatch.setattr(focus.st, "session_state", state)
+
+    def unexpected_rerun():
+        pytest.fail("The callback should use the incoming Streamlit rerun.")
+
+    monkeypatch.setattr(focus.st, "rerun", unexpected_rerun)
+    if state_change == "technology":
+        state.studio_technology = ENGINES
+    elif state_change == "revision":
+        assert workspace.apply(PriceProfileEdit(REFERENCE, "gas", ((2030, 42),)))
+    elif state_change == "view":
+        state.studio_view = "Brief"
+
+    previous = workspace.current.number
+    focus._apply_component_edit(data, workspace, active)
+    focus._dispatch_widget_action(action, data, workspace, active)
+    assert state.studio_widget_ack == action["nonce"]
+    if state_change is None:
+        assert state.studio_widget_error is None
+        assert workspace.current.number == previous + 1
+        assert state.studio_working.number == workspace.current.number
+        assert set(workspace.current.changed_keys) == {
+            CCGT_REFERENCE,
+            ENGINES_REFERENCE,
+        }
+    else:
+        assert "Case changed" in state.studio_widget_error
+        assert workspace.current.number == previous

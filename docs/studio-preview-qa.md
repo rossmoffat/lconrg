@@ -145,40 +145,60 @@ on a controlled runner before a default switch or a latency claim.
 
 ## Classic parity and rollout decision
 
-A feature can be available through a case file without being editable in the
-Studio interface. Keep those distinctions visible when considering rollout.
+Rechecked on master `195bea4` ([#100](https://github.com/rossmoffat/lconrg/pull/100)).
+This compares analyst workflows, not just the shared calculator: being able
+to import a value is not the same as being able to change it in the app.
 
 | Workflow | Classic | Focus preview | Rollout implication |
 | --- | --- | --- | --- |
-| Exact edits and sliders | Paired sliders and exact fields | Signed all-year and exact-year edits for gas, carbon and load; no general slider replacement | Assess the workflow change with analysts before replacing Classic. |
-| Annual inputs and forecasts | Direct annual-profile CSVs and optional market forecast | Annual inputs in a case JSON; explicitly bind a market CSV at import | Keep Classic for direct annual-profile uploads unless there is an agreed replacement. |
-| Plant, finance and capital timing | Edit plant/finance assumptions and annual capital spend in-app | Loaded inputs are inspectable; change these inputs in the case file and re-import | Material gap for building a scenario from scratch in the browser. |
-| Maintenance, decommissioning and residual value | Add, edit or remove a dated lifecycle schedule in-app | Supported by the engine and imported case, but no in-app lifecycle schedule editor | Material gap for adjusting lifecycle spend in the browser. |
-| Compare and export | A separately editable second case; annual cashflow CSV | Portfolio comparison, locked pricing baseline and independent pinned peer; revision-specific cashflows and frozen Brief | Both workflows exist, but Studio does not reproduce the inline second-case form. |
-| Signed prices | Exact signed price inputs | Signed exact-year gas/carbon prices are supported for eligible fuelled cases; load remains bounded | Retain signed price and edit-scope regression coverage. |
+| Exact edits and sliders | Paired exact fields and sliders for operating inputs | Exact signed shifts for all years or a selected year range, plus an annual grid for eligible gas, carbon and load edits; no general slider replacement | Have analysts accept the different workflow or provide a replacement before changing the default. |
+| Annual profiles and forecasts | Upload annual-profile CSVs directly; optional market forecast | Load annual inputs in case JSON and explicitly bind a market CSV when referenced; in-app gas, carbon and load edits do not cover general annual profiles such as availability or efficiency | **Blocker:** keep Classic for direct annual-profile uploads and unsupported profiles unless there is an approved equivalent. |
+| Plant, finance and capital timing | Change plant and finance assumptions; build or edit annual capital spend in-app | Inspect loaded inputs and cost timing; amend the case JSON and re-import to change them | **Blocker:** no in-app equivalent for building a case or retiming capital spend. |
+| Maintenance, decommissioning and residual value | Add, edit and remove dated lifecycle schedules in-app; enter residual value as a positive credit | Imported lifecycle schedules flow through the same calculator and ledger, but there is no in-app lifecycle editor | **Blocker:** no in-app equivalent for adjusting dated costs or residual value. |
+| Compare separate cases | Edit a second case independently in the same calculator; reuse or upload a separate forecast | Load or append separate case files, compare in the same workspace and pin a peer; gas can intentionally update an eligible scenario group, while load changes only one case | Covers comparing loaded alternatives, not creating or changing every input on a second case inline. |
+| Signed values | Signed fuel and carbon prices; help explains negative fuel input | Signed gas/carbon annual values for eligible fuelled cases; bounded load factor; residual credits show as signed costs in the ledger | Keep signed input and denominator validation covered; a negative all-year shift is not the same as a negative price. |
+| Ledger and handoff | Annual cashflow CSV | Revision-specific ledger CSV; printable Brief and portable replay with the frozen case and basis identified | Both offer a ledger; freeze a Brief for review and save a portable working draft if further edits are needed. |
 
-**Decision: leave Classic as the default.** The unresolved browser-editing
-gaps, failed active-result timing gate, and pending manual accessibility and
-device checks mean this is not a cutover recommendation. Record any explicitly
-approved deferrals and get maintainer sign-off before changing the default.
-The fallback remains the same launch command and opt-in toggle. No PyPI
-release, tag, or version bump is part of this review.
+### Go/no-go
 
-## Before enabling Studio by default
+**Keep Classic as the default.** Keep Focus opt-in with the existing launcher and
+the supported single Components v2 widget. A cutover would require:
 
-- Test 320, 390, 768 and 1440 CSS-px viewports with no page-wide horizontal
-  scrolling. The full Matrix may have its own contained scrolling. Confirm
-  the separate 400% Chromium tab-zoom check. A resized viewport alone
-  is not a zoom test.
-- Use a screen reader and keyboard to traverse the preview toggle, case
-  selectors, both assumption edit modes, the table alternative and download
-  controls. Confirm one useful edit announcement; check that the focused
-  control stays visible and that the chart legend and values are readable
-  without colour. Automated DOM checks are not screen-reader/contrast sign-off.
-- Run a real iPhone Safari check including portrait reflow, keyboard and signed input,
-  file chooser, downloadable ledger, and Brief; test print pagination on A4,
-  especially for longer tables. A successful headless PDF generation is not a
-  visual print sign-off.
-- Confirm Classic by default, an easy rollback and unchanged API/CLI and legacy
-  £83.46/MWh behaviour. Review browser traces, benchmark evidence and any open
-  QA issues before considering a default switch or making performance claims.
+1. An analyst walkthrough of the missing material workflows above, then
+   implementation of equivalents or explicit maintainer approval of named
+   deferrals and their Classic fallback.
+2. The 10×8 performance evidence in [#76](https://github.com/rossmoffat/lconrg/issues/76).
+   The [latest 10×8 recheck](studio-latency-recheck.md) improved warmed-edit
+   timings but still missed the active-result target. Passing the automated
+   functional checks is not evidence that latency meets the target.
+3. Manual assistive-technology and real-device checks below, with results
+   recorded, plus a successful automated rollback check.
+4. Explicit maintainer sign-off on the default switch in
+   [#79](https://github.com/rossmoffat/lconrg/issues/79).
+   Keep the switch separate from any version bump, tag or PyPI publication.
+
+### Fallback and evidence checklist
+
+- **Fallback:** save a working draft first if you need to continue editing, or
+  freeze and save a Brief for the decision record. Turn off **Try Focus preview**
+  to return to Classic; changing modes does not transfer assumptions between
+  the two calculators. A fresh link without Studio parameters opens Classic.
+  For a deployment rollback, redeploy the last approved git ref.
+- **Automated:** `qa.studio_polish` checks the real launcher initially shows
+  Classic, opts into Focus, returns via the toggle, clears the Studio URL
+  parameters, and restores the Classic **£83.46/MWh** fixture after reload.
+  [#100's passing browser checks](https://github.com/rossmoffat/lconrg/pull/100/checks)
+  cover Chromium on locked and floor Streamlit, WebKit, narrow reflow and a
+  separate real 400% Chromium zoom run. The engine and Classic AppTests cover
+  the legacy calculation independently.
+- **Manual, pending:** use a real screen reader and keyboard to traverse the
+  toggle, case selectors, assumption edit modes, table and download controls.
+  Confirm one useful edit announcement and that keyboard focus stays visible.
+  DOM status, contrast and keyboard checks do not substitute for this.
+- **Manual, pending:** on an actual iPhone in Safari, check portrait reflow,
+  signed entry, file chooser and download of the CSV ledger and Brief. Also
+  inspect A4 pagination of a Brief with long tables. Desktop WebKit and
+  headless PDF generation are not sign-off for these checks.
+
+Record the date, tested revision, device/browser and assistive-technology
+versions, exact flow and any blocking issue when doing the manual checks.

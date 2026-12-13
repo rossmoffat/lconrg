@@ -17,6 +17,8 @@ and this project uses calendar versioning.
 
 - Studio makes price edits reachable from the result on mobile, clarifies
   price and scope, and gives Matrix one metric-aware comparison view.
+- Focus applies price and load edits before rendering the incoming Streamlit
+  run, avoiding a second full rerun for these edits.
 
 ### Fixed
 

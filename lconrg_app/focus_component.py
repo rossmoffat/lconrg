@@ -20,6 +20,7 @@ from .revisions import (
     input_terms,
 )
 
+FOCUS_KEY = "studio_focus_widget"
 _ASSETS = Path(__file__).with_name("focus_widget")
 DRIVERS: dict[Literal["gas", "carbon", "load"], tuple[str, str, str]] = {
     "gas": ("Gas price", "£/MWh of fuel (HHV)", "fuel_price_gbp_per_mwh"),
@@ -28,11 +29,7 @@ DRIVERS: dict[Literal["gas", "carbon", "load"], tuple[str, str, str]] = {
 }
 
 
-def _ignore() -> None:
-    """Register the trigger; process it against the current model after mount."""
-
-
-def mount_focus(data: dict[str, Any]) -> object:
+def mount_focus(data: dict[str, Any], on_action: Callable[[], None]) -> object:
     """Use Streamlit's supported, shadow-isolated component API."""
     # Isolation defaults to true on both 1.51 and the locked Streamlit.
     draw = st.components.v2.component(
@@ -45,9 +42,7 @@ def mount_focus(data: dict[str, Any]) -> object:
         css=(_ASSETS / "focus.css").read_text(encoding="utf-8"),
         js=(_ASSETS / "focus.js").read_text(encoding="utf-8"),
     )
-    return draw(data=data, key="studio_focus_widget", on_action_change=_ignore).get(
-        "action"
-    )
+    return draw(data=data, key=FOCUS_KEY, on_action_change=on_action).get("action")
 
 
 def driver_payload(
