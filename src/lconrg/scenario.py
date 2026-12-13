@@ -65,10 +65,60 @@ MONETARY_INPUTS.update({name: name for name in LIFECYCLE_COSTS})
 
 @dataclass(frozen=True)
 class PlantSpec:
-    """Plant characteristics and costs in GBP.
+    """Rated plant characteristics and costs for the annual model.
 
-    Set variable_opex_gbp_per_mwh for new cases. If omitted, the legacy
-    hourly rate is converted using nameplate capacity.
+    Parameters
+    ----------
+    capacity_mw : float
+        Rated net electrical capacity in MW. Must be positive.
+    efficiency : float
+        Net electrical MWh per MWh of fuel on a higher heating value (HHV)
+        basis, above zero and at most one. Enter 55% as 0.55.
+    start_year : int
+        First operating calendar year.
+    lifetime_years : int
+        Positive number of operating years, including the start year.
+    availability : float, mapping or pandas.Series, optional
+        Fraction of each year's hours when the plant is available, from zero
+        to one. Defaults to 1. The scenario load factor applies only to those
+        available hours.
+    capital_cost_gbp : mapping, optional
+        Capital spend by year in GBP, not thousands of GBP. For £1 million
+        spent in 2029, enter ``capital_cost_gbp={2029: 1_000_000}``. In the
+        legacy ``Plant`` API, a corresponding entry is
+        ``capital_cost={date(2029, 1, 1): 1_000}`` (kGBP).
+    fixed_opex_gbp : float, mapping or pandas.Series, optional
+        Fixed O&M in GBP per operating year, even in an idle operating year.
+        Defaults to zero.
+    variable_opex_gbp_per_hour : float, mapping or pandas.Series, optional
+        Legacy operating rate in GBP per generating hour, default zero.
+        Divided by rated net MW to give GBP per net MWh. Ignored when
+        ``variable_opex_gbp_per_mwh`` is supplied.
+    fuel_carbon_intensity_t_per_mwh : float, optional
+        Tonnes of CO2 per MWh of fuel input, on an HHV basis. Defaults to
+        zero. This is not an intensity per net MWh of electricity.
+    carbon_capture_rate : float, optional
+        Fraction of fuel-related CO2 captured, from zero to one, default zero.
+        Uncaptured tonnes incur the emissions cost; captured tonnes incur
+        the transport and storage cost.
+    variable_opex_gbp_per_mwh : float, mapping or pandas.Series, optional
+        Variable O&M in GBP per net MWh generated. An explicit value,
+        including zero, takes precedence over the hourly rate. Defaults to
+        None, which uses the hourly rate instead.
+    major_maintenance_gbp : mapping, optional
+        Nonnegative major maintenance amounts in GBP by year.
+    decommissioning_gbp : mapping, optional
+        Nonnegative decommissioning amounts in GBP by year.
+    residual_value_gbp : mapping, optional
+        Nonnegative residual values in GBP by year. Enter a positive amount
+        for a credit; the ledger records it with a negative cost sign.
+
+    Notes
+    -----
+    See :class:`Scenario` for operating profile rules, which also apply to
+    availability and O&M profiles. Capital and lifecycle mappings can be
+    sparse and include years before, during or after operations. Missing
+    schedule entries mean zero for that year, not missing operating data.
     """
 
     capacity_mw: float
@@ -89,10 +139,46 @@ class PlantSpec:
 
 @dataclass(frozen=True)
 class Scenario:
-    """Operating assumptions, scalar or by operating year.
+    """Assumptions for the plant's operating years.
 
-    Load factor is the fraction of available hours spent generating.
-    The plant generates at rated net output whenever it is on.
+    Parameters
+    ----------
+    load_factor : float, mapping or pandas.Series
+        Fraction of *available* hours spent generating, from zero to one.
+        The plant produces at rated net capacity whenever it runs. Net MWh
+        equal rated net MW times hours, availability and load factor.
+    fuel_price_gbp_per_mwh : float, mapping or pandas.Series, optional
+        GBP per MWh of fuel input on a higher heating value (HHV) basis, not
+        GBP per net MWh generated. Defaults to zero.
+    carbon_price_gbp_per_tonne : float, mapping or pandas.Series, optional
+        GBP per tonne of CO2 emitted (not captured). Defaults to zero.
+    co2_transport_storage_gbp_per_tonne : float, mapping or pandas.Series, optional
+        GBP per tonne of CO2 captured and sent to transport and storage.
+        Defaults to zero.
+    hours_in_year : float, mapping or pandas.Series, optional
+        Positive hours in each operating year. The default is 8760 hours
+        every year; supply a dated profile if year lengths differ.
+
+    Notes
+    -----
+    A scalar repeats in every operating year. A dated profile is a mapping
+    or a pandas Series indexed by integer years, Python dates or NumPy
+    datetime64 dates. Dates are normalised to calendar years. A profile must
+    contain exactly one value for each operating year: duplicate dates in
+    the same calendar year are ambiguous, missing years lack an assumption
+    and extra years are outside the plant's modelled operating span. A
+    longer shared market forecast can be trimmed with
+    :func:`lconrg.load_market_profile` instead.
+
+    Examples
+    --------
+    For a plant operating in 2030 and 2031, fuel price repeats while the
+    load factor differs by year:
+
+    >>> scenario = Scenario(load_factor={2030: 0.60, 2031: 0.50},
+    ...                     fuel_price_gbp_per_mwh=24.0)
+    >>> scenario.load_factor[2031]
+    0.5
     """
 
     load_factor: Profile
@@ -131,7 +217,53 @@ def negative_prices(scenario: Scenario) -> list[str]:
 
 @dataclass(frozen=True)
 class FinancialAssumptions:
-    """Base year for discounting and annual discount rate as a fraction."""
+    """Set the discounting and monetary conventions.
+
+    Parameters
+    ----------
+    base_year : int
+        Calendar year to whose start costs and generation are discounted.
+        Earlier years are compounded forward. This is independent of the
+        price base year.
+    discount_rate : float
+        Annual rate as a fraction (0.08 for 8%), greater than -1. The rate
+        is interpreted as real or nominal when inflation handling is enabled.
+    inflation_rate : float or None, optional
+        Annual inflation as a fraction (0.02 for 2%), greater than -1.
+        None (the default) leaves monetary inputs as supplied and uses the
+        supplied discount rate without conversion. A numeric rate, including
+        zero, enables inflation handling and requires a price base year.
+    price_base_year : int or None, optional
+        Calendar year whose purchasing power is used for real inputs, not
+        the discounting date. Required whenever inflation handling is
+        enabled; otherwise unused.
+    price_basis : {'real', 'nominal'}, optional
+        Default basis for monetary inputs when inflation handling is enabled.
+        Defaults to 'real'. Real inputs are escalated once from the price
+        base year to the cashflow year, whether a scalar or annual profile.
+        Nominal inputs already reflect the cashflow year's prices and are
+        not escalated.
+    price_basis_overrides : mapping, optional
+        Input names mapped to 'real' or 'nominal' to override the default.
+        Supported keys are ``capital_cost_gbp``, ``fixed_opex_gbp``,
+        ``variable_opex_gbp_per_mwh``, ``fuel_price_gbp_per_mwh``,
+        ``carbon_price_gbp_per_tonne``, ``co2_transport_storage_gbp_per_tonne``,
+        ``major_maintenance_gbp``, ``decommissioning_gbp`` and
+        ``residual_value_gbp``. The legacy key
+        ``variable_opex_gbp_per_hour`` is accepted as an alias; the per-MWh
+        key takes precedence if both are present. Defaults to no overrides.
+    discount_rate_basis : {'nominal', 'real'}, optional
+        Defaults to 'nominal'. With inflation enabled, a real rate is
+        converted using ``(1 + real_rate) * (1 + inflation_rate) - 1``.
+        A nominal rate is used as supplied.
+
+    Notes
+    -----
+    With inflation enabled, lifetime LCOE is the constant nominal price in
+    GBP per net MWh which, if paid on all generation, has a discounted
+    revenue equal to discounted lifecycle cost. It is not a real tariff
+    expressed in price-base-year pounds.
+    """
 
     base_year: int
     discount_rate: float
@@ -144,12 +276,32 @@ class FinancialAssumptions:
 
 @dataclass(frozen=True)
 class LCOEResult:
-    """All reported costs come from the same annual ledger.
+    """Results calculated from one annual cashflow ledger.
 
-    ``annualised_fixed_cost_gbp_per_kw_year`` is the annualised capital and
-    fixed O&M cost: discounted capital and fixed O&M divided by discounted
-    capacity-years. It excludes major maintenance, decommissioning, residual
-    value, variable O&M, fuel, carbon and CO₂ transport and storage.
+    Attributes
+    ----------
+    lcoe_gbp_per_mwh : float
+        Total discounted lifecycle cost divided by total discounted net
+        generation, in GBP per net MWh. With inflation enabled this is a
+        flat nominal tariff.
+    cost_breakdown_gbp_per_mwh : pandas.Series
+        Discounted cost by named ledger component divided by discounted
+        net generation, in GBP per net MWh. The signed components sum to
+        lifetime LCOE, subject to floating-point rounding.
+    annual_cashflows : pandas.DataFrame
+        Ledger indexed by integer calendar year, including operating years
+        and any earlier or later scheduled costs. Cost columns use GBP,
+        capacity uses net MW, and generation uses net MWh. Separate
+        columns report discount factors, discounted costs and generation.
+    annual_lcoe_gbp_per_mwh : pandas.Series
+        Annual cost in GBP per net MWh after allocation of capital and
+        costs in zero-generation years. Has the same integer year index
+        as the ledger. NaN means no generation that year, not zero cost.
+    annualised_fixed_cost_gbp_per_kw_year : float
+        Discounted capital and fixed O&M divided by discounted rated net
+        capacity-years, in GBP per net kW-year. Excludes major maintenance,
+        decommissioning, residual value, variable O&M, fuel, carbon and
+        CO2 transport and storage.
     """
 
     lcoe_gbp_per_mwh: float
@@ -446,11 +598,49 @@ def _build_ledger(
 def calculate_lcoe(
     plant: PlantSpec, scenario: Scenario, financial: FinancialAssumptions
 ) -> LCOEResult:
-    """Use annual costs and production discounted to the start of the base year.
+    """Calculate levelised costs from annual costs and net generation.
 
-    Years before the base year are compounded forward. Capital is allocated
-    across producing years in proportion to discounted generation, as are
-    operating costs from idle years. Annual LCOE is undefined in idle years.
+    Parameters
+    ----------
+    plant : PlantSpec
+        Rated capacity, efficiency, operating window and cost schedules.
+    scenario : Scenario
+        Operating assumptions and prices for the operating years.
+    financial : FinancialAssumptions
+        Discounting, inflation and price basis conventions.
+
+    Returns
+    -------
+    LCOEResult
+        Lifetime LCOE, signed cost breakdown, annual cashflows, annual LCOE
+        and annualised capital plus fixed O&M.
+
+    Raises
+    ------
+    ValueError
+        If an input is invalid (for example, an incomplete or duplicate
+        operating profile), price or discount factors are invalid, or
+        discounted lifetime generation is zero or not finite.
+
+    Notes
+    -----
+    Discount costs and production to the start of the discount base year;
+    earlier years are compounded forward. For annual LCOE, capital and the
+    net non-capital costs of zero-generation years are allocated to
+    producing years in proportion to their discounted generation. Annual
+    LCOE is undefined in years with no generation.
+
+    Examples
+    --------
+    A one-year example with 50 net MWh generated, £2,000 in capital and
+    £2,000 in fuel costs:
+
+    >>> from lconrg import FinancialAssumptions, PlantSpec, Scenario, calculate_lcoe
+    >>> plant = PlantSpec(1.0, 0.5, 2030, 1, capital_cost_gbp={2030: 2000})
+    >>> scenario = Scenario(0.5, fuel_price_gbp_per_mwh=20.0, hours_in_year=100.0)
+    >>> finance = FinancialAssumptions(base_year=2030, discount_rate=0.08)
+    >>> calculate_lcoe(plant, scenario, finance).lcoe_gbp_per_mwh
+    80.0
     """
     ledger = _build_ledger(plant, scenario, financial)
     discount = ledger.discount_factor
