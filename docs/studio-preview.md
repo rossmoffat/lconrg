@@ -74,8 +74,13 @@ merit. The shipped examples are synthetic, not market forecasts.
 
 ## Preview boundaries
 
-Keep Classic for any workflow still missing in Studio. Download material
-before closing Studio. Check the exposed revision and input convention before
+Use Classic to build a case in the browser, change plant or finance inputs,
+retime capital spend, edit lifecycle schedules, or upload an annual-profile
+CSV without first preparing a case JSON. Its independently editable second case
+is still available. Focus can compare several already-defined cases and adjust
+gas, carbon and load, but neither mode copies its working assumptions into the
+other. See the [parity and rollout checks](studio-preview-qa.md#classic-parity-and-rollout-decision).
+Download material before closing Studio. Check the exposed revision and input convention before
 using a result outside the workspace. Do not upload files to a deployment you
 do not trust to process them.
 

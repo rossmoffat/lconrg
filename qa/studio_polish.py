@@ -81,6 +81,26 @@ def _enter_dark(page: Page, url: str) -> None:
     _readable(page.get_by_role("heading", name="LCONRG Focus", exact=True))
 
 
+def _return_to_classic(page: Page) -> None:
+    heading = page.get_by_role("heading", name="LCOE Scenario Lab", exact=True)
+    focus_heading = page.get_by_role("heading", name="LCONRG Focus", exact=True)
+    assert {"preview", "view", "workspace"} <= parse_qs(urlsplit(page.url).query).keys()
+    _text(page, "Try Focus preview").click()
+    expect(heading).to_be_visible()
+    expect(focus_heading).to_have_count(0)
+    expect(page.get_by_test_id("stMetricValue").first).to_have_text("£83.46/MWh")
+    page.wait_for_function(
+        """() => {
+          const query = new URLSearchParams(location.search);
+          return !["preview", "view", "workspace"].some(key => query.has(key));
+        }"""
+    )
+    page.reload(wait_until="domcontentloaded")
+    expect(heading).to_be_visible()
+    expect(page.get_by_test_id("stMetricValue").first).to_have_text("£83.46/MWh")
+    expect(focus_heading).to_have_count(0)
+
+
 def _case_options(page: Page) -> None:
     menu = _button(page, "Case options")
     # Streamlit 1.51 does not give the native combobox the same accessible
@@ -377,6 +397,7 @@ def run(page: Page, url: str) -> dict[str, object]:
     _desnz(page)
     _sparse_matrix(page)
     _tablet_touch(page, url)
+    _return_to_classic(page)
     return {
         "refresh_revision": revision,
         "lcoe_delta_gbp_per_mwh": str(delta),
@@ -387,6 +408,7 @@ def run(page: Page, url: str) -> dict[str, object]:
         "matrix_refresh": True,
         "matrix_sparse_selection_both_orders": True,
         "dark_classic_light_studio": True,
+        "classic_rollback_and_reload": True,
     }
 
 

@@ -20,7 +20,7 @@ from .focus_attribution import (
     MetricAttribution,
     cost_attribution,
 )
-from .focus_component import driver_payload, mount_focus, validated_edit
+from .focus_component import FOCUS_KEY, driver_payload, mount_focus, validated_edit
 from .focus_drafts import MAX_DRAFT_BYTES, FocusDraft, dump_draft, load_draft
 from .focus_evidence import render_evidence
 from .focus_examples import (
@@ -331,15 +331,16 @@ def _comparison(
     return scenarios[scenario], rows
 
 
-def _update(workspace: Workspace, notice: str) -> None:
+def _update(workspace: Workspace, notice: str, *, rerun: bool = True) -> None:
     revision = workspace.current
     st.session_state.studio_working = revision
     st.session_state.studio_change = notice
     st.session_state.pop("studio_draft_download", None)
-    st.rerun()
+    if rerun:
+        st.rerun()
 
 
-def _apply(workspace: Workspace, edit: Edit) -> None:
+def _apply(workspace: Workspace, edit: Edit, *, rerun: bool = True) -> None:
     previous = _working()
     applied = workspace.apply(edit)
     if not applied:
@@ -352,7 +353,7 @@ def _apply(workspace: Workspace, edit: Edit) -> None:
             else 0
         )
         message = f"{changed} affected {'case' if changed == 1 else 'cases'}."
-    _update(workspace, message)
+    _update(workspace, message, rerun=rerun)
 
 
 def _case_options(
@@ -458,6 +459,66 @@ def _movement(
     return rows
 
 
+def _apply_component_edit(
+    data: dict[str, Any], workspace: Workspace, active: CaseEvaluation
+) -> None:
+    """Apply pricing edits before the incoming Streamlit run renders any output."""
+    state = st.session_state
+    component = state.get(FOCUS_KEY)
+    raw = component.get("action") if isinstance(component, dict) else None
+    if not isinstance(raw, dict) or raw.get("kind") not in ("shift", "year"):
+        return
+    nonce, driver = raw.get("nonce"), raw.get("driver")
+    if (
+        not isinstance(nonce, str)
+        or not 1 <= len(nonce) <= 100
+        or nonce == state.studio_widget_ack
+    ):
+        return
+    state.studio_widget_ack = nonce
+    state.studio_widget_error = None
+    if (
+        state.studio_workspace is not workspace
+        or state.get("studio_view") != "Focus"
+        or not state.get("studio_focus_enabled")
+        or state.get("studio_sync_selection")
+        or raw.get("context") != data["context"]
+        or data["context"]
+        != [
+            state.studio_widget_epoch,
+            str(state.get("studio_technology")),
+            str(state.get("studio_scenario")),
+            workspace.current.number,
+            workspace.pricing_baseline.number,
+        ]
+    ):
+        state.studio_widget_error = "Case changed. Review the edit and retry."
+        return
+    if not isinstance(active, ValidCase):
+        return
+    _commit_widget_edit(raw, data, workspace, active, driver, rerun=False)
+
+
+def _commit_widget_edit(
+    raw: dict[str, Any],
+    data: dict[str, Any],
+    workspace: Workspace,
+    active: ValidCase,
+    driver: object,
+    *,
+    rerun: bool,
+) -> None:
+    if not isinstance(driver, str) or driver not in data["drivers"]:
+        return
+    try:
+        edit = validated_edit(raw, active)
+    except ValueError as exc:
+        st.session_state.studio_widget_error = str(exc)
+    else:
+        st.session_state.studio_active_driver = driver
+        _apply(workspace, edit, rerun=rerun)
+
+
 def _dispatch_widget_action(
     raw: object, data: dict[str, Any], workspace: Workspace, active: CaseEvaluation
 ) -> None:
@@ -509,13 +570,7 @@ def _update_widget_selection(
     if kind == "driver":
         st.session_state.studio_active_driver = driver
     elif kind in ("shift", "year"):
-        try:
-            edit = validated_edit(raw, active)
-        except ValueError as exc:
-            st.session_state.studio_widget_error = str(exc)
-        else:
-            st.session_state.studio_active_driver = driver
-            _apply(workspace, edit)
+        _commit_widget_edit(raw, data, workspace, active, driver, rerun=True)
 
 
 def _widget_data(
@@ -665,7 +720,8 @@ def _show_focus(workspace: Workspace) -> None:
     elif isinstance(active, InvalidCase):
         st.error(f"Invalid: {active.error}")
     data = _widget_data(workspace, active, base, pin)
-    _dispatch_widget_action(mount_focus(data), data, workspace, active)
+    action = mount_focus(data, lambda: _apply_component_edit(data, workspace, active))
+    _dispatch_widget_action(action, data, workspace, active)
     if isinstance(active, ValidCase) and isinstance(base, ValidCase):
         if data["edit_method"] in ("range", "annual"):
             driver = cast(Driver, data["driver"])
