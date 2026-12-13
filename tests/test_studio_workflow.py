@@ -9,7 +9,7 @@ import pytest
 from lconrg_app.evaluation import ValidCase
 from lconrg_app.focus_examples import CCGT, ENGINES, REFERENCE, WIND
 from lconrg_app.portfolio import CaseKey, ScenarioId, TechnologyId
-from tests.studio_visual_helpers import quote_values, studio_quotes
+from tests.studio_visual_helpers import action, focus_data, quote_values, studio_quotes
 
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest
@@ -23,28 +23,12 @@ def focus():
     return app.toggle(key="studio_focus_enabled").set_value(True).run()
 
 
-def _input(app, label):
-    return next(control for control in app.number_input if control.label == label)
-
-
 def _assumption(app, value):
-    return (
-        next(control for control in app.radio if control.label == "Assumption")
-        .set_value(value)
-        .run()
-    )
+    return action(app, "driver", driver=value)
 
 
 def _shift(app, value):
-    control = next(
-        control
-        for control in app.text_input
-        if control.label.startswith("All-year shift (%) · ")
-    )
-    control.set_value(value)
-    return (
-        next(button for button in app.button if button.label == "Apply").click().run()
-    )
+    return action(app, "shift", driver=focus_data(app)["driver"], value=value)
 
 
 def _button(app, key):
@@ -94,7 +78,7 @@ def test_shared_curve_then_case_load_undo_and_evidence(focus):
         != (ledger["annual_lcoe_gbp_per_mwh"].loc[2028])
     )
     assert not focus.exception
-    _button(focus, "studio_undo")
+    action(focus, "undo")
     assert quote_values(focus)[0] == "£98.53/MWh"
 
 
@@ -104,7 +88,7 @@ def test_bad_load_draft_preserves_revision_and_result(focus):
     assert not focus.exception
     assert quote_values(focus)[0] == "£86.79/MWh"
     assert any(entry.value.startswith("Working revision 0") for entry in focus.caption)
-    assert any("Lifetime discounted generation" in item.value for item in focus.error)
+    assert "Lifetime discounted generation" in focus_data(focus)["error"]
 
 
 def _case_json(market=None):
@@ -195,18 +179,17 @@ def test_exact_year_entry_without_drag_and_rebase_undo(focus):
     assert workspace.pricing_baseline.cases[
         active
     ].result.lcoe_gbp_per_mwh == pytest.approx(98.5316584)
-    _input(focus, "Exact year value (£/MWh of fuel (HHV))").set_value(45.0)
-    next(b for b in focus.button if b.label == "Apply selected year").click().run()
+    action(focus, "year", driver="gas", year=2030, value=45.0)
     assert not focus.exception
     values = workspace.current.cases[
         active
     ].effective_inputs.scenario.fuel_price_gbp_per_mwh
     assert values[2030] == 45.0 and values[2031] == 34.5
-    _button(focus, "studio_undo")
+    action(focus, "undo")
     assert quote_values(focus)[0] == "£98.53/MWh"
     _button(focus, "studio_reset")
     assert quote_values(focus)[0] == "£86.79/MWh"
-    _button(focus, "studio_undo")
+    action(focus, "undo")
     assert quote_values(focus)[0] == "£98.53/MWh"
     assert "Pinned comparator: CCGT / Reference" in " ".join(
         entry.value for entry in focus.caption
@@ -223,7 +206,7 @@ def test_native_metric_context_and_portable_recovery(focus):
     _shift(focus, "25")
     _button(focus, "studio_rebase")
     _assumption(focus, "carbon")
-    focus.selectbox(key="studio_delivery_period").select(2032).run()
+    action(focus, "delivery", year=2032)
     _button(focus, "studio_prepare_draft")
     raw = focus.session_state["studio_draft_download"]
     separate = AppTest.from_file(
@@ -238,14 +221,14 @@ def test_native_metric_context_and_portable_recovery(focus):
     _button(separate, "studio_restore_draft")
     assert not separate.exception
     assert quote_values(separate)[0] == "£98.53/MWh"
-    assert separate.selectbox(key="studio_delivery_period").value == 2032
-    assert next(r for r in separate.radio if r.label == "Assumption").value == "carbon"
-    assert separate.button(key="studio_undo").proto.disabled
+    assert focus_data(separate)["year"] == 2032
+    assert focus_data(separate)["driver"] == "carbon"
+    assert not focus_data(separate)["undo"]
 
 
 def test_frozen_brief_receives_delivery_year_and_pricing_baseline(focus):
     _shift(focus, "25")
-    focus.selectbox(key="studio_delivery_period").select(2032).run()
+    action(focus, "delivery", year=2032)
     focus.radio(key="studio_view").set_value("Brief").run()
     _button(focus, "studio_brief_freeze")
     assert not focus.exception and not focus.error

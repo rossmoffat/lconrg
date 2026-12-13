@@ -31,9 +31,12 @@ TIMING = """
 ({target, initialMetric, targetRevision, metricSelector}) => {
   window.__studioQA?.stop?.();
   let started, ack = null, observing = true;
+  const surface = target.getRootNode();
   const signalled = node => node.getClientRects().length > 0 &&
       getComputedStyle(node).visibility === "visible";
-  const status = () => Array.from(document.querySelectorAll(
+  const status = () =>
+      Boolean(surface.querySelector('.focus-widget[aria-busy="true"]')) ||
+      Array.from(document.querySelectorAll(
       '[data-testid="stStatusWidget"], [role="status"]'))
       .some(node => signalled(node) &&
           /running|applying|updating/i.test(node.textContent));
@@ -44,14 +47,16 @@ TIMING = """
       document.removeEventListener("keydown", capture, true);
   }
   function capture(event) {
-      if (event.target !== target || event.key !== "Enter") return;
+      if (!event.composedPath().includes(target) || event.key !== "Enter") return;
       started = performance.now();
-      observer.observe(document.body, {subtree: true, childList: true,
-                                      attributes: true, characterData: true});
+      const options = {subtree: true, childList: true,
+                       attributes: true, characterData: true};
+      observer.observe(document.body, options);
+      observer.observe(target.getRootNode(), options);
   }
   function check() {
       if (!observing || started === undefined) return;
-      const metric = document.querySelector(metricSelector)?.innerText.trim();
+      const metric = surface.querySelector(metricSelector)?.innerText.trim();
       const revision = new RegExp(
           `(?:^|\\n)Working revision ${targetRevision}(?:$| ·|\\n)`
       ).test(document.body.innerText);
@@ -116,8 +121,10 @@ def _shift_field(page: Page, driver: str) -> Locator:
 def _select_driver(page: Page, name: str) -> None:
     radio = page.get_by_role("radio", name=name, exact=True)
     if not radio.is_checked():
-        _text(page, name).click()
+        radio.locator("xpath=..").click()
     expect(radio).to_be_checked()
+    expect(page.locator(".focus-widget")).to_have_attribute("aria-busy", "false")
+    _shift_field(page, name)
 
 
 def _edit(page: Page, driver: str, value: str) -> None:
@@ -245,6 +252,31 @@ def _exercise_edits(page: Page) -> dict[str, int]:
     return {"undo_status_visible": True}
 
 
+def _component_controls(page: Page) -> None:
+    _select_driver(page, "Gas price")
+    delivery = page.get_by_role("combobox", name="Delivery period", exact=True)
+    srmc = page.locator(METRIC).nth(1)
+    average = srmc.get_attribute("data-value")
+    assert average is not None
+    delivery.select_option("2032")
+    expect(page.locator(".focus-widget")).to_have_attribute("aria-busy", "false")
+    expect(srmc).not_to_have_attribute("data-value", average)
+    delivery.select_option("average")
+    expect(srmc).to_have_attribute("data-value", average)
+
+    _text(page, "Edit individual years").click()
+    exact = page.get_by_role("textbox", name="Exact year value (£/MWh of fuel (HHV))")
+    exact.fill("45")
+    _button(page, "Apply selected year").click()
+    expect(_metric(page)).not_to_contain_text("98.53")
+    expect(page.locator('details[data-detail="edit-exact"]')).to_have_attribute(
+        "open", ""
+    )
+    _button(page, "Undo last edit").click()
+    _wait_for_metric(page, "98.53")
+    _text(page, "Edit individual years").click()
+
+
 def _upload_and_recover(page: Page) -> None:
     uploader = page.locator('[data-testid="stFileUploader"]').filter(
         has_text="Upload case JSONs and market CSVs"
@@ -309,7 +341,7 @@ def _evidence(page: Page) -> float:
 
 
 def _matrix(page: Page) -> None:
-    _select_view(page, "Matrix")
+    _button(page, "Inspect in Matrix").click()
     expect(
         page.get_by_role("heading", name="Technology × scenario matrix")
     ).to_be_visible()
@@ -367,7 +399,7 @@ def _studio_hierarchy(page: Page, width: int) -> None:
     expect(page.locator(".st-key-studio_shell")).to_have_css(
         "background-color", "rgb(245, 243, 235)"
     )
-    expect(page.locator(".st-key-studio_readout")).to_have_css(
+    expect(page.locator(".studio-readout")).to_have_css(
         "background-color", "rgb(255, 255, 255)"
     )
     assert page.locator(".studio-quote-number strong").first.evaluate(
@@ -397,7 +429,7 @@ def _studio_hierarchy(page: Page, width: int) -> None:
         assert all(b is not None for b in boxes)
         assert max(b["y"] for b in boxes if b) - min(b["y"] for b in boxes if b) < 8
 
-        folds = page.locator(".st-key-studio_readout summary").all()
+        folds = page.locator(".studio-readout summary").all()
         assert len(folds) == 3
         fold_boxes = [fold.bounding_box() for fold in folds]
         assert all(box is not None for box in fold_boxes)
@@ -413,15 +445,50 @@ def _studio_hierarchy(page: Page, width: int) -> None:
             ".st-key-studio_technology :is([data-baseweb='select'] > div, "
             ".react-aria-ComboBox > [role='group'])"
         ).bounding_box()
-        exact = _text(page, "Edit individual years").locator("xpath=ancestor::summary")
+        exact = page.locator('details[data-detail="edit-exact"] > summary')
         target = exact.bounding_box()
         assert control is not None and target is not None
         assert target["height"] >= 44
         assert control["height"] >= 44
+        assert control["width"] >= 110
+        options = _text(page, "Case options").bounding_box()
+        assert options and options["width"] >= 65 and options["height"] < 45
+
+
+def _pricing_folds(page: Page) -> None:
+    readout = page.locator(".studio-readout")
+    assert readout.evaluate("el => el.getRootNode() instanceof ShadowRoot")
+    folds = readout.locator("summary")
+    expect(folds).to_have_count(3)
+    for fold in folds.all():
+        fold.click()
+        expect(fold).to_have_css("background-color", "rgb(255, 255, 255)")
+        expect(fold).to_have_css("color", "rgb(19, 101, 79)")
+    groups = readout.locator(".breakdown")
+    expect(groups).to_have_count(3)
+    for group in groups.all():
+        expect(group).to_have_css("padding-left", "0px")
+        values = group.locator("dd").all_text_contents()
+        assert values and all(re.fullmatch(r"[−-]?[\d,]+\.\d{2}", v) for v in values)
+        first = group.locator("dt").first.bounding_box()
+        box = group.bounding_box()
+        assert first and box and abs(first["x"] - box["x"]) < 2
+    page.set_viewport_size({"width": 320, "height": 900})
+    _no_wide_page(page, 320)
+    for fold in folds.all():
+        fold.click()
+    page.set_viewport_size({"width": 1440, "height": 900})
 
 
 def smoke(page: Page, url: str) -> dict[str, Any]:
     """Assert golden edits, keyboard activation, reflow, and upload recovery."""
+    dark_page = page.context.new_page()
+    try:
+        dark_page.emulate_media(color_scheme="dark")
+        _open_focus(dark_page, url)
+        _pricing_folds(dark_page)
+    finally:
+        dark_page.close()
     _open_focus(page, url)
     for width in WIDTHS:
         page.set_viewport_size({"width": width, "height": 900})
@@ -433,13 +500,16 @@ def smoke(page: Page, url: str) -> dict[str, Any]:
         _no_wide_page(page, width)
         _studio_hierarchy(page, width)
     details = _exercise_edits(page)
+    _component_controls(page)
     ledger = _evidence(page)
     _matrix(page)
     _brief(page)
     _select_view(page, "Focus")
+    _wait_for_metric(page, "98.53")
     _upload_and_recover(page)
     return {
         "reflow_widths_css_px": WIDTHS,
+        "expanded_breakdowns_dark_mode": True,
         "upload_recovery": True,
         "ledger_ratio_gbp_per_mwh": ledger,
         "matrix_reflow": True,

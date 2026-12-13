@@ -3,6 +3,8 @@
 from collections.abc import Set
 from importlib import import_module
 from importlib.util import find_spec
+from typing import Any
+from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
@@ -14,6 +16,7 @@ from .evaluation import (
     ValidCase,
     evaluate_case,
 )
+from .focus_component import driver_payload, mount_focus, validated_edit
 from .focus_drafts import MAX_DRAFT_BYTES, FocusDraft, dump_draft, load_draft
 from .focus_evidence import render_evidence
 from .focus_examples import (
@@ -21,16 +24,16 @@ from .focus_examples import (
     ENGINES,
     SCENARIOS,
     TECHNOLOGIES,
+    WIND,
     example_portfolio,
 )
 from .focus_import import CaseSource, render_intake
 from .focus_metrics import focus_metrics, operating_years
-from .focus_readout import render_calculation, render_readout
-from .focus_workbench import render_workbench
+from .focus_readout import cost_payload, render_calculation
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 from .revisions import Edit, Revision, Workspace, driver_values
 from .studio_finance import comparable, nominal_rate, price_basis
-from .studio_style import field_strip, load_style, masthead
+from .studio_style import load_style, masthead
 
 
 def _humanize(value: str) -> str:
@@ -62,6 +65,9 @@ def start_workspace(
         if not isinstance(value, ValidCase):
             raise ValueError("Recovered peer comparator is invalid.")
         peer = (value, number)
+    st.session_state.studio_widget_epoch = uuid4().hex
+    st.session_state.studio_widget_ack = None
+    st.session_state.studio_widget_error = None
     st.session_state.studio_portfolio = portfolio
     st.session_state.studio_workspace = workspace
     st.session_state.studio_working = st.session_state.studio_workspace.current
@@ -93,8 +99,6 @@ def start_workspace(
     if recovered is not None:
         st.session_state.studio_delivery_selection = recovered.delivery_year
         st.session_state.studio_active_driver = recovered.driver
-        st.session_state.studio_sync_delivery = True
-        st.session_state.studio_sync_driver = True
     st.session_state.studio_change = (
         "Illustrative portfolio loaded."
         if example
@@ -149,6 +153,8 @@ def _pick_case() -> CaseKey:
             key="studio_scenario",
         )
     key = CaseKey(tech, scenario)
+    if key != active:
+        st.session_state.studio_widget_error = None
     st.session_state.studio_active = key
     return key
 
@@ -195,7 +201,9 @@ def _loaded() -> Revision:
     return revision
 
 
-def _comparison(revision: Revision, active: CaseEvaluation) -> None:
+def _comparison(
+    revision: Revision, active: CaseEvaluation
+) -> tuple[str, list[tuple[str, float | None, str]]]:
     technologies, scenarios = _labels()
     scenario = active.key.scenario_id
     order = list(technologies)
@@ -240,7 +248,7 @@ def _comparison(revision: Revision, active: CaseEvaluation) -> None:
                 )
             )
         rows.append((technologies[cell.key.technology_id], value, status))
-    field_strip(scenarios[scenario], rows)
+    return scenarios[scenario], rows
 
 
 def _update(workspace: Workspace, previous: Revision, notice: str) -> None:
@@ -304,37 +312,154 @@ def _case_options(
 
 
 def _undo(workspace: Workspace, revision: Revision) -> None:
-    if st.button("Undo last edit", key="studio_undo", disabled=not workspace.can_undo):
-        undone = workspace.undo()
-        notice = (
-            "Restored the previous exact inputs and pricing baseline."
-            if undone
-            else "Discarded uncommitted input."
-        )
-        _update(workspace, revision, notice)
+    undone = workspace.undo()
+    notice = (
+        "Restored the previous exact inputs and pricing baseline."
+        if undone
+        else "Discarded uncommitted input."
+    )
+    _update(workspace, revision, notice)
 
 
-def _what_moved(active: CaseEvaluation, revision: Revision) -> None:
+def _movement(active: CaseEvaluation, revision: Revision) -> list[str]:
     prior: Revision | None = st.session_state.get("studio_before_edit")
     if prior is None or prior.number == revision.number:
-        return
-    st.subheader("What moved?")
-    st.write(st.session_state.studio_change)
+        return []
+    lines = [st.session_state.studio_change]
     if not revision.changed_keys:
-        return
-    st.caption("Scope: " + ", ".join(_label(key) for key in revision.changed_keys))
+        return lines
+    lines.append("Scope: " + ", ".join(_label(key) for key in revision.changed_keys))
     before = _case_at(prior, active.key)
     if (
         isinstance(active, ValidCase)
         and isinstance(before, ValidCase)
         and comparable(active, before)
     ):
-        st.write(
+        lines.append(
             f"Selected LCOE: £{before.result.lcoe_gbp_per_mwh:,.2f} → "
             f"£{active.result.lcoe_gbp_per_mwh:,.2f}/MWh."
         )
     if active.key not in revision.changed_keys:
-        st.caption("The selected case is unchanged; the edit affected other cases.")
+        lines.append("The selected case is unchanged; the edit affected other cases.")
+    return lines
+
+
+def _dispatch_widget_action(
+    raw: object, data: dict[str, Any], workspace: Workspace, active: CaseEvaluation
+) -> None:
+    if not isinstance(raw, dict):
+        return
+    nonce = raw.get("nonce")
+    if (
+        not isinstance(nonce, str)
+        or not 1 <= len(nonce) <= 100
+        or nonce == st.session_state.studio_widget_ack
+    ):
+        return
+    st.session_state.studio_widget_ack = nonce
+    st.session_state.studio_widget_error = None
+    kind, driver = raw.get("kind"), raw.get("driver")
+    if raw.get("context") != data["context"]:
+        st.session_state.studio_widget_error = (
+            "Case changed. Review the edit and retry."
+        )
+    elif kind == "matrix":
+        st.session_state.studio_next_view = "Matrix"
+    elif kind == "undo" and workspace.can_undo:
+        _undo(workspace, workspace.current)
+    elif isinstance(active, ValidCase):
+        _update_widget_selection(raw, data, workspace, active, kind, driver)
+    st.rerun()
+
+
+def _update_widget_selection(
+    raw: dict[str, Any],
+    data: dict[str, Any],
+    workspace: Workspace,
+    active: ValidCase,
+    kind: object,
+    driver: object,
+) -> None:
+    if kind == "delivery":
+        year = raw.get("year")
+        if year is None or (type(year) is int and year in operating_years(active)):
+            st.session_state.studio_delivery_selection = year
+        return
+    if not isinstance(driver, str) or driver not in data["drivers"]:
+        return
+    if kind == "driver":
+        st.session_state.studio_active_driver = driver
+    elif kind in ("shift", "year"):
+        try:
+            edit = validated_edit(raw, active)
+        except ValueError as exc:
+            st.session_state.studio_widget_error = str(exc)
+        else:
+            st.session_state.studio_active_driver = driver
+            _apply(workspace, edit)
+
+
+def _widget_data(
+    workspace: Workspace,
+    active: CaseEvaluation,
+    base: CaseEvaluation,
+    pin: tuple[ValidCase, int] | None,
+) -> dict[str, Any]:
+    revision = _working()
+    scenario, rows = _comparison(revision, active)
+    key = active.key
+    data: dict[str, Any] = {
+        "context": [
+            st.session_state.studio_widget_epoch,
+            str(key.technology_id),
+            str(key.scenario_id),
+            revision.number,
+            workspace.pricing_baseline.number,
+        ],
+        "ack": st.session_state.studio_widget_ack,
+        "scenario": scenario,
+        "comparison": rows,
+        "movement": _movement(active, revision),
+        "undo": workspace.can_undo,
+        "error": st.session_state.studio_widget_error,
+        "quotes": [],
+        "drivers": {},
+    }
+    if (draft := workspace.draft) is not None and draft.error:
+        data["error"] = f"Edit not applied: {draft.error}"
+    if isinstance(active, ValidCase) and isinstance(base, ValidCase):
+        year = st.session_state.get("studio_delivery_selection")
+        years = operating_years(active)
+        if year not in years:
+            year = None
+            st.session_state.studio_delivery_selection = None
+        fuelled = tuple(
+            pair
+            for pair in revision.cases
+            if pair.scenario_id == key.scenario_id
+            and pair.technology_id in st.session_state.studio_fuelled
+        )
+        drivers = driver_payload(active, base, fuelled, _label)
+        driver = st.session_state.get("studio_active_driver")
+        if driver not in drivers:
+            driver = next(iter(drivers))
+        st.session_state.studio_active_driver = driver
+        data.update(
+            year=year,
+            years=list(years),
+            drivers=drivers,
+            driver=driver,
+            quotes=cost_payload(
+                active,
+                base,
+                pin[0] if pin else None,
+                _label,
+                year,
+                known_unfuelled=st.session_state.studio_example
+                and key.technology_id == WIND,
+            ),
+        )
+    return data
 
 
 def _context(active: ValidCase) -> None:
@@ -370,7 +495,8 @@ def _show_focus(workspace: Workspace) -> None:
         active, base = _case_at(revision, key), _case_at(pricing, key)
         pin = _pin_for()
         with state:
-            status, options = st.columns([1.25, 1], gap="small")
+            with st.container(key="studio_case_status"):
+                status, options = st.columns([1.25, 1], gap="small")
             with status:
                 st.caption(
                     f"Working revision {revision.number} · "
@@ -378,47 +504,12 @@ def _show_focus(workspace: Workspace) -> None:
                 )
             with options:
                 _case_options(workspace, active, revision)
-    if isinstance(active, ValidCase) and isinstance(base, ValidCase):
-        render_readout(active, base, pin[0] if pin else None, _label)
-    elif isinstance(active, MissingCase):
+    if isinstance(active, MissingCase):
         st.info("Not loaded: no case was supplied for this technology and scenario.")
     elif isinstance(active, InvalidCase):
         st.error(f"Invalid: {active.error}")
-    with st.container(key="studio_bridge"):
-        change, inspect = st.columns([4, 1], gap="small")
-        with change:
-            _what_moved(active, revision)
-        with inspect:
-            st.button(
-                "Inspect in Matrix", on_click=_open_matrix, key="studio_inspect_matrix"
-            )
-    with st.container(key="studio_workspace_layout"):
-        controls, compare = st.columns([3, 1.12], gap=None)
-    with controls:
-        top, undo = st.columns([2, 1], gap="small")
-        with top:
-            st.subheader("Edit assumptions")
-        with undo:
-            _undo(workspace, revision)
-        if (draft := workspace.draft) is not None and draft.error:
-            st.error(f"Edit not applied: {draft.error}")
-        if isinstance(base, ValidCase):
-            fuelled = st.session_state.studio_fuelled
-            eligible = tuple(
-                pair
-                for pair in revision.cases
-                if pair.scenario_id == key.scenario_id and pair.technology_id in fuelled
-            )
-            render_workbench(
-                active,
-                base,
-                revision,
-                eligible,
-                _label,
-                lambda edit: _apply(workspace, edit),
-            )
-    with compare:
-        _comparison(revision, active)
+    data = _widget_data(workspace, active, base, pin)
+    _dispatch_widget_action(mount_focus(data), data, workspace, active)
     if isinstance(active, ValidCase) and isinstance(base, ValidCase):
         render_calculation(active, base)
         with st.expander("Key assumptions"):
@@ -436,10 +527,6 @@ def _show_focus(workspace: Workspace) -> None:
                 and abs(nominal_rate(active) - nominal_rate(pin[0])) > 1e-10
             ):
                 st.caption("Discount rates differ. Financing affects the comparison.")
-
-
-def _open_matrix() -> None:
-    st.session_state.studio_view = "Matrix"
 
 
 def _matrix_costs(active: CaseKey) -> None:
@@ -643,6 +730,8 @@ def _render_studio(workspace: Workspace) -> None:
         for view, module in (("Matrix", "matrix"), ("Brief", "brief_view"))
         if find_spec(f"lconrg_app.{module}") is not None
     ]
+    if view := st.session_state.pop("studio_next_view", None):
+        st.session_state.studio_view = view
     with st.container(key="studio_nav"):
         mode = st.radio(
             "Studio view",

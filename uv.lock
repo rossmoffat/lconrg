@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11, <3.14"
 resolution-markers = [
     "python_full_version >= '3.13' and sys_platform == 'win32'",
@@ -552,7 +552,7 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-app = [{ name = "streamlit", specifier = ">=1.50,<2" }]
+app = [{ name = "streamlit", specifier = ">=1.51,<2" }]
 dev = [
     { name = "coverage", extras = ["toml"], specifier = ">=7.6,<8" },
     { name = "nox", specifier = ">=2025.2.9" },
