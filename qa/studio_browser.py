@@ -302,8 +302,7 @@ def _upload_and_recover(page: Page) -> None:
     expect(load).to_be_disabled()
     ready = page.get_by_role("combobox", name="Ready cases to load")
     ready.fill("qa-ccgt")
-    ready.press("ArrowDown")
-    ready.press("Enter")
+    page.get_by_role("option", name="qa-ccgt / qa-reference", exact=True).click()
     ready.press("Escape")  # React Aria's open portal hides siblings from the AX tree.
     expect(load).to_be_enabled()
     load.click()
