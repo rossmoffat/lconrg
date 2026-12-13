@@ -160,8 +160,18 @@ def _no_wide_page(page: Page, width: int) -> None:
         )
     except PlaywrightTimeoutError:
         overflow = page.evaluate(offenders)
+        escaping = page.evaluate(
+            """() => [...document.querySelectorAll('main [data-testid]')]
+              .map(el => [el, el.getBoundingClientRect()])
+              .filter(([el, box]) => box.width > 0 &&
+                box.right > document.documentElement.clientWidth + 2 &&
+                el.getClientRects().length)
+              .map(([el, box]) => [el.dataset.testid, Math.round(box.right)])
+              .slice(0, 20)"""
+        )
         raise AssertionError(
-            f"Page-level overflow at {width} CSS pixels: {overflow}"
+            f"Page-level overflow at {width} CSS pixels: {overflow}; "
+            f"escaping elements: {escaping}"
         ) from None
     overflow = page.evaluate(offenders)
     assert not overflow, f"Page-level overflow at {width} CSS pixels: {overflow}"
@@ -371,7 +381,7 @@ def _studio_hierarchy(page: Page, width: int) -> None:
             < 8
         )
     elif width in (320, 390):
-        technology = page.get_by_role("combobox", name="Technology", exact=True)
+        technology = page.locator(".st-key-studio_technology").get_by_role("combobox")
         expect(technology).to_be_visible()
         control = page.locator(
             ".st-key-studio_technology :is([data-baseweb='select'] > div, "

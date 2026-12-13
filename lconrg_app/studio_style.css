@@ -489,3 +489,22 @@ body:has(.st-key-studio_shell) [role="option"]:is([data-focused], [aria-selected
   .st-key-studio_shell .st-key-studio_inspect_matrix,
   .st-key-studio_shell .st-key-studio_undo { margin-inline-start: 0; }
 }
+
+/* A closed disclosure contributes no layout, even while a native grid inside
+   it still holds its last measured desktop canvas size during a resize.
+   Open wide grids scroll within their own section, never the workspace. */
+.st-key-studio_shell details:not([open]) > :not(summary) { display: none; }
+.st-key-studio_shell [data-testid="stElementContainer"]:has(> [data-testid="stDataFrame"]) {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overflow-x: auto;
+}
+@media (max-width: 650px) {
+  .st-key-studio_shell .st-key-studio_driver_layout
+    [data-testid="stVegaLiteChart"] { inline-size: 100%; min-inline-size: 0; }
+  .st-key-studio_shell .st-key-studio_driver_layout
+    [data-testid="stVegaLiteChart"] canvas { max-inline-size: 100%; }
+  .st-key-studio_shell .st-key-studio_driver_layout [data-testid="stForm"] {
+    min-inline-size: 0;
+  }
+}
