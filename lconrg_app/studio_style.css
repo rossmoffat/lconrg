@@ -508,3 +508,22 @@ body:has(.st-key-studio_shell) [role="option"]:is([data-focused], [aria-selected
     min-inline-size: 0;
   }
 }
+
+@media (max-width: 650px) {
+  /* Keep nested native columns from carrying their desktop intrinsic widths
+     into 320px reflow; long imported names and labels may wrap instead. */
+  .st-key-studio_shell :is(
+    [data-testid="stColumn"], [data-testid="stHorizontalBlock"],
+    [data-testid="stElementContainer"], [data-testid="stLayoutWrapper"]
+  ) { min-inline-size: 0; max-inline-size: 100%; }
+  .st-key-studio_shell :is(p, h1, h2, h3, label, dt, dd, li) {
+    overflow-wrap: anywhere;
+  }
+  .st-key-studio_shell [data-testid="stMainBlockContainer"] { min-inline-size: 0; }
+  .st-key-studio_shell :is(.st-key-studio_nav, .st-key-studio_drivers)
+    [role="radiogroup"] { min-inline-size: 0; flex-wrap: wrap; }
+  .st-key-studio_shell [data-testid="stFileUploaderDropzone"] {
+    min-inline-size: 0;
+    flex-wrap: wrap;
+  }
+}

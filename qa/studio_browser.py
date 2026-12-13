@@ -161,13 +161,39 @@ def _no_wide_page(page: Page, width: int) -> None:
     except PlaywrightTimeoutError:
         overflow = page.evaluate(offenders)
         escaping = page.evaluate(
-            """() => [...document.querySelectorAll('main [data-testid]')]
-              .map(el => [el, el.getBoundingClientRect()])
-              .filter(([el, box]) => box.width > 0 &&
-                box.right > document.documentElement.clientWidth + 2 &&
-                el.getClientRects().length)
-              .map(([el, box]) => [el.dataset.testid, Math.round(box.right)])
-              .slice(0, 20)"""
+            """() => {
+              const main = document.querySelector('main');
+              const limit = main.getBoundingClientRect().right;
+              const format = item => {
+                const [el, box, ink] = item;
+                const tag = el.getAttribute('data-testid') ||
+                  el.getAttribute('class')?.slice(0, 100) || el.tagName;
+                return [tag, Math.round(box.left), Math.round(box.right),
+                  Math.round(ink), el.clientWidth, el.scrollWidth,
+                  getComputedStyle(el).overflowX,
+                  el.textContent.trim().slice(0, 42)];
+              };
+              const boxes = [...main.querySelectorAll('*')].flatMap(el => {
+                const box = el.getBoundingClientRect();
+                if (!box.width || !box.height || el.closest('details:not([open])')) {
+                  return [];
+                }
+                const ink = box.left + el.scrollWidth;
+                return Math.max(box.right, ink) > limit + 2 ? [[el, box, ink]] : [];
+              });
+              const nodes = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+              const ink = [];
+              for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+                if (!node.textContent.trim()) continue;
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                const box = range.getBoundingClientRect();
+                if (box.width && box.height && box.right > limit + 2) {
+                  ink.push(format([node.parentElement, box, box.right]));
+                }
+              }
+              return {boxes: boxes.slice(-20).map(format), ink: ink.slice(-20)};
+            }"""
         )
         raise AssertionError(
             f"Page-level overflow at {width} CSS pixels: {overflow}; "
