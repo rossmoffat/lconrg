@@ -50,12 +50,23 @@ def _render_gas(data: pd.DataFrame) -> None:
             f"Working £{series.loc[year, 'Working']:,.2f} per MWh HHV."
         )
     else:
+        prices = data["Input gas price"].dropna()
+        low = min(0.0, float(prices.min()) * 1.30)
+        high = max(0.0, float(prices.max()) * 1.30)
+        if low == high:
+            high = 1.0
+        ticks = sorted({low, low / 2, 0, high / 2, high})
         chart = (
             alt.Chart(data)
             .mark_line()
             .encode(
                 x=alt.X("Year:O", axis=alt.Axis(labelAngle=0, labelOverlap=True)),
-                y=alt.Y("Input gas price:Q", title="Input gas price (£/MWh HHV)"),
+                y=alt.Y(
+                    "Input gas price:Q",
+                    title="Input gas price (£/MWh HHV)",
+                    scale=alt.Scale(domain=[low, high], nice=False),
+                    axis=alt.Axis(values=ticks, format=".3~s", labelPadding=6),
+                ),
                 color=alt.Color(
                     "Curve:N",
                     scale=alt.Scale(
@@ -73,11 +84,19 @@ def _render_gas(data: pd.DataFrame) -> None:
                 ),
                 tooltip=["Year:O", "Curve:N", "Input gas price:Q"],
             )
+            .properties(background="transparent", padding=8)
+            .configure_axis(
+                titleColor="#142a21",
+                labelColor="#3d5147",
+                gridColor="#d2dbd4",
+                domainColor="#91a097",
+                tickColor="#91a097",
+            )
         )
         if "width" in signature(st.altair_chart).parameters:
-            st.altair_chart(chart, width="stretch")
+            st.altair_chart(chart, width="stretch", theme=None)
         else:
-            st.altair_chart(chart, use_container_width=True)
+            st.altair_chart(chart, use_container_width=True, theme=None)
     with st.expander("Gas price data table"):
         st.dataframe(series, width="stretch")
 

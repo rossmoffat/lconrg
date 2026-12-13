@@ -4,12 +4,14 @@ from pathlib import Path
 
 import streamlit as st
 
-_STYLES = Path(__file__).with_suffix(".css")
+from .studio_theme import DEFAULT_THEME, StudioTheme, theme_css
+
+_STYLES = Path(__file__).with_suffix(".css").read_text(encoding="utf-8")
 
 
-def load_style() -> None:
+def load_style(theme: StudioTheme | None = None) -> None:
     """Apply the Studio-only stylesheet; Classic does not load it."""
-    st.html(_STYLES)
+    st.html(f"<style>{_STYLES}\n{theme_css(theme or DEFAULT_THEME)}</style>")
 
 
 def masthead(example: bool) -> None:

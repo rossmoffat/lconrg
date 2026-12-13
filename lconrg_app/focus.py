@@ -3,7 +3,7 @@
 from collections.abc import Set
 from importlib import import_module
 from importlib.util import find_spec
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pandas as pd
@@ -15,6 +15,12 @@ from .evaluation import (
     MissingCase,
     ValidCase,
     evaluate_case,
+)
+from .focus_attribution import (
+    CostAttribution,
+    MetricAttribution,
+    cost_attribution,
+    display_delta,
 )
 from .focus_component import driver_payload, mount_focus, validated_edit
 from .focus_drafts import MAX_DRAFT_BYTES, FocusDraft, dump_draft, load_draft
@@ -28,12 +34,24 @@ from .focus_examples import (
     example_portfolio,
 )
 from .focus_import import CaseSource, render_intake
+from .focus_inputs import render_model_inputs
 from .focus_metrics import focus_metrics, operating_years
+from .focus_profile_editor import Driver, render_profile_edits
 from .focus_readout import cost_payload, render_calculation
+from .focus_refresh import load_refresh, save_refresh
+from .focus_sources import (
+    DESNZ_SCENARIOS,
+    DESNZ_TECHNOLOGIES,
+    SOURCE_EXPLANATIONS,
+    SOURCE_LABELS,
+    load_desnz_sample,
+)
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 from .revisions import Edit, Revision, Workspace, driver_values
+from .studio_context import StudioContext
 from .studio_finance import comparable, nominal_rate, price_basis
 from .studio_style import load_style, masthead
+from .studio_theme import DEFAULT_THEME, StudioTheme, theme_controls
 
 
 def _humanize(value: str) -> str:
@@ -47,12 +65,14 @@ def start_workspace(
     sources: dict[CaseKey, CaseSource] | None = None,
     example: bool = False,
     recovered: FocusDraft | None = None,
+    restored_workspace: Workspace | None = None,
+    source_kind: str | None = None,
 ) -> None:
     """Install a loaded portfolio as a fresh workspace without global state."""
     keys = portfolio.keys()
     if not keys:
         raise ValueError("Load at least one technology and scenario.")
-    workspace = Workspace(
+    workspace = restored_workspace or Workspace(
         portfolio,
         fuelled_technologies=fuelled,
         restored_pricing=recovered.pricing if recovered else None,
@@ -75,23 +95,23 @@ def start_workspace(
     st.session_state.studio_fuelled = frozenset(fuelled)
     st.session_state.studio_sources = sources or {}
     st.session_state.studio_example = example
-    st.session_state.studio_technology_labels = (
-        dict(TECHNOLOGIES)
-        if example
-        else {
-            key.technology_id: TECHNOLOGIES.get(
-                key.technology_id, _humanize(key.technology_id)
-            )
-            for key in keys
-        }
+    kind = source_kind or (
+        "built-in" if example else "draft" if recovered else "uploaded"
     )
-    st.session_state.studio_scenario_labels = (
-        dict(SCENARIOS)
-        if example
-        else {key.scenario_id: _humanize(key.scenario_id) for key in keys}
-    )
+    st.session_state.studio_source_kind = kind
+    tech_names = DESNZ_TECHNOLOGIES if kind == "desnz" else TECHNOLOGIES
+    scenario_names = DESNZ_SCENARIOS if kind == "desnz" else SCENARIOS
+    st.session_state.studio_technology_labels = {
+        key.technology_id: tech_names.get(
+            key.technology_id, _humanize(key.technology_id)
+        )
+        for key in keys
+    }
+    st.session_state.studio_scenario_labels = {
+        key.scenario_id: scenario_names.get(key.scenario_id, _humanize(key.scenario_id))
+        for key in keys
+    }
     # Reset ephemeral driver drafts if a new portfolio happens to reuse case IDs.
-    st.session_state.pop("studio_before_edit", None)
     st.session_state.studio_active = recovered.active if recovered else keys[0]
     st.session_state.studio_sync_selection = True
     st.session_state.studio_pin = peer
@@ -99,6 +119,8 @@ def start_workspace(
     if recovered is not None:
         st.session_state.studio_delivery_selection = recovered.delivery_year
         st.session_state.studio_active_driver = recovered.driver
+        if recovered.theme is not None:
+            st.session_state.studio_theme = StudioTheme.from_dict(recovered.theme)
     st.session_state.studio_change = (
         "Illustrative portfolio loaded."
         if example
@@ -106,13 +128,48 @@ def start_workspace(
     )
 
 
+def _try_refresh_restore() -> bool:
+    saved = load_refresh()
+    if saved is None:
+        if st.query_params.get("workspace"):
+            st.session_state.studio_draft_status = (
+                "Saved draft unavailable. You can reopen a portable draft below."
+            )
+        return False
+    opening, pricing, working = saved.workspace.recovery_portfolios()
+    context = StudioContext.from_bytes(saved.context, opening)
+    recovered = FocusDraft(
+        opening,
+        pricing,
+        working,
+        saved.workspace.fuelled_technologies,
+        context.active,
+        context.delivery_year,
+        context.driver,
+        context.peer,
+        context.theme,
+    )
+    start_workspace(
+        opening,
+        fuelled=recovered.fuelled,
+        sources=context.sources,
+        example=context.example,
+        source_kind=context.source_kind,
+        recovered=recovered,
+        restored_workspace=saved.workspace,
+    )
+    st.session_state.studio_draft_status = "Draft restored"
+    st.session_state.studio_change = "Restored working inputs and undo history."
+    return True
+
+
 def _initialise() -> None:
     reopened: Portfolio | None = st.session_state.pop("studio_reopened", None)
     if reopened is not None:
         # The archived Brief has no verified gas-scope assertion.
-        start_workspace(reopened, fuelled=frozenset())
+        start_workspace(reopened, fuelled=frozenset(), source_kind="brief")
         st.session_state.studio_view = "Focus"
-    elif "studio_workspace" not in st.session_state:
+    elif "studio_workspace" not in st.session_state and not _try_refresh_restore():
         start_workspace(example_portfolio(), fuelled={CCGT, ENGINES}, example=True)
 
 
@@ -181,14 +238,19 @@ def _pin_for() -> tuple[ValidCase, int] | None:
     return pin
 
 
-def _pin_caption(pin: tuple[ValidCase, int] | None) -> str | None:
+def _pin_detail(pin: tuple[ValidCase, int] | None) -> str | None:
     if pin is None:
         return None
     case, rev = pin
     return (
-        f"Pinned comparator: {_label(case.key)} · "
+        f"{_label(case.key)} · "
         f"£{case.result.lcoe_gbp_per_mwh:,.2f}/MWh · revision {rev}"
     )
+
+
+def _pin_caption(pin: tuple[ValidCase, int] | None) -> str | None:
+    detail = _pin_detail(pin)
+    return f"Pinned comparator: {detail}" if detail else None
 
 
 def _working() -> Revision:
@@ -251,10 +313,9 @@ def _comparison(
     return scenarios[scenario], rows
 
 
-def _update(workspace: Workspace, previous: Revision, notice: str) -> None:
+def _update(workspace: Workspace, notice: str) -> None:
     revision = workspace.current
     st.session_state.studio_working = revision
-    st.session_state.studio_before_edit = previous
     st.session_state.studio_change = notice
     st.session_state.pop("studio_draft_download", None)
     st.rerun()
@@ -273,15 +334,22 @@ def _apply(workspace: Workspace, edit: Edit) -> None:
             else 0
         )
         message = f"{changed} affected {'case' if changed == 1 else 'cases'}."
-    _update(workspace, previous, message)
+    _update(workspace, message)
 
 
 def _case_options(
     workspace: Workspace, active: CaseEvaluation, revision: Revision
 ) -> None:
-    with st.expander("Case options"):
+    with st.popover("Case options"):
+        theme = _selected_theme()
+        selected_theme = theme_controls(theme)
+        if selected_theme != theme:
+            st.session_state.studio_theme = selected_theme
+            st.rerun()
+        if detail := _pin_detail(_pin_for()):
+            st.text(f"Currently comparing against: {detail}")
         st.button(
-            "Pin selected case",
+            "Set as comparison benchmark (peer)",
             key="studio_pin_selected",
             disabled=not isinstance(active, ValidCase) or price_basis(active) is None,
             on_click=_pin_active,
@@ -289,12 +357,10 @@ def _case_options(
         )
         if st.button("Use working copy as pricing baseline", key="studio_rebase"):
             workspace.rebase()
-            _update(workspace, revision, "Working copy locked as the pricing baseline.")
+            _update(workspace, "Working copy locked as the pricing baseline.")
         if st.button("Reset to opening inputs", key="studio_reset"):
             workspace.reset()
-            _update(
-                workspace, revision, "Restored opening inputs and pricing baseline."
-            )
+            _update(workspace, "Restored opening inputs and pricing baseline.")
         st.caption(
             "The peer pin is independent of the pricing baseline. "
             "Rebase and reset are undoable."
@@ -311,37 +377,51 @@ def _case_options(
             )
 
 
-def _undo(workspace: Workspace, revision: Revision) -> None:
+def _undo(workspace: Workspace) -> None:
     undone = workspace.undo()
     notice = (
         "Restored the previous exact inputs and pricing baseline."
         if undone
         else "Discarded uncommitted input."
     )
-    _update(workspace, revision, notice)
+    _update(workspace, notice)
 
 
-def _movement(active: CaseEvaluation, revision: Revision) -> list[str]:
-    prior: Revision | None = st.session_state.get("studio_before_edit")
-    if prior is None or prior.number == revision.number:
+def _metric_bridge(label: str, metric: MetricAttribution) -> list[str]:
+    headline = (
+        f"{label}: Baseline £{metric.baseline:,.2f} → "
+        f"Working £{metric.working:,.2f}/MWh."
+    )
+    drivers = [
+        f"{driver.label}: {driver.delta:+,.2f} £/MWh" for driver in metric.drivers
+    ]
+    return [
+        headline,
+        " · ".join([*drivers, f"Total vs baseline: {metric.delta:+,.2f} £/MWh"]),
+    ]
+
+
+def _movement(
+    active: ValidCase, base: ValidCase, revision: int, anchor: int, year: int | None
+) -> list[str]:
+    context = (st.session_state.studio_widget_epoch, active.key, revision, anchor, year)
+    cached = st.session_state.get("studio_attribution")
+    bridge: CostAttribution | None
+    if cached and cached[0] == context:
+        bridge = cached[1]
+    else:
+        bridge = cost_attribution(base, active, year)
+        st.session_state.studio_attribution = (context, bridge)
+    if bridge is None or bridge.lcoe is None or not bridge.lcoe.drivers:
         return []
-    lines = [st.session_state.studio_change]
-    if not revision.changed_keys:
-        return lines
-    lines.append("Scope: " + ", ".join(_label(key) for key in revision.changed_keys))
-    before = _case_at(prior, active.key)
-    if (
-        isinstance(active, ValidCase)
-        and isinstance(before, ValidCase)
-        and comparable(active, before)
-    ):
-        lines.append(
-            f"Selected LCOE: £{before.result.lcoe_gbp_per_mwh:,.2f} → "
-            f"£{active.result.lcoe_gbp_per_mwh:,.2f}/MWh."
-        )
-    if active.key not in revision.changed_keys:
-        lines.append("The selected case is unchanged; the edit affected other cases.")
-    return lines
+    rows = _metric_bridge("LCOE", bridge.lcoe)
+    if bridge.srmc is not None and bridge.srmc.drivers:
+        rows += _metric_bridge("SRMC", bridge.srmc)
+    rows.append(
+        "Compared with the locked pricing baseline. Drivers are applied in order "
+        "(gas, carbon, load); interactions go to the later driver."
+    )
+    return rows
 
 
 def _dispatch_widget_action(
@@ -366,7 +446,7 @@ def _dispatch_widget_action(
     elif kind == "matrix":
         st.session_state.studio_next_view = "Matrix"
     elif kind == "undo" and workspace.can_undo:
-        _undo(workspace, workspace.current)
+        _undo(workspace)
     elif isinstance(active, ValidCase):
         _update_widget_selection(raw, data, workspace, active, kind, driver)
     st.rerun()
@@ -419,7 +499,8 @@ def _widget_data(
         "ack": st.session_state.studio_widget_ack,
         "scenario": scenario,
         "comparison": rows,
-        "movement": _movement(active, revision),
+        "movement": [],
+        "theme": _selected_theme().tokens(),
         "undo": workspace.can_undo,
         "error": st.session_state.studio_widget_error,
         "quotes": [],
@@ -445,6 +526,9 @@ def _widget_data(
             driver = next(iter(drivers))
         st.session_state.studio_active_driver = driver
         data.update(
+            movement=_movement(
+                active, base, revision.number, workspace.pricing_baseline.number, year
+            ),
             year=year,
             years=list(years),
             drivers=drivers,
@@ -511,10 +595,23 @@ def _show_focus(workspace: Workspace) -> None:
     data = _widget_data(workspace, active, base, pin)
     _dispatch_widget_action(mount_focus(data), data, workspace, active)
     if isinstance(active, ValidCase) and isinstance(base, ValidCase):
+        if data.get("driver") in ("gas", "carbon", "load"):
+            render_profile_edits(
+                active,
+                base,
+                driver=cast(Driver, data["driver"]),
+                epoch=st.session_state.studio_widget_epoch,
+                revision_number=revision.number,
+                on_edit=lambda edit: _apply(workspace, edit),
+            )
         render_calculation(active, base)
-        with st.expander("Key assumptions"):
-            _context(active)
         sources: dict[CaseKey, CaseSource] = st.session_state.studio_sources
+        render_model_inputs(
+            active,
+            _case_at(_loaded(), key),
+            st.session_state.studio_source_kind,
+            sources.get(key),
+        )
         render_evidence(active, base, revision.number, source=sources.get(key))
 
     if caption := _pin_caption(pin):
@@ -560,14 +657,20 @@ def _matrix_costs(active: CaseKey) -> None:
             now = getattr(focus_metrics(selected, year), measure)
             then = getattr(focus_metrics(previous, year), measure)
             if now is not None and then is not None and comparable(selected, previous):
-                change = now - then
-        rows.append((technologies[technology], then, now, change))
-    st.dataframe(
+                change = display_delta(now, then)
+        rows.append(
+            (
+                technologies[technology],
+                f"{then:,.2f}" if then is not None else "—",
+                f"{now:,.2f}" if now is not None else "—",
+                f"{change:+,.2f}" if change is not None else "—",
+            )
+        )
+    st.table(
         pd.DataFrame(
             rows, columns=["Technology", f"Baseline ({unit})", "Working", "Change"]
         ),
-        hide_index=True,
-        width="stretch",
+        border="horizontal",
     )
 
 
@@ -580,7 +683,7 @@ def _show_matrix() -> None:
         active,
         technologies,
         scenarios,
-        comparison=_pin_caption(_pin_for()),
+        comparison=_pin_detail(_pin_for()),
     )
     if new != active:
         st.session_state.studio_active = new
@@ -641,15 +744,16 @@ def _portable_controls(workspace: Workspace) -> None:
     driver: str | None = st.session_state.get("studio_active_driver")
     active: CaseKey = st.session_state.studio_active
     peer_context = (peer[0].key, peer[1]) if peer else None
-    context = (_working().number, active, period, driver, peer_context)
+    theme = _selected_theme().to_dict()
+    context = (_working().number, active, period, driver, peer_context, theme)
     if st.session_state.get("studio_saved_context") != context:
         st.session_state.pop("studio_draft_download", None)
     with st.expander("Save or reopen a working draft"):
         st.caption(
-            "Nothing is saved to a shared or server-side draft store. Refresh can "
-            "clear the working session. Download a draft before leaving. The file "
-            "contains opening inputs, pricing baseline and working portfolio; "
-            "undo history and frozen Briefs are not included."
+            "Refresh recovery is short-lived and tied to this browser on the "
+            "current app server. For longer-term use, download a portable draft. "
+            "It contains inputs, the pricing baseline, selection and theme, but "
+            "not undo history or frozen Briefs."
         )
         if st.button("Prepare portable draft", key="studio_prepare_draft"):
             try:
@@ -667,6 +771,7 @@ def _portable_controls(workspace: Workspace) -> None:
                         (peer[0].key, peer[0].effective_inputs, peer[1])
                         if peer
                         else None,
+                        theme,
                     )
                 )
             except ValueError as exc:
@@ -714,24 +819,109 @@ def _workspace_controls(workspace: Workspace) -> None:
         st.rerun()
 
 
+def _selected_theme() -> StudioTheme:
+    return st.session_state.get("studio_theme", DEFAULT_THEME)
+
+
+def _retain_draft(workspace: Workspace) -> None:
+    state = st.session_state
+    peer = _pin_for()
+    context = StudioContext(
+        state.studio_active,
+        state.get("studio_delivery_selection"),
+        state.get("studio_active_driver"),
+        (peer[0].key, peer[0].effective_inputs, peer[1]) if peer else None,
+        _selected_theme().to_dict(),
+        state.studio_source_kind,
+        state.studio_sources,
+        state.studio_example,
+    )
+    try:
+        status = save_refresh(workspace, context.to_bytes())
+    except (ValueError, TypeError, OverflowError):
+        status = "Could not auto-save this draft. Download it instead."
+    if status is not None:
+        state.studio_draft_status = status
+    if state.get("studio_draft_status"):
+        st.caption(state.studio_draft_status)
+
+
 def render_focus() -> None:
     """Render Studio without affecting the separate Classic entry mode."""
     _initialise()
     workspace: Workspace = st.session_state.studio_workspace
-    load_style()
+    load_style(_selected_theme())
     with st.container(key="studio_shell"):
         _render_studio(workspace)
 
 
+def _load_desnz() -> None:
+    try:
+        sample = load_desnz_sample()
+        start_workspace(
+            sample.portfolio,
+            fuelled=sample.fuelled,
+            sources=sample.sources,
+            source_kind="desnz",
+        )
+    except (OSError, ValueError) as exc:
+        st.session_state.studio_source_error = str(exc)
+    else:
+        st.session_state.pop("studio_source_error", None)
+
+
+def _request_desnz() -> None:
+    kind = st.session_state.get("studio_source_kind", "uploaded")
+    if kind not in {"built-in", "desnz"} or _working().number > 0:
+        st.session_state.studio_desnz_confirmation = True
+    else:
+        _load_desnz()
+
+
+def _confirm_desnz() -> None:
+    st.session_state.pop("studio_desnz_confirmation", None)
+    _load_desnz()
+
+
+def _source_controls() -> None:
+    kind = st.session_state.get("studio_source_kind", "uploaded")
+    st.caption(f"Data source: {SOURCE_LABELS.get(kind, SOURCE_LABELS['uploaded'])}")
+    if explanation := SOURCE_EXPLANATIONS.get(kind):
+        st.caption(explanation)
+    st.button(
+        "Load DESNZ sample data",
+        key="studio_load_desnz",
+        help="Replaces the working portfolio. Export any draft you want to keep first.",
+        on_click=_request_desnz,
+    )
+    if st.session_state.get("studio_desnz_confirmation"):
+        st.warning(
+            "Loading the DESNZ sample will replace the current portfolio and edits. "
+            "Save a draft first if you want to keep this work."
+        )
+        st.button("Replace workspace with DESNZ sample", on_click=_confirm_desnz)
+        if st.button("Keep current workspace"):
+            st.session_state.pop("studio_desnz_confirmation", None)
+            st.rerun()
+    if error := st.session_state.pop("studio_source_error", None):
+        st.error(f"DESNZ sample data could not be loaded: {error}")
+
+
 def _render_studio(workspace: Workspace) -> None:
     masthead(st.session_state.studio_example)
+    _source_controls()
     views = [
         view
         for view, module in (("Matrix", "matrix"), ("Brief", "brief_view"))
         if find_spec(f"lconrg_app.{module}") is not None
     ]
+    valid_views = {item.lower(): item for item in ("Focus", *views)}
     if view := st.session_state.pop("studio_next_view", None):
         st.session_state.studio_view = view
+    elif "studio_view" not in st.session_state:
+        st.session_state.studio_view = valid_views.get(
+            st.query_params.get("view", "focus"), "Focus"
+        )
     with st.container(key="studio_nav"):
         mode = st.radio(
             "Studio view",
@@ -740,6 +930,8 @@ def _render_studio(workspace: Workspace) -> None:
             key="studio_view",
             label_visibility="collapsed",
         )
+    if st.query_params.get("view") != mode.lower():
+        st.query_params["view"] = mode.lower()
     if mode == "Matrix":
         _show_matrix()
     elif mode == "Brief":
@@ -748,6 +940,7 @@ def _render_studio(workspace: Workspace) -> None:
         _show_focus(workspace)
     with st.container(key="studio_footer"):
         _workspace_controls(workspace)
+        _retain_draft(workspace)
         st.caption(f"Last action: {st.session_state.studio_change}")
         if st.session_state.studio_example:
             st.caption("Illustrative portfolio · not a market forecast.")

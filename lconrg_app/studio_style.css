@@ -6,17 +6,6 @@
  */
 [data-testid="stAppViewContainer"]:has(.st-key-studio_shell),
 .st-key-studio_shell {
-  --studio-chalk: #f5f3eb;
-  --studio-sheet: #fff;
-  --studio-ink: #152c26;
-  --studio-pine: #13654f;
-  --studio-muted: #4f635b;
-  --studio-rule: #cbd6cd;
-  --studio-pill: #e8eee8;
-  --studio-baseline: #718d7f;
-  --studio-warm: #873b25;
-  --studio-amber: #674b17;
-  --studio-amber-bg: #f1e9d2;
   color-scheme: light;
   color: var(--studio-ink);
   background: var(--studio-chalk);
@@ -141,7 +130,7 @@
 }
 .st-key-studio_nav [role="radiogroup"] label:has(input:checked) {
   border-radius: 6px;
-  background: #dce8db;
+  background: var(--studio-pill);
   color: var(--studio-pine);
 }
 .st-key-studio_drivers [role="radiogroup"] label:has(input:checked) {
@@ -180,18 +169,18 @@
 
 /* Restore the paper palette on native select portals, which mount outside Studio. */
 body:has(.st-key-studio_shell) [data-baseweb="popover"] [role="listbox"] {
-  background: #fff;
-  color: #152c26;
+  background: var(--studio-sheet);
+  color: var(--studio-ink);
   color-scheme: light;
 }
 body:has(.st-key-studio_shell) [data-baseweb="popover"] [role="option"] {
-  background-color: #fff;
-  color: #152c26;
+  background-color: var(--studio-sheet);
+  color: var(--studio-ink);
 }
 body:has(.st-key-studio_shell) [data-baseweb="popover"] [role="option"]:hover,
 body:has(.st-key-studio_shell) [data-baseweb="popover"] [aria-selected="true"] {
-  background-color: #e8eee8;
-  color: #13654f;
+  background-color: var(--studio-pill);
+  color: var(--studio-pine);
 }
 
 @media (max-width: 650px) {
@@ -246,4 +235,270 @@ body:has(.st-key-studio_shell) [data-baseweb="popover"] [aria-selected="true"] {
 }
 @media (max-width: 360px) {
   .studio-mast .studio-wordmark { display: none; }
+}
+
+/* Streamlit theme variables differ between versions and components. Keep the
+   overrides scoped, and pair them with explicit native-widget surfaces. */
+body:has(.st-key-studio_shell) {
+  --st-primary-color: var(--studio-pine);
+  --st-background-color: var(--studio-chalk);
+  --st-secondary-background-color: var(--studio-sheet);
+  --st-text-color: var(--studio-ink);
+  --st-border-color: var(--studio-rule);
+  --primary-color: var(--studio-pine);
+  --background-color: var(--studio-chalk);
+  --secondary-background-color: var(--studio-sheet);
+  --text-color: var(--studio-ink);
+  --border-color: var(--studio-rule);
+}
+
+.st-key-studio_shell.st-key-studio_shell {
+  :is([data-testid="stText"], [data-testid="stTextElement"],
+      [data-testid="stMarkdownContainer"], [data-testid="stMetricValue"]) {
+    color: var(--studio-ink);
+  }
+  :is([data-testid="stText"], [data-testid="stTextElement"]) :is(pre, code, span, div) {
+    color: var(--studio-ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  :is([data-testid="stCaptionContainer"], [data-testid="stWidgetLabel"]) {
+    color: var(--studio-muted);
+  }
+  [data-testid="stExpander"] :is(details, details > summary,
+    [data-testid="stExpanderDetails"]),
+  :is([data-testid="stFileUploader"], [data-testid="stFileUploaderDropzone"],
+    [data-testid="stFileUploaderFile"], [data-testid="stDataFrame"]) {
+    color: var(--studio-ink);
+    background: var(--studio-sheet);
+    border-color: var(--studio-rule);
+  }
+  [data-testid="stExpander"] details > summary :is(p, span, svg) {
+    color: var(--studio-pine);
+  }
+  [data-testid="stFileUploaderDropzone"] :is(span, small, svg) {
+    color: var(--studio-muted);
+  }
+  :is([data-testid="stColorPicker"], [data-testid="stNumberInput"],
+    [data-testid="stSegmentedControl"], [data-testid="stTabs"]) :is(p, label) {
+    color: var(--studio-ink);
+  }
+  [data-testid="stTabs"] [role="tab"] {
+    color: var(--studio-muted);
+    background: var(--studio-sheet);
+  }
+  [data-testid="stTabs"] [role="tab"][aria-selected="true"],
+  [data-testid="stSegmentedControl"] button[aria-pressed="true"] {
+    color: var(--studio-pine);
+    background: var(--studio-pill);
+    border-color: var(--studio-pine);
+  }
+  [data-testid="stTabs"] [data-baseweb="tab-highlight"] {
+    background-color: var(--studio-pine);
+  }
+  [data-testid="stTabs"] [data-baseweb="tab-border"] {
+    background-color: var(--studio-rule);
+  }
+  [data-testid="stDataFrame"] :is([role="toolbar"], button) {
+    background: var(--studio-sheet);
+    color: var(--studio-ink);
+  }
+  .studio-delta-increase, .studio-delta-decrease, .studio-delta-neutral {
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: 100%;
+    padding: .19rem .55rem;
+    border-radius: 999px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .studio-delta-increase {
+    background: var(--studio-delta-increase-bg);
+    color: var(--studio-delta-increase-text);
+  }
+  .studio-delta-decrease {
+    background: var(--studio-delta-decrease-bg);
+    color: var(--studio-delta-decrease-text);
+  }
+  .studio-delta-neutral {
+    background: var(--studio-pill);
+    color: var(--studio-muted);
+  }
+}
+
+/* Portals mount outside the authored shell while Studio is open. */
+body:has(.st-key-studio_shell) :is([data-testid="stPopoverBody"],
+    [data-testid="stPopoverBody"] [data-testid="stVerticalBlock"]) {
+  color-scheme: light;
+  color: var(--studio-ink);
+  background: var(--studio-sheet);
+  border-color: var(--studio-rule);
+}
+body:has(.st-key-studio_shell) [data-testid="stPopoverBody"]
+    :is(p, label, input, summary, [role="combobox"]) {
+  color: var(--studio-ink);
+}
+body:has(.st-key-studio_shell) [data-testid="stPopoverBody"]
+    :is([data-baseweb="select"] > div, [data-baseweb="input"], input) {
+  background-color: var(--studio-sheet);
+  border-color: var(--studio-rule);
+}
+
+body:has(.st-key-studio_shell) :is(.st-key-studio_focus_enabled, .st-key-studio_shell)
+    :is([data-baseweb="checkbox"], [data-testid="stToggleSwitch"]) {
+  accent-color: var(--studio-pine);
+}
+body:has(.st-key-studio_shell) :is(.st-key-studio_focus_enabled, .st-key-studio_shell)
+    [data-baseweb="checkbox"]:has(input:checked) > div:first-of-type {
+  background-color: var(--studio-pine);
+  border-color: var(--studio-pine);
+}
+
+@media (max-width: 650px), (pointer: coarse) {
+  body:has(.st-key-studio_shell) :is(.st-key-studio_shell,
+     [data-testid="stPopoverBody"], .st-key-studio_focus_enabled)
+     :is(button, summary, [role="tab"], [role="combobox"], input:not([type="radio"]),
+         [role="radiogroup"] label, [data-baseweb="select"] > div,
+         [data-testid="stFileUploaderDropzone"] button) {
+    min-block-size: 44px;
+  }
+  .st-key-studio_shell :is([role="radiogroup"], [data-testid="stSegmentedControl"]) {
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-key-studio_shell :is(button, summary, [role="tab"], [role="option"]) {
+    transition: none;
+  }
+}
+
+/* Native Switch has a React Aria track in current Streamlit and a BaseWeb
+   track in supported older versions, both scoped to the visible workspace. */
+body:has(.st-key-studio_shell) :is(.st-key-studio_focus_enabled, .st-key-studio_shell)
+    label[data-selected] > span:has(input[role="switch"]) + div {
+  background-color: var(--studio-pine);
+  border-color: var(--studio-pine);
+}
+body:has(.st-key-studio_shell) :is(.st-key-studio_focus_enabled, .st-key-studio_shell)
+    label:not([data-selected]) > span:has(input[role="switch"]) + div {
+  background-color: var(--studio-muted);
+}
+
+body:has(.st-key-studio_shell) :is(.st-key-studio_shell, [data-testid="stPopoverBody"]) {
+  :where(button:not(:disabled), summary):hover {
+    background-color: var(--studio-pill);
+    border-color: var(--studio-pine);
+    color: var(--studio-pine);
+  }
+  :is(button[kind="primary"], [data-testid="stBaseButton-primaryFormSubmit"]):hover {
+    background: var(--studio-pine);
+    border-color: var(--studio-pine);
+    color: var(--studio-sheet);
+  }
+  :is([data-baseweb="input"], [data-baseweb="select"],
+    .react-aria-ComboBox > [role="group"]):focus-within {
+    border-color: var(--studio-pine);
+  }
+}
+body:has(.st-key-studio_shell)
+    :is([role="listbox"][data-rac], [role="listbox"][data-rac] [role="option"]) {
+  color: var(--studio-ink);
+  background: var(--studio-sheet);
+}
+body:has(.st-key-studio_shell) [role="listbox"][data-rac]
+    [role="option"]:is([aria-selected="true"], [data-focused], :hover) {
+  color: var(--studio-pine);
+  background: var(--studio-pill);
+}
+
+.st-key-studio_shell [data-testid="stTable"] {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  background: var(--studio-sheet);
+  color: var(--studio-ink);
+}
+.st-key-studio_shell [data-testid="stTable"] :is(th, td) {
+  color: var(--studio-ink);
+  border-color: var(--studio-rule);
+}
+.st-key-studio_shell [data-testid="stTable"] thead th {
+  background: var(--studio-pill);
+  color: var(--studio-pine);
+}
+
+@media (max-width: 650px), (pointer: coarse) {
+  body:has(.st-key-studio_shell) :is(.st-key-studio_shell, .st-key-studio_focus_enabled)
+      label:has(input[role="switch"]) {
+    min-block-size: 44px;
+  }
+}
+
+/* Portal children retain their own Emotion theme outside the Studio shell.
+   Give base buttons explicit light surfaces rather than just inheriting ink. */
+body:has(.st-key-studio_shell) [data-testid="stPopoverBody"] {
+  :is(button[data-testid^="stBaseButton-"], button[aria-haspopup="dialog"]) {
+    background-color: var(--studio-sheet);
+    border-color: var(--studio-rule);
+    color: var(--studio-ink);
+  }
+  button[data-testid^="stBaseButton-"]:not(:disabled):hover {
+    background-color: var(--studio-pill);
+    border-color: var(--studio-pine);
+    color: var(--studio-pine);
+  }
+  button[data-testid^="stBaseButton-"]:disabled {
+    background-color: var(--studio-sheet);
+    color: var(--studio-muted);
+  }
+  :is(button[kind="primary"], [data-testid="stBaseButton-primaryFormSubmit"]) {
+    background-color: var(--studio-pine);
+    border-color: var(--studio-pine);
+    color: var(--studio-sheet);
+  }
+  button[data-testid^="stBaseButton-"] :is(p, span, svg) {
+    color: inherit;
+  }
+  :is([data-testid="stText"], [data-testid="stText"] span, [data-testid="stText"] code, [data-testid="stText"] div) {
+    color: var(--studio-ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  :is(button, [role="combobox"]):focus-visible {
+    outline: 2px solid var(--studio-pine);
+    outline-offset: 2px;
+  }
+}
+body:has(.st-key-studio_shell) [role="tooltip"] {
+  color-scheme: light;
+  background-color: var(--studio-sheet);
+  color: var(--studio-ink);
+  border: 1px solid var(--studio-rule);
+}
+body:has(.st-key-studio_shell) [role="tooltip"] :is(p, span, code) {
+  color: inherit;
+}
+
+/* The native colour picker owns a second portal and inline vendor styles. */
+body:has(.st-key-studio_shell) [data-testid="stColorPickerPopover"] {
+  color-scheme: light;
+  color: var(--studio-ink);
+  background-color: var(--studio-sheet);
+  border-color: var(--studio-rule);
+}
+body:has(.st-key-studio_shell) [data-testid="stColorPickerPopover"] :is(.chrome-picker, .sketch-picker) {
+  background-color: var(--studio-sheet) !important;
+}
+body:has(.st-key-studio_shell) [data-testid="stColorPickerPopover"] :is(input, label) {
+  color: var(--studio-ink) !important;
+  background-color: var(--studio-sheet) !important;
+}
+@media (max-width: 650px), (pointer: coarse) {
+  body:has(.st-key-studio_shell) [data-testid="stColorPickerPopover"] input {
+    min-block-size: 44px;
+    font-size: 1rem !important;
+  }
 }

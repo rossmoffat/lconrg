@@ -16,14 +16,13 @@ TECHNOLOGIES = {
     CCGT: "CCGT",
     ENGINES: "Gas engines",
     WIND: "Onshore wind",
-    BASIS_CHECK: "Monetary basis example",
 }
 SCENARIOS = {REFERENCE: "Reference", GAS_SHOCK: "Gas shock"}
 STARTING_PAIR = CaseKey(CCGT, REFERENCE)
 SAMPLE_REVISION = "Example revision 01"
 
 
-def example_portfolio() -> Portfolio:
+def example_portfolio(*, include_basis_fixture: bool = False) -> Portfolio:
     """Return a deliberately incomplete synthetic portfolio."""
     gas = {
         year: (
@@ -85,9 +84,17 @@ def example_portfolio() -> Portfolio:
             STARTING_PAIR: ccgt,
             CaseKey(ENGINES, REFERENCE): engines,
             CaseKey(WIND, REFERENCE): wind,
-            CaseKey(BASIS_CHECK, REFERENCE): replace(
-                ccgt,
-                financial=replace(finance, inflation_rate=None, price_base_year=None),
+            **(
+                {
+                    CaseKey(BASIS_CHECK, REFERENCE): replace(
+                        ccgt,
+                        financial=replace(
+                            finance, inflation_rate=None, price_base_year=None
+                        ),
+                    )
+                }
+                if include_basis_fixture
+                else {}
             ),
             CaseKey(CCGT, GAS_SHOCK): replace(
                 ccgt,

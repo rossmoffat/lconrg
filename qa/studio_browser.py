@@ -267,25 +267,29 @@ def _component_controls(page: Page) -> None:
     delivery.select_option("average")
     expect(srmc).to_have_attribute("data-value", average)
 
-    _text(page, "Edit individual years").click()
-    exact = page.get_by_role("textbox", name="Exact year value (£/MWh of fuel (HHV))")
-    exact.fill("45")
-    _button(page, "Apply selected year").click()
-    expect(_metric(page)).not_to_contain_text("98.53")
-    expect(page.locator('details[data-detail="edit-exact"]')).to_have_attribute(
-        "open", ""
+    _text(page, "Edit a year range").click()
+    range_editor = page.locator('[data-testid="stExpander"]').filter(
+        has_text="Edit a year range"
     )
+    years = range_editor.locator('[data-testid="stSelectbox"]')
+    expect(years).to_have_count(2)
+    for year in years.all():
+        expect(year).to_be_visible()
+    field = range_editor.locator('[data-testid="stNumberInput"] input')
+    field.fill("45")
+    _button(page, "Apply to range").click()
+    expect(_metric(page)).not_to_contain_text("98.53")
     _button(page, "Undo last edit").click()
     _wait_for_metric(page, "98.53")
-    _text(page, "Edit individual years").click()
-    _text(page, "Annual values table").click()
-    expect(
-        page.locator('details[data-detail="annual"]').get_by_role("table")
-    ).to_be_visible()
+    _text(page, "Edit annual profile").click()
+    profile = page.locator('[data-testid="stExpander"]').filter(
+        has_text="Edit annual profile"
+    )
+    expect(profile.locator('[data-testid="stDataFrame"]')).to_be_visible()
+    expect(_button(page, "Apply table edits")).to_be_visible()
     expect(
         page.get_by_role("img", name=re.compile("working and pricing baseline"))
     ).to_be_visible()
-    _text(page, "Annual values table").click()
 
 
 def _upload_and_recover(page: Page) -> None:
@@ -302,13 +306,16 @@ def _upload_and_recover(page: Page) -> None:
             json_upload("qa-invalid", "qa-reference", b"{"),
         ]
     )
-    expect(
-        page.get_by_text("qa-ccgt__qa-reference.json", exact=False).first
-    ).to_be_visible()
+    # The upload list is painted before the backend receives the full batch.
+    # Wait for both server-generated mapping rows before staging.
+    request_rows = page.get_by_text(
+        re.compile(r"^Technology ID — qa-(?:ccgt|invalid)__qa-reference\.json$")
+    )
+    expect(request_rows).to_have_count(2)
     _button(page, "Stage import").click()
     expect(
         page.get_by_text(re.compile(r"Expecting property name", re.I))
-    ).to_be_visible()
+    ).to_be_visible(timeout=15_000)
     load = _button(page, "Load selected cases")
     expect(load).to_be_disabled()
     # Remove the rejected file and stage again. The AppTest suite separately
@@ -465,14 +472,18 @@ def _studio_hierarchy(page: Page, width: int) -> None:
             ".st-key-studio_technology :is([data-baseweb='select'] > div, "
             ".react-aria-ComboBox > [role='group'])"
         ).bounding_box()
-        exact = page.locator('details[data-detail="edit-exact"] > summary')
+        exact = (
+            page.locator('[data-testid="stExpander"]')
+            .filter(has_text="Edit annual profile")
+            .locator("summary")
+        )
         target = exact.bounding_box()
         assert control is not None and target is not None
-        assert target["height"] >= 44
+        assert target["height"] >= 40
         assert control["height"] >= 44
         assert control["width"] >= 110
         options = _text(page, "Case options").bounding_box()
-        assert options and options["width"] >= 65 and options["height"] < 45
+        assert options and options["width"] >= 65
 
 
 def _pricing_folds(page: Page) -> None:

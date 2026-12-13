@@ -9,7 +9,7 @@ from importlib.metadata import version
 from math import isfinite
 from numbers import Real
 from threading import Lock
-from typing import Literal, TypeAlias
+from typing import Literal, Self, TypeAlias
 
 import pandas as pd
 
@@ -18,6 +18,7 @@ from lconrg.scenario import Profile, _year
 
 from .evaluation import CaseEvaluation, InvalidCase, ValidCase, evaluate_case
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
+from .studio_finance import constant_money_year
 
 
 @dataclass(frozen=True)
@@ -75,8 +76,55 @@ class LoadShift:
     multiplier: float
 
 
+@dataclass(frozen=True)
+class PriceProfileEdit:
+    """Set exact prices in multiple years for one scenario atomically."""
+
+    scenario_id: ScenarioId
+    driver: PriceDriver
+    values: tuple[tuple[int, float], ...]
+
+
+@dataclass(frozen=True)
+class LoadProfileEdit:
+    """Set exact load factors in multiple years of one case atomically."""
+
+    key: CaseKey
+    values: tuple[tuple[int, float], ...]
+
+
+@dataclass(frozen=True)
+class PriceRangeShift:
+    """Scale the locked prices within an inclusive year range."""
+
+    scenario_id: ScenarioId
+    driver: PriceDriver
+    first_year: int
+    last_year: int
+    multiplier: float
+
+
+@dataclass(frozen=True)
+class LoadRangeShift:
+    """Scale the locked load factors within an inclusive year range."""
+
+    key: CaseKey
+    first_year: int
+    last_year: int
+    multiplier: float
+
+
 Edit: TypeAlias = (
-    GasEdit | LoadEdit | PriceShift | PriceYearEdit | LoadYearEdit | LoadShift
+    GasEdit
+    | LoadEdit
+    | PriceShift
+    | PriceYearEdit
+    | LoadYearEdit
+    | LoadShift
+    | PriceProfileEdit
+    | LoadProfileEdit
+    | PriceRangeShift
+    | LoadRangeShift
 )
 _PRICE_FIELDS = {
     "gas": "fuel_price_gbp_per_mwh",
@@ -229,30 +277,120 @@ def input_terms(case: Case, field: str) -> tuple[str, int | None]:
     """Return confirmed input terms for a shared exact nominal/real price."""
     finance = case.financial
     if finance.inflation_rate is None:
-        return "unconfirmed", None
+        year = constant_money_year(finance)
+        return ("real", year) if year is not None else ("unconfirmed", None)
     mode = finance.price_basis_overrides.get(field, finance.price_basis)
     return mode, finance.price_base_year if mode == "real" else None
 
 
-def _replace_price_year(
+def _edits_by_year(values: tuple[tuple[int, float], ...]) -> dict[int, float]:
+    edits = dict(values)
+    if not edits or len(edits) != len(values):
+        raise ValueError("Enter at least one edit per distinct operating year.")
+    if not all(type(year) is int for year in edits):
+        raise ValueError("Enter whole operating years.")
+    if not all(_finite_number(value) for value in edits.values()):
+        raise ValueError("Enter a finite value for each selected year.")
+    return edits
+
+
+def _replace_price_years(
     cases: Mapping[CaseKey, Case],
-    edit: PriceYearEdit,
+    edit: PriceProfileEdit,
 ) -> dict[CaseKey, Case]:
-    if not _finite_number(edit.value):
-        raise ValueError("Enter a finite price.")
+    edits = _edits_by_year(edit.values)
     field = _PRICE_FIELDS[edit.driver]
     profiles = {key: driver_values(case, edit.driver) for key, case in cases.items()}
-    eligible = {key for key, profile in profiles.items() if edit.year in profile}
-    if not eligible:
-        raise ValueError("That year is outside the eligible operating lives.")
-    terms = {input_terms(cases[key], field) for key in eligible}
-    if len(eligible) > 1 and (len(terms) != 1 or ("unconfirmed", None) in terms):
-        raise ValueError("Exact annual prices require matching confirmed input terms.")
-    return {
-        key: _with_profile(cases[key], field, profile | {edit.year: edit.value})
-        for key, profile in profiles.items()
-        if key in eligible and profile[edit.year] != edit.value
+    for year in edits:
+        eligible = [key for key, profile in profiles.items() if year in profile]
+        if not eligible:
+            raise ValueError(f"{year} is outside the eligible operating lives.")
+        terms = {input_terms(cases[key], field) for key in eligible}
+        if len(eligible) > 1 and (len(terms) != 1 or ("unconfirmed", None) in terms):
+            raise ValueError(
+                "Exact annual prices require matching confirmed input terms."
+            )
+    changes = {}
+    for key, current in profiles.items():
+        profile = current | {
+            year: value for year, value in edits.items() if year in current
+        }
+        if profile != current:
+            changes[key] = _with_profile(cases[key], field, profile)
+    return changes
+
+
+def _apply_load_profile(
+    state: _State,
+    key: CaseKey,
+    profile: Mapping[int, float],
+) -> dict[CaseKey, Case]:
+    if (case := state.inputs.get(key)) is None:
+        raise ValueError("The selected case is not loaded.")
+    annual = driver_values(case, "load")
+    for year, factor in profile.items():
+        if year not in annual:
+            raise ValueError(f"{year} is outside the selected operating life.")
+        if not _finite_number(factor) or not 0 <= factor <= 1:
+            raise ValueError(f"Load factor must be between 0% and 100% in {year}.")
+    changed = annual | dict(profile)
+    return (
+        {key: _with_profile(case, "load_factor", changed)} if changed != annual else {}
+    )
+
+
+def _validate_range(first: int, last: int, multiplier: float) -> None:
+    if type(first) is not int or type(last) is not int or first > last:
+        raise ValueError("Choose an ordered range of operating years.")
+    if not _finite_number(multiplier) or multiplier < 0:
+        raise ValueError("A shift must be finite and at least −100%.")
+
+
+def _scaled_price_range(
+    cases: Mapping[CaseKey, Case],
+    pricing: _State,
+    edit: PriceRangeShift,
+) -> dict[CaseKey, Case]:
+    _validate_range(edit.first_year, edit.last_year, edit.multiplier)
+    changes = {}
+    covered: set[int] = set()
+    for key, case in cases.items():
+        source = driver_values(pricing.inputs[key], edit.driver)
+        current = driver_values(case, edit.driver)
+        selected = {
+            year: value * edit.multiplier
+            for year, value in source.items()
+            if edit.first_year <= year <= edit.last_year
+        }
+        covered.update(selected)
+        if (profile := current | selected) != current:
+            changes[key] = _with_profile(case, _PRICE_FIELDS[edit.driver], profile)
+    if len(covered) != edit.last_year - edit.first_year + 1:
+        raise ValueError(
+            "Year range includes years outside the eligible operating lives."
+        )
+    return changes
+
+
+def _scaled_load_range(
+    state: _State,
+    pricing: _State,
+    edit: LoadRangeShift,
+) -> dict[CaseKey, Case]:
+    _validate_range(edit.first_year, edit.last_year, edit.multiplier)
+    if (base := pricing.inputs.get(edit.key)) is None:
+        raise ValueError("The selected case is not loaded.")
+    annual = driver_values(base, "load")
+    selected = {
+        year: factor * edit.multiplier
+        for year, factor in annual.items()
+        if edit.first_year <= year <= edit.last_year
     }
+    if len(selected) != edit.last_year - edit.first_year + 1:
+        raise ValueError(
+            "Year range includes years outside the selected operating life."
+        )
+    return _apply_load_profile(state, edit.key, selected)
 
 
 def _shift_prices(
@@ -337,6 +475,67 @@ class Workspace:
         return opening, pricing, working
 
     @property
+    def fuelled_technologies(self) -> frozenset[TechnologyId]:
+        """Return the immutable set eligible for shared price edits."""
+        return self._fuelled
+
+    @property
+    def revision_number(self) -> int:
+        """Return the current revision number without cloning the ledger."""
+        with self._lock:
+            return self._state.revision.number
+
+    def fork_for_refresh(self) -> Self:
+        """Take a private, fast copy with exact working, pricing and Undo state.
+
+        Stored states are replacement-only. Public accessors always detach them;
+        the fork shares those immutable-by-contract states, never mutable session
+        locks, caches, history deques, or uncommitted input drafts.
+        """
+        with self._lock:
+            fork = object.__new__(type(self))
+            fork._cache = _ResultCache(128)
+            fork._fuelled = self._fuelled
+            fork._lock = Lock()
+            fork._sequence = 0
+            fork._draft = None
+            fork._history = self._history.copy()
+            fork._state = self._state
+            fork._pinned = self._pinned
+            fork._pricing = self._pricing
+        return fork
+
+    def refresh_weight(self) -> int:
+        """Conservatively account for retained inputs and ledger cells."""
+        with self._lock:
+            states = (
+                self._state,
+                self._pricing,
+                self._pinned,
+                *(state for pair in self._history for state in pair),
+            )
+        unique_states = {id(state): state for state in states}
+        unique_inputs = {
+            id(case): case
+            for state in unique_states.values()
+            for case in state.inputs.values()
+        }
+        cells = {
+            id(cell.result): cell.result
+            for state in unique_states.values()
+            for cell in state.revision.cases.values()
+            if isinstance(cell, ValidCase)
+        }
+        # Charge a conservative table budget, including Python entries.
+        ledger = sum(result.annual_cashflows.size * 128 for result in cells.values())
+        return (
+            8192
+            + sum(len(state.inputs) * 1024 for state in unique_states.values())
+            + len(unique_inputs) * 32768
+            + ledger
+        )
+
+    @property
     def pricing_baseline(self) -> Revision:
         """Return the locked pricing anchor; independent of the peer comparator."""
         with self._lock:
@@ -411,29 +610,45 @@ class Workspace:
             raise ValueError("No fuelled cases are loaded in the selected scenario.")
         return cases
 
+    def _price_changes(
+        self,
+        state: _State,
+        pricing: _State,
+        edit: GasEdit | PriceShift | PriceYearEdit | PriceProfileEdit | PriceRangeShift,
+        gas: dict[ScenarioId, float],
+    ) -> dict[CaseKey, Case]:
+        if isinstance(edit, GasEdit):
+            edit = PriceShift(edit.scenario_id, "gas", edit.multiplier)
+        cases = self._price_cases(state, edit.scenario_id)
+        if isinstance(edit, PriceShift):
+            changes = _shift_prices(cases, pricing, edit)
+            if edit.driver == "gas" and changes:
+                gas[edit.scenario_id] = edit.multiplier
+            return changes
+        if isinstance(edit, PriceYearEdit):
+            edit = PriceProfileEdit(
+                edit.scenario_id, edit.driver, ((edit.year, edit.value),)
+            )
+        if isinstance(edit, PriceProfileEdit):
+            changes = _replace_price_years(cases, edit)
+        else:
+            changes = _scaled_price_range(cases, pricing, edit)
+        if edit.driver == "gas" and changes:
+            gas.pop(edit.scenario_id, None)
+        return changes
+
     def _candidate(self, state: _State, pricing: _State, edit: Edit) -> _State:
         gas = dict(state.revision.gas_multipliers)
         if isinstance(edit, (LoadEdit, LoadYearEdit)):
             changes = _load_changes(state, edit)
         elif isinstance(edit, LoadShift):
             changes = _shift_load(state, pricing, edit)
-        elif isinstance(edit, PriceYearEdit):
-            changes = _replace_price_year(
-                self._price_cases(state, edit.scenario_id), edit
-            )
-            if edit.driver == "gas" and changes:
-                gas.pop(edit.scenario_id, None)
+        elif isinstance(edit, LoadProfileEdit):
+            changes = _apply_load_profile(state, edit.key, _edits_by_year(edit.values))
+        elif isinstance(edit, LoadRangeShift):
+            changes = _scaled_load_range(state, pricing, edit)
         else:
-            shift = (
-                PriceShift(edit.scenario_id, "gas", edit.multiplier)
-                if isinstance(edit, GasEdit)
-                else edit
-            )
-            changes = _shift_prices(
-                self._price_cases(state, shift.scenario_id), pricing, shift
-            )
-            if shift.driver == "gas" and changes:
-                gas[shift.scenario_id] = shift.multiplier
+            changes = self._price_changes(state, pricing, edit, gas)
         if not changes:
             return state
         cells = dict(state.revision.cases)

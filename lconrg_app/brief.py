@@ -88,6 +88,16 @@ def _assumption(value: int | float | dict[str, int | float], fmt: str) -> str:
 def _basis(line: dict[str, Any]) -> str:
     fin = line["inputs"]["financial"]
     if fin["inflation_rate"] is None:
+        if (
+            fin["price_basis"] == "real"
+            and fin["price_base_year"] is not None
+            and fin["discount_rate_basis"] == "real"
+            and set(fin["price_basis_overrides"].values()) <= {"real"}
+        ):
+            return (
+                f"Real {fin['price_base_year']} GBP/net MWh · "
+                f"discount base {fin['base_year']}"
+            )
         return f"GBP/net MWh · inflation not applied · discount base {fin['base_year']}"
     return f"Flat nominal GBP/net MWh · discount base {fin['base_year']}"
 

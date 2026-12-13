@@ -1,12 +1,31 @@
 """Share monetary-comparison conventions across Studio views."""
 
+from lconrg import FinancialAssumptions
+from lconrg.scenario import MAX_YEAR, MIN_YEAR
+
 from .evaluation import ValidCase
 
 
+def constant_money_year(finance: FinancialAssumptions) -> int | None:
+    """Confirm a declared real-money case with no omitted basis conversions."""
+    if (
+        finance.inflation_rate is None
+        and type(finance.price_base_year) is int
+        and MIN_YEAR <= finance.price_base_year <= MAX_YEAR
+        and finance.price_basis == finance.discount_rate_basis == "real"
+        and all(basis == "real" for basis in finance.price_basis_overrides.values())
+    ):
+        return finance.price_base_year
+    return None
+
+
 def price_basis(case: ValidCase) -> str | None:
-    """Return the confirmed engine output basis, not the source input basis."""
-    if case.effective_inputs.financial.inflation_rate is not None:
+    """Return the confirmed model output basis, if declared coherently."""
+    finance = case.effective_inputs.financial
+    if finance.inflation_rate is not None:
         return "Flat nominal GBP per net MWh"
+    if (year := constant_money_year(finance)) is not None:
+        return f"Real {year} GBP per net MWh"
     return None
 
 

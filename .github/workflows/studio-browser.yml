@@ -60,12 +60,14 @@ jobs:
           uv run "${args[@]}" python -m streamlit run streamlit_app.py \
             --server.address=127.0.0.1 --server.port=8502 --server.headless=true \
             --server.fileWatcherType=none --browser.gatherUsageStats=false \
-            >studio-qa-artifacts/streamlit.log 2>&1 &
+            --theme.base=dark >studio-qa-artifacts/streamlit.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --silent --show-error --fail --retry 45 --retry-connrefused \
             --retry-delay 1 http://127.0.0.1:8502/_stcore/health
           uv run "${args[@]}" python -m qa.studio_browser smoke \
+            --browser "$BROWSER_ENGINE" --out studio-qa-artifacts
+          uv run "${args[@]}" python -m qa.studio_polish \
             --browser "$BROWSER_ENGINE" --out studio-qa-artifacts
       - name: Check 400% Chromium tab zoom
         if: matrix.browser == 'chromium' && matrix.streamlit == 'locked'

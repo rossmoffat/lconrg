@@ -328,11 +328,11 @@ Focus Studio: editable costs and local drafts
 --------------------------------------------
 
 Open the **Try Focus preview** toggle in the Streamlit app. Classic remains the
-default and is unchanged. Studio's cost readout, assumptions editor and
-comparison rail share an isolated Streamlit Components v2 widget (Streamlit
-1.51 or newer). The other views, file intake and evidence use Streamlit's
-native controls. The browser draws the chart and sends edit requests; Python
-validates them, owns revisions and computes all three measures:
+default and is unchanged. Focus uses one official Streamlit Components v2
+widget for its cost readout, comparison and immediate controls. Matrix, Brief
+and the annual editing table use native Streamlit controls. The Studio palette
+is scoped to the preview. Python validates assumptions, owns revisions and
+computes all three measures:
 
 * Whole-life LCOE is discounted lifetime cost divided by discounted net MWh.
 * Dispatch SRMC uses modeled fuel, carbon, carbon transport and storage, and
@@ -346,12 +346,21 @@ validates them, owns revisions and computes all three measures:
 
 An all-year shift applies a signed percentage to each year of the locked
 pricing baseline. Enter 35 for a 35% increase, or -10 for a 10% decrease. This
-replaces any exact-year changes for that driver. An exact-year edit updates only
-the selected calendar year. Price edits apply to eligible fuelled cases in the
-selected scenario; exact shared prices require matching input conventions.
-Load-factor edits affect only the selected technology/scenario. Undo also works
-after marking the working portfolio as the new pricing baseline or resetting to
-opening inputs. The pinned peer comparator is independent of that baseline.
+replaces earlier year-specific changes for that assumption. Use the annual
+table to edit or paste several values, or the year range to apply a flat value
+or percentage shift. Each Apply is one undoable action. Price edits apply to
+eligible fuelled cases in the selected scenario; exact shared prices require
+matching input conventions. Load-factor edits affect only the selected
+technology/scenario. Undo also works after rebasing or resetting. The comparison
+benchmark is independent of the locked pricing baseline.
+
+**What moved?** shows the bridge from that baseline to the working case. Changes
+are applied in gas, carbon and load order. Interactions go to the later driver
+and displayed contributions reconcile to the displayed change.
+
+**Load DESNZ sample data** opens the bundled 2030 examples from the 2025 DESNZ
+assumptions. These are recalculated model inputs across seven technologies,
+not copies of official published LCOE results.
 
 The Matrix retains the portfolio grid and also shows the three costs by
 technology and their change from the pricing baseline. Brief freezes the working
@@ -359,10 +368,11 @@ case, the pricing baseline, and the existing peer selection as a local record.
 Comparisons with incompatible or unconfirmed monetary conventions suppress
 numeric deltas. Technologies' costs do not imply equivalent operating roles.
 
-Refresh can clear a Streamlit session. Use **Save or reopen a working draft**
-to export the opening, pricing-baseline and current portfolios plus selected
-context to a local JSON file, or to resume from that file. A portable draft does
-not contain undo history or frozen Briefs; retain each frozen record via its
-separate download. Drafts contain assumptions; treat them as private and share
-them only with people authorised to see the inputs. There is no account-linked
-or server-side draft store.
+The URL remembers the preview and view. With browser cookies available, a
+short-lived, browser-bound in-memory draft can restore committed assumptions,
+the pricing baseline, Undo and selection after refresh. Updating the app,
+restarting the server, changing browsers or losing the draft can still clear
+this recovery. Always use **Save or reopen a working draft** to keep a durable
+local JSON copy. The portable file includes inputs, view context and theme, but
+not undo history or frozen Briefs. Keep frozen records via their own download.
+Drafts contain assumptions; share them only with people authorised to see them.
