@@ -30,6 +30,7 @@ from .focus_workbench import render_workbench
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 from .revisions import Edit, Revision, Workspace, driver_values
 from .studio_finance import comparable, nominal_rate, price_basis
+from .studio_style import field_strip, load_style, masthead
 
 
 def _humanize(value: str) -> str:
@@ -131,7 +132,8 @@ def _pick_case() -> CaseKey:
     ):
         st.session_state.studio_technology = active.technology_id
         st.session_state.studio_scenario = active.scenario_id
-    technologies_column, scenarios_column = st.columns(2)
+    with st.container(key="studio_case_select"):
+        technologies_column, scenarios_column = st.columns(2, gap="small")
     with technologies_column:
         tech: TechnologyId = st.selectbox(
             "Technology",
@@ -196,8 +198,14 @@ def _loaded() -> Revision:
 def _comparison(revision: Revision, active: CaseEvaluation) -> None:
     technologies, scenarios = _labels()
     scenario = active.key.scenario_id
-    st.subheader(f"Generation cost · {scenarios[scenario]}")
-    cases = [_case_at(revision, CaseKey(tech, scenario)) for tech in technologies]
+    order = list(technologies)
+    if st.session_state.studio_example:
+        # Keep the demonstration rows in the same fixed order as Site v13.
+        first = (TechnologyId("onshore-wind"), CCGT, ENGINES)
+        order = [tech for tech in first if tech in technologies] + [
+            tech for tech in order if tech not in first
+        ]
+    cases = [_case_at(revision, CaseKey(tech, scenario)) for tech in order]
     anchor = (
         active
         if isinstance(active, ValidCase) and price_basis(active) is not None
@@ -232,25 +240,7 @@ def _comparison(revision: Revision, active: CaseEvaluation) -> None:
                 )
             )
         rows.append((technologies[cell.key.technology_id], value, status))
-    values = [value for _, value, _ in rows if value is not None]
-    display = (
-        st.column_config.ProgressColumn(
-            format="%.2f",
-            min_value=0.0,
-            max_value=max(1.0, *values),
-        )
-        if values and min(values) >= 0
-        else st.column_config.NumberColumn(format="%.2f")
-    )
-    st.dataframe(
-        pd.DataFrame(rows, columns=["Technology", "£/MWh net", "Status"]),
-        column_config={"£/MWh net": display},
-        hide_index=True,
-        width="stretch",
-    )
-    st.caption(
-        "Fixed portfolio order. Different operating roles are not capacity-equivalent."
-    )
+    field_strip(scenarios[scenario], rows)
 
 
 def _update(workspace: Workspace, previous: Revision, notice: str) -> None:
@@ -301,16 +291,19 @@ def _case_options(
             "The peer pin is independent of the pricing baseline. "
             "Rebase and reset are undoable."
         )
-    with st.expander("Model conventions"):
-        st.write(
-            "Quotes share the same engine ledger. LCOE uses discounted lifetime cost "
-            "and discounted net generation. Fixed cost uses discounted installed "
-            "capacity-years. SRMC uses variable ledger costs for the selected period."
-        )
-        st.caption(
-            "Price shifts are relative to the locked pricing baseline. Figures "
-            "for different operating roles do not imply equivalent services."
-        )
+        with st.expander("Model conventions"):
+            st.write(
+                "LCOE uses discounted lifetime cost and discounted net generation. "
+                "Fixed cost uses discounted installed capacity-years. "
+                "SRMC uses variable ledger costs for the selected period."
+            )
+            st.caption(
+                "Price shifts are relative to the locked pricing baseline. Figures "
+                "for different operating roles do not imply equivalent services."
+            )
+
+
+def _undo(workspace: Workspace, revision: Revision) -> None:
     if st.button("Undo last edit", key="studio_undo", disabled=not workspace.can_undo):
         undone = workspace.undo()
         notice = (
@@ -344,7 +337,7 @@ def _what_moved(active: CaseEvaluation, revision: Revision) -> None:
         st.caption("The selected case is unchanged; the edit affected other cases.")
 
 
-def _context(active: ValidCase, pricing: Revision) -> None:
+def _context(active: ValidCase) -> None:
     inputs = active.effective_inputs
     plant, finance = inputs.plant, inputs.financial
     load = driver_values(inputs, "load")
@@ -356,13 +349,10 @@ def _context(active: ValidCase, pricing: Revision) -> None:
     )
     end_year = plant.start_year + plant.lifetime_years - 1
     st.caption(
-        f"{plant.capacity_mw:,.0f} MW net · {plant.efficiency:.1%} HHV efficiency · "
-        f"{load_label} load factor · {plant.start_year}–{end_year} · "
-        f"{nominal_rate(active):.2%} discount rate · discount base {finance.base_year}."
-    )
-    st.caption(
-        f"Pricing baseline R{pricing.number:02d} · "
-        f"{price_basis(active) or 'Monetary basis unconfirmed'}."
+        f"{plant.capacity_mw:,.0f} MW net · {plant.efficiency:.1%} HHV · "
+        f"{load_label} load · {plant.start_year}–{end_year} · "
+        f"{nominal_rate(active):.2%} discount rate · discount base {finance.base_year} "
+        f"· {price_basis(active) or 'Monetary basis unconfirmed'}."
     )
 
 
@@ -372,31 +362,44 @@ def _pin_active(active: CaseEvaluation, revision: int) -> None:
 
 
 def _show_focus(workspace: Workspace) -> None:
-    key = _pick_case()
     revision, pricing = _working(), workspace.pricing_baseline
-    active, base = _case_at(revision, key), _case_at(pricing, key)
-    st.subheader(_label(key))
-    st.caption(f"Working revision {revision.number}")
-    pin = _pin_for()
-    if caption := _pin_caption(pin):
-        st.caption(caption)
-    if isinstance(active, ValidCase) and pin and comparable(active, pin[0]):
-        if abs(nominal_rate(active) - nominal_rate(pin[0])) > 1e-10:
-            st.caption(
-                "Discount rates differ. Financing assumptions affect this comparison."
-            )
+    with st.container(key="studio_casebar"):
+        case, state = st.columns([1.35, 1], gap="small")
+        with case:
+            key = _pick_case()
+        active, base = _case_at(revision, key), _case_at(pricing, key)
+        pin = _pin_for()
+        with state:
+            status, options = st.columns([1.25, 1], gap="small")
+            with status:
+                st.caption(
+                    f"Working revision {revision.number} · "
+                    f"Pricing baseline R{pricing.number:02d}"
+                )
+            with options:
+                _case_options(workspace, active, revision)
     if isinstance(active, ValidCase) and isinstance(base, ValidCase):
-        _context(active, pricing)
         render_readout(active, base, pin[0] if pin else None, _label)
     elif isinstance(active, MissingCase):
         st.info("Not loaded: no case was supplied for this technology and scenario.")
     elif isinstance(active, InvalidCase):
         st.error(f"Invalid: {active.error}")
-    _case_options(workspace, active, revision)
-    st.button("Inspect in Matrix", on_click=_open_matrix, key="studio_inspect_matrix")
-    _what_moved(active, revision)
-    controls, compare = st.columns([3, 2], gap="medium")
+    with st.container(key="studio_bridge"):
+        change, inspect = st.columns([4, 1], gap="small")
+        with change:
+            _what_moved(active, revision)
+        with inspect:
+            st.button(
+                "Inspect in Matrix", on_click=_open_matrix, key="studio_inspect_matrix"
+            )
+    with st.container(key="studio_workspace_layout"):
+        controls, compare = st.columns([3, 1.12], gap=None)
     with controls:
+        top, undo = st.columns([2, 1], gap="small")
+        with top:
+            st.subheader("Edit assumptions")
+        with undo:
+            _undo(workspace, revision)
         if (draft := workspace.draft) is not None and draft.error:
             st.error(f"Edit not applied: {draft.error}")
         if isinstance(base, ValidCase):
@@ -418,8 +421,21 @@ def _show_focus(workspace: Workspace) -> None:
         _comparison(revision, active)
     if isinstance(active, ValidCase) and isinstance(base, ValidCase):
         render_calculation(active, base)
+        with st.expander("Key assumptions"):
+            _context(active)
         sources: dict[CaseKey, CaseSource] = st.session_state.studio_sources
         render_evidence(active, base, revision.number, source=sources.get(key))
+
+    if caption := _pin_caption(pin):
+        with st.expander("Pinned comparator"):
+            st.caption(caption)
+            if (
+                isinstance(active, ValidCase)
+                and pin
+                and comparable(active, pin[0])
+                and abs(nominal_rate(active) - nominal_rate(pin[0])) > 1e-10
+            ):
+                st.caption("Discount rates differ. Financing affects the comparison.")
 
 
 def _open_matrix() -> None:
@@ -615,25 +631,34 @@ def render_focus() -> None:
     """Render Studio without affecting the separate Classic entry mode."""
     _initialise()
     workspace: Workspace = st.session_state.studio_workspace
-    st.title("LCONRG Focus")
+    load_style()
+    with st.container(key="studio_shell"):
+        _render_studio(workspace)
+
+
+def _render_studio(workspace: Workspace) -> None:
+    masthead(st.session_state.studio_example)
     views = [
         view
         for view, module in (("Matrix", "matrix"), ("Brief", "brief_view"))
         if find_spec(f"lconrg_app.{module}") is not None
     ]
-    mode = st.radio(
-        "Studio view", ["Focus", *views], horizontal=True, key="studio_view"
-    )
-    st.caption(
-        "Illustrative portfolio · not a market forecast."
-        if st.session_state.studio_example
-        else "Loaded portfolio · values reflect loaded assumptions."
-    )
+    with st.container(key="studio_nav"):
+        mode = st.radio(
+            "Studio view",
+            ["Focus", *views],
+            horizontal=True,
+            key="studio_view",
+            label_visibility="collapsed",
+        )
     if mode == "Matrix":
         _show_matrix()
     elif mode == "Brief":
         _show_brief()
     else:
         _show_focus(workspace)
-    _workspace_controls(workspace)
-    st.caption(f"Last action: {st.session_state.studio_change}")
+    with st.container(key="studio_footer"):
+        _workspace_controls(workspace)
+        st.caption(f"Last action: {st.session_state.studio_change}")
+        if st.session_state.studio_example:
+            st.caption("Illustrative portfolio · not a market forecast.")

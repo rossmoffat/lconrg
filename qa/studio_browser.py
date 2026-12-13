@@ -21,7 +21,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from qa.studio_data import json_upload, sample_upload
 
-METRIC = '[data-testid="stMetric"] [data-testid="stMetricValue"]'
+METRIC = ".studio-quote-number"
 REVISION = re.compile(r"^Working revision (\d+)(?:$| ·)")
 WIDTHS = (320, 390, 768, 1440)
 SHIFT_LABEL = "All-year shift (%)"
@@ -183,7 +183,9 @@ def _exercise_edits(page: Page) -> dict[str, int]:
     _edit(page, "Load factor", "-20")
     _wait_for_metric(page, "102.90")
     assert _revision(page) == base + 2
+    _text(page, "Pinned comparator").click()
     expect(page.get_by_text(re.compile(r"Pinned comparator:.*86\.79"))).to_be_visible()
+    _text(page, "Pinned comparator").click()
     _edit(page, "Load factor", "-100")
     expect(
         page.get_by_text(re.compile(r"generation.*positive", re.I)).first
@@ -326,13 +328,25 @@ def _brief(page: Page) -> None:
 
 
 def _studio_hierarchy(page: Page, width: int) -> None:
+    expect(page.locator(".st-key-studio_shell")).to_have_css(
+        "background-color", "rgb(245, 243, 235)"
+    )
+    expect(page.locator(".st-key-studio_readout")).to_have_css(
+        "background-color", "rgb(255, 255, 255)"
+    )
+    assert page.locator(".studio-quote-number strong").first.evaluate(
+        "el => parseFloat(getComputedStyle(el).fontSize)"
+    ) > page.locator(".studio-quote-number strong").nth(1).evaluate(
+        "el => parseFloat(getComputedStyle(el).fontSize)"
+    )
     metric = _metric(page).bounding_box()
     edits = page.get_by_role(
         "heading", name="Edit assumptions", exact=True
     ).bounding_box()
-    comparison = page.get_by_role(
-        "heading", name="Generation cost · Reference"
-    ).bounding_box()
+    expect(
+        page.get_by_role("heading", name="Generation cost · Reference")
+    ).to_be_visible()
+    comparison = page.locator(".studio-field").bounding_box()
     assert metric is not None and edits is not None and comparison is not None
     assert metric["y"] < edits["y"]
     if width == 1440:
@@ -346,6 +360,28 @@ def _studio_hierarchy(page: Page, width: int) -> None:
         boxes = [p.bounding_box() for p in prices]
         assert all(b is not None for b in boxes)
         assert max(b["y"] for b in boxes if b) - min(b["y"] for b in boxes if b) < 8
+
+        folds = page.locator(".st-key-studio_readout summary").all()
+        assert len(folds) == 3
+        fold_boxes = [fold.bounding_box() for fold in folds]
+        assert all(box is not None for box in fold_boxes)
+        assert (
+            max(box["y"] for box in fold_boxes if box)
+            - min(box["y"] for box in fold_boxes if box)
+            < 8
+        )
+    elif width in (320, 390):
+        technology = page.get_by_role("combobox", name="Technology", exact=True)
+        expect(technology).to_be_visible()
+        control = page.locator(
+            ".st-key-studio_technology :is([data-baseweb='select'] > div, "
+            ".react-aria-ComboBox > [role='group'])"
+        ).bounding_box()
+        exact = _text(page, "Edit individual years").locator("xpath=ancestor::summary")
+        target = exact.bounding_box()
+        assert control is not None and target is not None
+        assert target["height"] >= 44
+        assert control["height"] >= 44
 
 
 def smoke(page: Page, url: str) -> dict[str, Any]:
