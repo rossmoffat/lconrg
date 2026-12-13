@@ -462,7 +462,6 @@ def calculate_lcoe(
     Years before the base year are compounded forward. Capital is allocated
     across producing years in proportion to discounted generation, as are
     operating costs from idle years. Annual LCOE is undefined in idle years.
-    The combined operating and spending window must not exceed 1,000 years.
     """
     ledger = _build_ledger(plant, scenario, financial)
     discount = ledger.discount_factor
