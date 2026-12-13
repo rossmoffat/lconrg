@@ -125,6 +125,8 @@ def _input_and_restore(page: Page) -> tuple[int, str]:
     _select_driver(page, "Load factor")
     _edit(page, "Load factor", "-10")
     _expect_revision(page, base + 2)
+    # The native revision caption can paint before the shadow readout rerenders.
+    expect(_metric(page)).to_have_attribute("data-value", "£98.12/MWh")
     value = _metric(page).get_attribute("data-value")
     assert value
     parameters = parse_qs(urlsplit(page.url).query)

@@ -400,6 +400,10 @@ def _upload_and_recover(page: Page, url: str) -> None:
     stage_replacement()
     _button(page, "Cancel replacement").click()
     expect(replace).not_to_be_visible()
+    mapping = page.get_by_role(
+        "textbox", name="Technology ID — qa-replacement__qa-reference.json"
+    )
+    expect(mapping).to_have_value("qa-replacement")
     expect(_metric(page)).to_have_attribute("data-value", edited)
     assert _revision(page) == revision
     # Test confirmation from an independent dirty workspace rather than
