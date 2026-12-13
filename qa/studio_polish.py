@@ -80,7 +80,8 @@ def _case_options(page: Page) -> None:
     after = tech.bounding_box()
     assert after is not None
     assert abs(after["y"] - original["y"]) <= 2
-    page.keyboard.press("Escape")
+    page.get_by_role("heading", name="LCONRG Focus", exact=True).click()
+    expect(action).not_to_be_visible()
 
 
 def _expect_revision(page: Page, revision: int) -> None:
@@ -200,10 +201,7 @@ def _mobile(page: Page) -> None:
     _touch_height(gas.locator("xpath=.."))
     _touch_height(page.get_by_role("combobox", name="Delivery period", exact=True))
     undo = _button(page, "Undo last edit")
-    if not undo.is_visible():
-        _button(page, "Case options").click()
     _touch_height(undo)
-    page.keyboard.press("Escape")
     _no_wide_page(page, 375)
 
 
@@ -223,8 +221,7 @@ def _unshared_draft(page: Page, restored_value: str) -> None:
 
 def _undo_restored_edit(page: Page, revision: int) -> None:
     undo = _button(page, "Undo last edit")
-    if not undo.is_visible():
-        _button(page, "Case options").click()
+    expect(undo).to_be_enabled()
     undo.click()
     expect(_metric(page)).to_contain_text("96.18")
     _expect_revision(page, revision + 1)
