@@ -52,22 +52,28 @@ def _assets(files: Sequence[UploadedFile]) -> tuple[UploadedAsset, ...]:
     )
 
 
-def _request(asset: UploadedAsset, csv: dict[str, str], index: int) -> ImportRequest:
+def _request(
+    asset: UploadedAsset, csv: dict[str, str], index: int, *, locked: bool = False
+) -> ImportRequest:
     filename = asset.name.removesuffix(".json").removesuffix(".JSON")
     tech, _, scenario = filename.partition("__")
     prefix = f"studio_import_{asset.asset_id}_{index}"
     st.caption(asset.name)
     technology_id = st.text_input(
-        f"Technology ID — {asset.name}", tech, key=f"{prefix}_tech"
+        f"Technology ID — {asset.name}", tech, key=f"{prefix}_tech", disabled=locked
     )
     scenario_id = st.text_input(
-        f"Scenario ID — {asset.name}", scenario or "reference", key=f"{prefix}_scenario"
+        f"Scenario ID — {asset.name}",
+        scenario or "reference",
+        key=f"{prefix}_scenario",
+        disabled=locked,
     )
     market = st.selectbox(
         f"Market CSV — {asset.name}",
         [None, *csv],
         format_func=lambda key: "No market CSV" if key is None else csv[key],
         key=f"{prefix}_market",
+        disabled=locked,
     )
     return ImportRequest(
         CaseKey(TechnologyId(technology_id.strip()), ScenarioId(scenario_id.strip())),
@@ -175,6 +181,7 @@ def render_intake(
     *,
     example: bool,
     has_working_edits: bool = False,
+    confirmation_pending: bool = False,
     sources: dict[CaseKey, CaseSource],
     fuelled: frozenset[TechnologyId],
 ) -> ImportCommit | None:
@@ -192,6 +199,7 @@ def render_intake(
             type=["json", "csv"],
             accept_multiple_files=True,
             key="studio_files",
+            disabled=confirmation_pending,
         )
         if not files:
             return None
@@ -213,11 +221,19 @@ def render_intake(
             "Append to loaded cases",
             value=True,
             key="studio_import_append",
+            disabled=confirmation_pending,
             help="Retains edits, pricing baseline, benchmark and Undo. New cases "
             "start at their uploaded assumptions.",
         )
         return _stage_and_choose(
-            assets, cases, csv, append, portfolio, sources, fuelled
+            assets,
+            cases,
+            csv,
+            append,
+            portfolio,
+            sources,
+            fuelled,
+            locked=confirmation_pending,
         )
 
 
@@ -229,8 +245,12 @@ def _stage_and_choose(
     portfolio: Portfolio,
     sources: dict[CaseKey, CaseSource],
     fuelled: frozenset[TechnologyId],
+    *,
+    locked: bool = False,
 ) -> ImportCommit | None:
-    requests = [_request(asset, csv, i) for i, asset in enumerate(cases)]
+    requests = [_request(asset, csv, i, locked=locked) for i, asset in enumerate(cases)]
+    if locked:
+        return None
     signature = _signature(assets, requests, append)
     existing = portfolio if append else None
     if st.button("Stage import", key="studio_stage_import"):

@@ -79,6 +79,8 @@ def test_replace_edited_demo_requires_explicit_confirmation_and_can_cancel():
     assert quote_values(app)[0] == "£96.18/MWh"
     assert app.session_state["studio_workspace"].can_undo
     assert "studio_pending_replace" not in app.session_state
+    assert app.session_state.studio_files
+    assert not app.checkbox(key="studio_import_append").value
 
 
 def test_missing_browser_draft_notice_is_not_overwritten_by_new_autosave(monkeypatch):

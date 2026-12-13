@@ -925,16 +925,18 @@ def _confirm_replacement(workspace: Workspace, imported: ImportCommit) -> None:
 
 def _workspace_controls(workspace: Workspace) -> None:
     _portable_controls(workspace)
-    if pending := st.session_state.get("studio_pending_replace"):
-        _confirm_replacement(workspace, pending)
-        return
+    pending = st.session_state.get("studio_pending_replace")
     imported = render_intake(
         st.session_state.studio_portfolio,
         example=st.session_state.studio_example,
         has_working_edits=workspace.revision_number > 0 or workspace.can_undo,
+        confirmation_pending=pending is not None,
         sources=st.session_state.studio_sources,
         fuelled=st.session_state.studio_fuelled,
     )
+    if pending is not None:
+        _confirm_replacement(workspace, pending)
+        return
     if imported is None:
         return
     if imported.append:

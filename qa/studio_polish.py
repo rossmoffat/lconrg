@@ -4,11 +4,12 @@
 import argparse
 import json
 import re
+from contextlib import suppress
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from playwright.sync_api import Locator, Page, expect, sync_playwright
+from playwright.sync_api import Error, Locator, Page, expect, sync_playwright
 
 from qa.studio_browser import (
     _button,
@@ -408,8 +409,10 @@ def main() -> None:
         try:
             result = run(page, options.base_url)
         except Exception:
-            page.screenshot(path=options.out / "polish-failure.png", full_page=True)
-            context.tracing.stop(path=options.out / "polish-trace.zip")
+            with suppress(Error):
+                page.screenshot(path=options.out / "polish-failure.png", full_page=True)
+            with suppress(Error):
+                context.tracing.stop(path=options.out / "polish-trace.zip")
             raise
         else:
             context.tracing.stop()

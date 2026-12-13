@@ -11,12 +11,13 @@ import platform
 import re
 import statistics
 import sys
+from contextlib import suppress
 from math import ceil
 from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
+from playwright.sync_api import Browser, Error, Locator, Page, expect, sync_playwright
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from qa.studio_data import json_upload, sample_upload
@@ -305,7 +306,7 @@ def _edit_method(page: Page, name: str, method: str | None = None) -> None:
         ).to_be_visible()
 
 
-def _upload_and_recover(page: Page) -> None:
+def _upload_and_recover(page: Page, url: str) -> None:
     uploader = page.locator('[data-testid="stFileUploader"]').filter(
         has_text="Upload case JSONs and market CSVs"
     )
@@ -401,10 +402,34 @@ def _upload_and_recover(page: Page) -> None:
     expect(replace).not_to_be_visible()
     expect(_metric(page)).to_have_attribute("data-value", edited)
     assert _revision(page) == revision
-    stage_replacement()
-    replace.click()
-    _wait_for_metric(page, "86.79")
-    assert _revision(page) == 0
+    # Test confirmation from an independent dirty workspace rather than
+    # racing the importer remount immediately after clicking Cancel.
+    other = page.context.new_page()
+    try:
+        _open_focus(other, url)
+        _edit(other, "Gas price", "+25")
+        _wait_for_metric(other, "98.53")
+        _text(other, "Import portfolio").click()
+        file_input = (
+            other.locator('[data-testid="stFileUploader"]')
+            .filter(has_text="Upload case JSONs and market CSVs")
+            .locator('input[type="file"]')
+        )
+        file_input.set_input_files(sample_upload("qa-replacement", "qa-reference"))
+        expect(
+            other.get_by_text(re.compile(r"Technology ID.*qa-replacement"))
+        ).to_be_visible()
+        checkbox = other.get_by_role("checkbox", name="Append to loaded cases")
+        if checkbox.is_checked():
+            _text(other, "Append to loaded cases").click()
+        expect(checkbox).not_to_be_checked()
+        _button(other, "Stage import").click()
+        _button(other, "Load selected cases").click()
+        _button(other, "Replace portfolio and discard working changes").click()
+        _wait_for_metric(other, "86.79")
+        assert _revision(other) == 0
+    finally:
+        other.close()
 
 
 def _choose_native(page: Page, key: str, value: str) -> None:
@@ -742,7 +767,7 @@ def smoke(page: Page, url: str) -> dict[str, Any]:
     _brief(page, url)
     _select_view(page, "Focus")
     _wait_for_metric(page, "98.53")
-    _upload_and_recover(page)
+    _upload_and_recover(page, url)
     return {
         "reflow_widths_css_px": WIDTHS,
         "expanded_breakdowns_dark_mode": True,
@@ -896,9 +921,15 @@ def main() -> None:
                 else benchmark(page, args.base_url, browser, args.edits)
             )
         except Exception:
-            page.screenshot(path=args.out / f"{args.mode}-failure.png", full_page=True)
+            # A renderer failure may also prevent artifact collection. Do not
+            # hide the failed assertion or browser exception behind a screenshot.
+            with suppress(Error):
+                page.screenshot(
+                    path=args.out / f"{args.mode}-failure.png", full_page=True
+                )
             if tracing:
-                context.tracing.stop(path=args.out / f"{args.mode}-trace.zip")
+                with suppress(Error):
+                    context.tracing.stop(path=args.out / f"{args.mode}-trace.zip")
             raise
         else:
             if tracing:
