@@ -24,10 +24,8 @@ def _text(app):
     return "\n".join(item.value for item in elements)
 
 
-def _comparison_html(app):
-    return next(
-        x.proto.body for x in app.get("html") if 'class="studio-bars"' in x.proto.body
-    )
+def _comparison_table(app):
+    return next(f.value for f in app.dataframe if "Status" in f.value.columns)
 
 
 def test_classic_default_and_focus_opt_in(entrypoint):
@@ -50,31 +48,28 @@ def test_selection_preserves_pin_until_an_explicit_pin_action(entrypoint):
     assert not app.exception
     assert "Pinned comparator: CCGT / Reference" in _text(app)
     assert "Discount rates differ" in _text(app)
-    chart = _comparison_html(app)
-    assert chart.index("Onshore wind") < chart.index("Gas engines")
-    assert 'class="studio-bar is-selected"' in chart
-    assert "£/MWh" in chart
-    app.selectbox(key="studio_cost_order").select("Highest first").run()
-    text = _text(app)
-    chart = _comparison_html(app)
-    assert chart.index("Gas engines") < chart.index("Onshore wind")
+    table = _comparison_table(app)
+    assert list(table["Technology"])[:3] == ["CCGT", "Gas engines", "Onshore wind"]
+    assert table.loc[1, "Status"] == "Selected"
+    assert list(table.columns) == ["Technology", "£/MWh net", "Status"]
     assert app.selectbox(key="studio_technology").value == "engines"
-    assert "Pinned comparator: CCGT / Reference" in text
+    assert "Pinned comparator: CCGT / Reference" in _text(app)
+    assert not app.get("html")
     app.button(key="studio_pin_selected").click().run()
     assert "Pinned comparator: Gas engines / Reference" in _text(app)
     app.selectbox(key="studio_technology").select("ccgt").run()
     app.selectbox(key="studio_scenario").select("gas-shock").run()
     assert app.metric[0].value == "£98.53/MWh"
     assert "Pinned comparator: Gas engines / Reference" in _text(app)
-    assert "Compare technologies · Gas shock" in [h.value for h in app.subheader]
+    assert "Generation cost · Gas shock" in [h.value for h in app.subheader]
 
 
 def test_missing_invalid_and_unsupported_states(entrypoint):
     app = _focus(entrypoint)
     app.selectbox(key="studio_technology").select("other-basis").run()
     assert app.metric
-    assert "Delta not shown" in _text(app)
-    assert "Not ranked: monetary basis not established" in _text(app)
+    assert "Pinned peer delta withheld" in _text(app)
+    assert "Monetary basis not comparable" in _comparison_table(app)["Status"].values
     assert app.button(key="studio_pin_selected").proto.disabled
 
     app.selectbox(key="studio_scenario").select("gas-shock").run()

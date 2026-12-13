@@ -26,6 +26,7 @@ from .intake import _validate_years
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 
 SCHEMA_VERSION = 1
+FOCUS_SCHEMA_VERSION = 2
 MAX_SNAPSHOT_BYTES = 2 * 1024**2
 UNITS = {
     "lcoe": "GBP/net MWh",
@@ -47,6 +48,7 @@ _META_KEYS = {
     "comparator",
     "comparison",
 }
+_FOCUS_KEYS = {"delivery_year", "pricing_baseline", "pricing_revision"}
 _CASE_KEYS = {"technology_id", "scenario_id", "label", "role", "inputs", "result"}
 _DIGEST = re.compile(r"[0-9a-f]{64}")
 
@@ -231,6 +233,9 @@ def freeze_snapshot(
     context: str = "",
     source_digests: Sequence[str] = (),
     created: datetime | None = None,
+    delivery_year: int | None = None,
+    pricing_baseline: ValidCase | None = None,
+    pricing_revision: int | None = None,
 ) -> Snapshot:
     """Freeze the effective case, optional pin, full engine outputs and provenance."""
     primary = _freeze_case(active, active_label, active_role)
@@ -254,6 +259,19 @@ def freeze_snapshot(
         "comparator": pin,
         "comparison": "comparable" if comparable else "withheld",
     }
+    if pricing_baseline is not None:
+        anchor = _freeze_case(pricing_baseline, active_label, active_role)
+        payload.update(
+            {
+                "schema": FOCUS_SCHEMA_VERSION,
+                "pricing_baseline": anchor,
+                "pricing_revision": _valid_revision(pricing_revision),
+                "delivery_year": delivery_year,
+            }
+        )
+        _check_focus_context(payload, primary, anchor)
+    elif delivery_year is not None or pricing_revision is not None:
+        raise ValueError("A frozen Focus period needs a locked pricing baseline.")
     digest = sha256(_canonical(payload)).hexdigest()
     data = _canonical({"sha256": digest, "payload": payload})
     if len(data) > MAX_SNAPSHOT_BYTES:
@@ -282,12 +300,12 @@ def _check_case(loaded: object) -> dict[str, Any]:
 
 
 def _check_metadata(payload: dict[str, Any]) -> None:
-    if (
-        payload.keys() != _META_KEYS
-        or type(payload["schema"]) is not int
-        or payload["schema"] != SCHEMA_VERSION
-    ):
+    schema = payload.get("schema")
+    if type(schema) is not int or schema not in (SCHEMA_VERSION, FOCUS_SCHEMA_VERSION):
         raise ValueError("Unsupported snapshot schema.")
+    keys = _META_KEYS | _FOCUS_KEYS if schema == FOCUS_SCHEMA_VERSION else _META_KEYS
+    if payload.keys() != keys:
+        raise ValueError("Unexpected fields for this snapshot schema.")
     if payload["engine"] != _engine():
         raise ValueError("Snapshot engine version differs from the installed engine.")
     if payload["units"] != UNITS:
@@ -305,6 +323,24 @@ def _check_metadata(payload: dict[str, Any]) -> None:
         raise ValueError("Snapshot source digests are not canonical.")
 
 
+def _check_focus_context(
+    payload: dict[str, Any], active: dict[str, Any], anchor: dict[str, Any]
+) -> None:
+    if any(active[key] != anchor[key] for key in ("technology_id", "scenario_id")):
+        raise ValueError("The pricing baseline must match the selected case.")
+    number = _valid_revision(payload["pricing_revision"])
+    if number > _valid_revision(payload["revision"]):
+        raise ValueError(
+            "The pricing revision cannot be later than the working revision."
+        )
+    year = payload["delivery_year"]
+    if year is not None:
+        plant = active["inputs"]["plant"]
+        start = plant["start_year"]
+        if type(year) is not int or not start <= year < start + plant["lifetime_years"]:
+            raise ValueError("The delivery year must be an operating year.")
+
+
 def load_snapshot(data: bytes) -> Snapshot:
     """Reject unsupported or inconsistent replay files; never reinterpret them."""
     if not isinstance(data, bytes) or len(data) > MAX_SNAPSHOT_BYTES:
@@ -320,6 +356,10 @@ def load_snapshot(data: bytes) -> Snapshot:
             raise ValueError("Snapshot hash does not match its content.")
         _check_metadata(payload)
         active = _check_case(payload["active"])
+        if payload["schema"] == FOCUS_SCHEMA_VERSION:
+            _check_focus_context(
+                payload, active, _check_case(payload["pricing_baseline"])
+            )
         pin = (
             None
             if payload["comparator"] is None

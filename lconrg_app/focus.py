@@ -1,15 +1,20 @@
 """Render the opt-in Studio workflow over one session-local workspace."""
 
-from collections.abc import Mapping, Sequence, Set
-from contextlib import nullcontext
-from html import escape
+from collections.abc import Set
 from importlib import import_module
 from importlib.util import find_spec
-from math import isfinite
 
+import pandas as pd
 import streamlit as st
 
-from .evaluation import CaseEvaluation, InvalidCase, MissingCase, ValidCase
+from .evaluation import (
+    CaseEvaluation,
+    InvalidCase,
+    MissingCase,
+    ValidCase,
+    evaluate_case,
+)
+from .focus_drafts import MAX_DRAFT_BYTES, FocusDraft, dump_draft, load_draft
 from .focus_evidence import render_evidence
 from .focus_examples import (
     CCGT,
@@ -19,8 +24,11 @@ from .focus_examples import (
     example_portfolio,
 )
 from .focus_import import CaseSource, render_intake
+from .focus_metrics import focus_metrics, operating_years
+from .focus_readout import render_calculation, render_readout
+from .focus_workbench import render_workbench
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
-from .revisions import Edit, GasEdit, LoadEdit, Revision, Workspace
+from .revisions import Edit, Revision, Workspace, driver_values
 from .studio_finance import comparable, nominal_rate, price_basis
 
 
@@ -34,15 +42,27 @@ def start_workspace(
     fuelled: Set[TechnologyId],
     sources: dict[CaseKey, CaseSource] | None = None,
     example: bool = False,
+    recovered: FocusDraft | None = None,
 ) -> None:
     """Install a loaded portfolio as a fresh workspace without global state."""
     keys = portfolio.keys()
     if not keys:
         raise ValueError("Load at least one technology and scenario.")
-    st.session_state.studio_portfolio = portfolio
-    st.session_state.studio_workspace = Workspace(
-        portfolio, fuelled_technologies=fuelled
+    workspace = Workspace(
+        portfolio,
+        fuelled_technologies=fuelled,
+        restored_pricing=recovered.pricing if recovered else None,
+        restored_working=recovered.working if recovered else None,
     )
+    peer = None
+    if recovered and recovered.peer:
+        peer_key, peer_case, number = recovered.peer
+        value = evaluate_case(Portfolio({peer_key: peer_case}), peer_key)
+        if not isinstance(value, ValidCase):
+            raise ValueError("Recovered peer comparator is invalid.")
+        peer = (value, number)
+    st.session_state.studio_portfolio = portfolio
+    st.session_state.studio_workspace = workspace
     st.session_state.studio_working = st.session_state.studio_workspace.current
     st.session_state.studio_loaded = st.session_state.studio_workspace.pinned
     st.session_state.studio_fuelled = frozenset(fuelled)
@@ -51,7 +71,12 @@ def start_workspace(
     st.session_state.studio_technology_labels = (
         dict(TECHNOLOGIES)
         if example
-        else {key.technology_id: _humanize(key.technology_id) for key in keys}
+        else {
+            key.technology_id: TECHNOLOGIES.get(
+                key.technology_id, _humanize(key.technology_id)
+            )
+            for key in keys
+        }
     )
     st.session_state.studio_scenario_labels = (
         dict(SCENARIOS)
@@ -59,10 +84,16 @@ def start_workspace(
         else {key.scenario_id: _humanize(key.scenario_id) for key in keys}
     )
     # Reset ephemeral driver drafts if a new portfolio happens to reuse case IDs.
-    _clear_driver_versions()
-    st.session_state.studio_active = keys[0]
+    st.session_state.pop("studio_before_edit", None)
+    st.session_state.studio_active = recovered.active if recovered else keys[0]
     st.session_state.studio_sync_selection = True
-    st.session_state.studio_pin = None
+    st.session_state.studio_pin = peer
+    st.session_state.pop("studio_draft_download", None)
+    if recovered is not None:
+        st.session_state.studio_delivery_selection = recovered.delivery_year
+        st.session_state.studio_active_driver = recovered.driver
+        st.session_state.studio_sync_delivery = True
+        st.session_state.studio_sync_driver = True
     st.session_state.studio_change = (
         "Illustrative portfolio loaded."
         if example
@@ -152,144 +183,6 @@ def _pin_caption(pin: tuple[ValidCase, int] | None) -> str | None:
     )
 
 
-def _render_active(
-    active: CaseEvaluation,
-    pin: tuple[ValidCase, int] | None,
-    revision: int,
-) -> None:
-    st.subheader(_label(active.key))
-    st.caption(f"Working revision {revision}")
-    if label := _pin_caption(pin):
-        st.caption(label)
-    if isinstance(active, MissingCase):
-        st.info("Not loaded: no case was supplied for this technology and scenario.")
-        return
-    if isinstance(active, InvalidCase):
-        st.error(f"Invalid: {active.error}")
-        return
-    basis = price_basis(active)
-    st.metric(
-        "Levelised cost of electricity",
-        f"£{active.result.lcoe_gbp_per_mwh:,.2f}/MWh",
-    )
-    finance = active.effective_inputs.financial
-    st.caption(
-        f"{basis or 'Monetary basis not established; excluded from ranking'} · "
-        f"Discount base: start of {finance.base_year} · "
-        f"Discount rate: {nominal_rate(active):.1%} "
-        f"({('nominal' if basis else 'as entered')})."
-        + (
-            f" · Input price base {finance.price_base_year}"
-            if basis and finance.price_base_year is not None
-            else ""
-        )
-    )
-    if pin is None:
-        return
-    comparator, _ = pin
-    if not comparable(active, comparator):
-        st.info("Delta not shown: monetary basis is not comparable to the pinned case.")
-        return
-    delta = active.result.lcoe_gbp_per_mwh - comparator.result.lcoe_gbp_per_mwh
-    tone = "higher" if delta > 0 else "steady"
-    st.html(
-        f'<p class="studio-delta studio-delta--{tone}">'
-        f"{delta:+,.2f} £/MWh vs pinned {escape(_label(comparator.key))}</p>"
-    )
-    if abs(nominal_rate(active) - nominal_rate(comparator)) > 1e-10:
-        st.caption(
-            "Discount rates differ. Financing assumptions affect this comparison."
-        )
-
-
-def _ranked_cases(
-    cases: Sequence[CaseEvaluation], *, descending: bool
-) -> list[ValidCase]:
-    return sorted(
-        (
-            case
-            for case in cases
-            if isinstance(case, ValidCase) and price_basis(case) is not None
-        ),
-        key=lambda case: case.result.lcoe_gbp_per_mwh,
-        reverse=descending,
-    )
-
-
-def _comparison(revision: Revision, active_key: CaseKey) -> None:
-    technologies, scenarios = _labels()
-    scenario = active_key.scenario_id
-    cases = [_case_at(revision, CaseKey(tech, scenario)) for tech in technologies]
-    with st.container(key="studio_compare"):
-        title, order_column = st.columns([3, 1], gap="small")
-        with title:
-            st.subheader(f"Compare technologies · {scenarios[scenario]}")
-        with order_column:
-            order = st.selectbox(
-                "Cost order",
-                ("Lowest first", "Highest first"),
-                key="studio_cost_order",
-                label_visibility="collapsed",
-            )
-        ranked = _ranked_cases(cases, descending=order == "Highest first")
-        if not ranked:
-            st.info("No cases on a confirmed comparable monetary basis.")
-        else:
-            st.html(_comparison_bars(ranked, technologies, active_key))
-        if len({round(nominal_rate(case), 10) for case in ranked}) > 1:
-            st.caption("Ranked cases use different discount rates.")
-        _unranked(cases, technologies)
-        st.caption(
-            "Generation cost only. Dispatchability and system value are not compared."
-        )
-
-
-def _comparison_bars(
-    ranked: Sequence[ValidCase], labels: Mapping[TechnologyId, str], active: CaseKey
-) -> str:
-    """Render a zero-based, keyboard-readable comparison with exact values."""
-    values = [case.result.lcoe_gbp_per_mwh for case in ranked]
-    if not all(isfinite(value) for value in values):
-        return "".join(
-            f"<p>{escape(labels[case.key.technology_id])}: {value:,.2f} £/MWh</p>"
-            for case, value in zip(ranked, values, strict=True)
-        )
-    low, high = min(0.0, *values), max(0.0, *values)
-    span = high - low or 1.0
-    zero = -low / span * 100
-    rows = []
-    for case, value in zip(ranked, values, strict=True):
-        x = (value - low) / span * 100
-        selected = case.key == active
-        rows.append(
-            f'<li class="studio-bar{" is-selected" if selected else ""}">'
-            f'<span class="studio-bar-label">{escape(labels[case.key.technology_id])}'
-            f"{'<small>Selected</small>' if selected else ''}</span>"
-            f'<span class="studio-bar-track" aria-hidden="true" '
-            f'style="--zero:{zero:.6f}%"><i '
-            f'style="--from:{min(x, zero):.6f}%;--span:{abs(x - zero):.6f}%">'
-            f'</i></span><span class="studio-bar-value">{value:,.2f} £/MWh</span></li>'
-        )
-    return (
-        '<ol class="studio-bars" aria-label="Generation costs">'
-        + "".join(rows)
-        + "</ol>"
-    )
-
-
-def _unranked(
-    cases: Sequence[CaseEvaluation], technologies: Mapping[TechnologyId, str]
-) -> None:
-    for entry in cases:
-        label = technologies[entry.key.technology_id]
-        if isinstance(entry, MissingCase):
-            st.write(f"**{label}** · Not loaded")
-        elif isinstance(entry, InvalidCase):
-            st.write(f"**{label}** · Invalid")
-        elif price_basis(entry) is None:
-            st.write(f"**{label}** · Not ranked: monetary basis not established")
-
-
 def _working() -> Revision:
     revision: Revision = st.session_state.studio_working
     return revision
@@ -300,173 +193,177 @@ def _loaded() -> Revision:
     return revision
 
 
-def _consume_edit(workspace: Workspace) -> None:
-    pending: Edit | None = st.session_state.pop("studio_pending_edit", None)
-    if pending is None:
-        return
-    previous = _working().number
-    notice = st.empty()
-    with notice.container():
-        with st.status("Updating selected scope…", state="running", expanded=False):
-            applied = workspace.apply(pending)
-    notice.empty()
-    if applied:
-        revision = workspace.current
-        st.session_state.studio_working = revision
-        count = len(revision.changed_keys) if revision.number != previous else 0
-        st.session_state.studio_change = (
-            f"Working revision {revision.number} · {count} affected "
-            f"{'case' if count == 1 else 'cases'}."
+def _comparison(revision: Revision, active: CaseEvaluation) -> None:
+    technologies, scenarios = _labels()
+    scenario = active.key.scenario_id
+    st.subheader(f"Generation cost · {scenarios[scenario]}")
+    cases = [_case_at(revision, CaseKey(tech, scenario)) for tech in technologies]
+    anchor = (
+        active
+        if isinstance(active, ValidCase) and price_basis(active) is not None
+        else next(
+            (
+                cell
+                for cell in cases
+                if isinstance(cell, ValidCase) and price_basis(cell)
+            ),
+            None,
         )
-    else:
-        st.session_state.studio_change = "Edit not applied. Previous result retained."
-
-
-def _queue_edit(source: str, target: str, scope: CaseKey | ScenarioId) -> None:
-    value = float(st.session_state[source])
-    # A callback precedes the full render, so neither widget is instantiated yet.
-    st.session_state[target] = value
-    st.session_state.studio_pending_edit = (
-        LoadEdit(scope, value / 100)
-        if isinstance(scope, CaseKey)
-        else GasEdit(scope, value / 100)
     )
-
-
-def _live_driver(
-    labels: tuple[str, str],
-    scope: CaseKey | ScenarioId,
-    *,
-    value: float,
-    revision: int,
-    maximum: float,
-    disabled: bool,
-) -> None:
-    prefix = (
-        f"studio_load_{scope.technology_id}__{scope.scenario_id}"
-        if isinstance(scope, CaseKey)
-        else f"studio_gas_{scope}"
-    )
-    slider, exact = f"{prefix}_slider", f"{prefix}_exact"
-    version_key = f"{prefix}_version"
-    if (
-        st.session_state.get(version_key) != revision
-        or slider not in st.session_state
-        or exact not in st.session_state
-    ):
-        st.session_state[slider] = value
-        st.session_state[exact] = value
-        st.session_state[version_key] = revision
-    # Close-to-default values need room to pick an exact figure, not drag.
-    maximum = max(maximum, value)
-    slider_col, exact_col = st.columns([3, 2], gap="small")
-    with slider_col:
-        st.slider(
-            labels[0],
-            0.0,
-            maximum,
-            step=0.1,
-            key=slider,
-            disabled=disabled,
-            on_change=_queue_edit,
-            args=(slider, exact, scope),
-            label_visibility="collapsed",
+    rows = []
+    for cell in cases:
+        eligible = (
+            anchor is not None
+            and isinstance(cell, ValidCase)
+            and comparable(anchor, cell)
         )
-    with exact_col:
-        st.number_input(
-            labels[1],
-            0.0,
-            maximum,
-            step=0.1,
-            format="%.2f",
-            key=exact,
-            disabled=disabled,
-            on_change=_queue_edit,
-            args=(exact, slider, scope),
-            label_visibility="collapsed",
-        )
-
-
-def _handle_gas(revision: Revision, key: CaseKey) -> None:
-    fuelled: frozenset[TechnologyId] = st.session_state.studio_fuelled
-    keys = [
-        pair
-        for pair in revision.cases
-        if pair.scenario_id == key.scenario_id and pair.technology_id in fuelled
-    ]
-    names = ", ".join(_label(pair) for pair in keys)
-    st.markdown("**Gas curve multiplier (%)**")
-    st.caption(
-        f"Shared gas curve · {len(keys)} fuelled cases"
-        + (f": {names}" if names else ".")
-    )
-    _live_driver(
-        ("Gas curve slider (%)", "Gas curve multiplier (%)"),
-        key.scenario_id,
-        value=revision.gas_multipliers.get(key.scenario_id, 1.0) * 100,
-        revision=revision.number,
-        maximum=500.0,
-        disabled=not keys,
-    )
-
-
-def _handle_load(revision: Revision, active: CaseEvaluation) -> None:
-    key = active.key
-    st.markdown("**Operating load factor (%)**")
-    st.caption(f"Case only · {_label(key)} · share of available hours.")
-    load_default = (
-        active.effective_inputs.scenario.load_factor
-        if isinstance(active, ValidCase)
-        else None
-    )
-    if load_default is not None and not isinstance(load_default, (int, float)):
-        st.caption("Applying a flat factor replaces this case’s loaded annual profile.")
-    _live_driver(
-        ("Operating load slider (%)", "Operating load factor (%)"),
-        key,
-        value=float(load_default) * 100
-        if isinstance(load_default, (float, int))
-        else 60.0,
-        revision=revision.number,
-        maximum=100.0,
-        disabled=not isinstance(active, ValidCase),
-    )
-
-
-def _clear_driver_versions() -> None:
-    for name in list(st.session_state):
-        if (
-            isinstance(name, str)
-            and name.startswith(("studio_load_", "studio_gas_"))
-            and name.endswith("_version")
-        ):
-            del st.session_state[name]
-
-
-def _edits(workspace: Workspace, revision: Revision, active: CaseEvaluation) -> None:
-    with st.container(key="studio_panel"):
-        st.subheader("Live edits")
-        _handle_gas(revision, active.key)
-        _handle_load(revision, active)
-        draft = workspace.draft
-        if draft is not None and draft.error:
-            st.error(f"Edit not applied: {draft.error}")
-        if st.button(
-            "Undo last edit",
-            key="studio_undo",
-            disabled=revision.number == 0 and draft is None,
-        ):
-            undone = workspace.undo()
-            st.session_state.studio_working = workspace.current
-            _clear_driver_versions()
-            st.session_state.studio_change = (
-                "Restored the previous exact inputs."
-                if undone
-                else "Discarded the uncommitted input."
-                if draft is not None
-                else "No edit to undo."
+        if eligible and isinstance(cell, ValidCase):
+            status = "Selected" if cell.key == active.key else "Comparable"
+            value = cell.result.lcoe_gbp_per_mwh
+        else:
+            value = None
+            status = (
+                "Not loaded"
+                if isinstance(cell, MissingCase)
+                else (
+                    "Invalid"
+                    if isinstance(cell, InvalidCase)
+                    else "Monetary basis not comparable"
+                )
             )
-            st.rerun()
+        rows.append((technologies[cell.key.technology_id], value, status))
+    values = [value for _, value, _ in rows if value is not None]
+    display = (
+        st.column_config.ProgressColumn(
+            format="%.2f",
+            min_value=0.0,
+            max_value=max(1.0, *values),
+        )
+        if values and min(values) >= 0
+        else st.column_config.NumberColumn(format="%.2f")
+    )
+    st.dataframe(
+        pd.DataFrame(rows, columns=["Technology", "£/MWh net", "Status"]),
+        column_config={"£/MWh net": display},
+        hide_index=True,
+        width="stretch",
+    )
+    st.caption(
+        "Fixed portfolio order. Different operating roles are not capacity-equivalent."
+    )
+
+
+def _update(workspace: Workspace, previous: Revision, notice: str) -> None:
+    revision = workspace.current
+    st.session_state.studio_working = revision
+    st.session_state.studio_before_edit = previous
+    st.session_state.studio_change = notice
+    st.session_state.pop("studio_draft_download", None)
+    st.rerun()
+
+
+def _apply(workspace: Workspace, edit: Edit) -> None:
+    previous = _working()
+    applied = workspace.apply(edit)
+    if not applied:
+        draft = workspace.draft
+        message = f"Edit not applied: {draft.error}" if draft else "Edit not applied."
+    else:
+        changed = (
+            len(workspace.current.changed_keys)
+            if workspace.current.number != previous.number
+            else 0
+        )
+        message = f"{changed} affected {'case' if changed == 1 else 'cases'}."
+    _update(workspace, previous, message)
+
+
+def _case_options(
+    workspace: Workspace, active: CaseEvaluation, revision: Revision
+) -> None:
+    with st.expander("Case options"):
+        st.button(
+            "Pin selected case",
+            key="studio_pin_selected",
+            disabled=not isinstance(active, ValidCase) or price_basis(active) is None,
+            on_click=_pin_active,
+            args=(active, revision.number),
+        )
+        if st.button("Use working copy as pricing baseline", key="studio_rebase"):
+            workspace.rebase()
+            _update(workspace, revision, "Working copy locked as the pricing baseline.")
+        if st.button("Reset to opening inputs", key="studio_reset"):
+            workspace.reset()
+            _update(
+                workspace, revision, "Restored opening inputs and pricing baseline."
+            )
+        st.caption(
+            "The peer pin is independent of the pricing baseline. "
+            "Rebase and reset are undoable."
+        )
+    with st.expander("Model conventions"):
+        st.write(
+            "Quotes share the same engine ledger. LCOE uses discounted lifetime cost "
+            "and discounted net generation. Fixed cost uses discounted installed "
+            "capacity-years. SRMC uses variable ledger costs for the selected period."
+        )
+        st.caption(
+            "Price shifts are relative to the locked pricing baseline. Figures "
+            "for different operating roles do not imply equivalent services."
+        )
+    if st.button("Undo last edit", key="studio_undo", disabled=not workspace.can_undo):
+        undone = workspace.undo()
+        notice = (
+            "Restored the previous exact inputs and pricing baseline."
+            if undone
+            else "Discarded uncommitted input."
+        )
+        _update(workspace, revision, notice)
+
+
+def _what_moved(active: CaseEvaluation, revision: Revision) -> None:
+    prior: Revision | None = st.session_state.get("studio_before_edit")
+    if prior is None or prior.number == revision.number:
+        return
+    st.subheader("What moved?")
+    st.write(st.session_state.studio_change)
+    if not revision.changed_keys:
+        return
+    st.caption("Scope: " + ", ".join(_label(key) for key in revision.changed_keys))
+    before = _case_at(prior, active.key)
+    if (
+        isinstance(active, ValidCase)
+        and isinstance(before, ValidCase)
+        and comparable(active, before)
+    ):
+        st.write(
+            f"Selected LCOE: £{before.result.lcoe_gbp_per_mwh:,.2f} → "
+            f"£{active.result.lcoe_gbp_per_mwh:,.2f}/MWh."
+        )
+    if active.key not in revision.changed_keys:
+        st.caption("The selected case is unchanged; the edit affected other cases.")
+
+
+def _context(active: ValidCase, pricing: Revision) -> None:
+    inputs = active.effective_inputs
+    plant, finance = inputs.plant, inputs.financial
+    load = driver_values(inputs, "load")
+    loads = list(load.values())
+    load_label = (
+        f"{loads[0]:.1%}"
+        if min(loads) == max(loads)
+        else f"{min(loads):.1%}–{max(loads):.1%}"
+    )
+    end_year = plant.start_year + plant.lifetime_years - 1
+    st.caption(
+        f"{plant.capacity_mw:,.0f} MW net · {plant.efficiency:.1%} HHV efficiency · "
+        f"{load_label} load factor · {plant.start_year}–{end_year} · "
+        f"{nominal_rate(active):.2%} discount rate · discount base {finance.base_year}."
+    )
+    st.caption(
+        f"Pricing baseline R{pricing.number:02d} · "
+        f"{price_basis(active) or 'Monetary basis unconfirmed'}."
+    )
 
 
 def _pin_active(active: CaseEvaluation, revision: int) -> None:
@@ -475,41 +372,100 @@ def _pin_active(active: CaseEvaluation, revision: int) -> None:
 
 
 def _show_focus(workspace: Workspace) -> None:
-    with st.container(key="studio_selectors"):
-        key = _pick_case()
-    revision = _working()
-    active = _case_at(revision, key)
-    with st.container(key="studio_decision"):
-        result_column, edit_column = st.columns([5, 4], gap="medium")
-        with result_column, st.container(key="studio_metric"):
-            _render_active(active, _pin_for(), revision.number)
-            st.button(
-                "Pin selected case",
-                key="studio_pin_selected",
-                disabled=not isinstance(active, ValidCase)
-                or price_basis(active) is None,
-                on_click=_pin_active,
-                args=(active, revision.number),
+    key = _pick_case()
+    revision, pricing = _working(), workspace.pricing_baseline
+    active, base = _case_at(revision, key), _case_at(pricing, key)
+    st.subheader(_label(key))
+    st.caption(f"Working revision {revision.number}")
+    pin = _pin_for()
+    if caption := _pin_caption(pin):
+        st.caption(caption)
+    if isinstance(active, ValidCase) and pin and comparable(active, pin[0]):
+        if abs(nominal_rate(active) - nominal_rate(pin[0])) > 1e-10:
+            st.caption(
+                "Discount rates differ. Financing assumptions affect this comparison."
             )
-        with edit_column:
-            _edits(workspace, revision, active)
-        _comparison(revision, key)
-    baseline = _case_at(_loaded(), key)
-    if isinstance(active, ValidCase) and isinstance(baseline, ValidCase):
+    if isinstance(active, ValidCase) and isinstance(base, ValidCase):
+        _context(active, pricing)
+        render_readout(active, base, pin[0] if pin else None, _label)
+    elif isinstance(active, MissingCase):
+        st.info("Not loaded: no case was supplied for this technology and scenario.")
+    elif isinstance(active, InvalidCase):
+        st.error(f"Invalid: {active.error}")
+    _case_options(workspace, active, revision)
+    st.button("Inspect in Matrix", on_click=_open_matrix, key="studio_inspect_matrix")
+    _what_moved(active, revision)
+    controls, compare = st.columns([3, 2], gap="medium")
+    with controls:
+        if (draft := workspace.draft) is not None and draft.error:
+            st.error(f"Edit not applied: {draft.error}")
+        if isinstance(base, ValidCase):
+            fuelled = st.session_state.studio_fuelled
+            eligible = tuple(
+                pair
+                for pair in revision.cases
+                if pair.scenario_id == key.scenario_id and pair.technology_id in fuelled
+            )
+            render_workbench(
+                active,
+                base,
+                revision,
+                eligible,
+                _label,
+                lambda edit: _apply(workspace, edit),
+            )
+    with compare:
+        _comparison(revision, active)
+    if isinstance(active, ValidCase) and isinstance(base, ValidCase):
+        render_calculation(active, base)
         sources: dict[CaseKey, CaseSource] = st.session_state.studio_sources
-        fuelled = st.session_state.studio_fuelled
-        multiplier = (
-            revision.gas_multipliers.get(key.scenario_id, 1.0)
-            if key.technology_id in fuelled
-            else 1.0
-        )
-        render_evidence(
-            active,
-            baseline,
-            revision.number,
-            multiplier=multiplier,
-            source=sources.get(key),
-        )
+        render_evidence(active, base, revision.number, source=sources.get(key))
+
+
+def _open_matrix() -> None:
+    st.session_state.studio_view = "Matrix"
+
+
+def _matrix_costs(active: CaseKey) -> None:
+    revision = _working()
+    workspace: Workspace = st.session_state.studio_workspace
+    base = workspace.pricing_baseline
+    year: int | None = st.session_state.get("studio_delivery_selection")
+    technologies, _ = _labels()
+    st.subheader(
+        f"Pricing baseline R{base.number:02d} → working R{revision.number:02d}"
+    )
+    st.caption(
+        f"SRMC delivery period: {year}."
+        if year is not None
+        else "SRMC uses the first six operating years of each case."
+    )
+    metric = st.radio(
+        "Cost measure",
+        ("LCOE", "SRMC", "Annualised fixed cost"),
+        horizontal=True,
+        key="studio_matrix_focus_metric",
+    )
+    measure = {"LCOE": "lcoe", "SRMC": "srmc", "Annualised fixed cost": "fixed"}[metric]
+    unit = "£/kW/year" if measure == "fixed" else "£/MWh net"
+    rows = []
+    for technology in technologies:
+        key = CaseKey(technology, active.scenario_id)
+        selected, previous = _case_at(revision, key), _case_at(base, key)
+        now = then = change = None
+        if isinstance(selected, ValidCase) and isinstance(previous, ValidCase):
+            now = getattr(focus_metrics(selected, year), measure)
+            then = getattr(focus_metrics(previous, year), measure)
+            if now is not None and then is not None and comparable(selected, previous):
+                change = now - then
+        rows.append((technologies[technology], then, now, change))
+    st.dataframe(
+        pd.DataFrame(
+            rows, columns=["Technology", f"Baseline ({unit})", "Working", "Change"]
+        ),
+        hide_index=True,
+        width="stretch",
+    )
 
 
 def _show_matrix() -> None:
@@ -526,6 +482,7 @@ def _show_matrix() -> None:
     if new != active:
         st.session_state.studio_active = new
         st.session_state.studio_sync_selection = True
+    _matrix_costs(new)
 
 
 def _reopen(portfolio: Portfolio) -> None:
@@ -540,10 +497,28 @@ def _show_brief() -> None:
     case = _case_at(revision, key)
     pin = _pin_for()
     comparator = pin[0] if pin else None
+    workspace: Workspace = st.session_state.studio_workspace
+    price_revision = workspace.pricing_baseline
+    baseline = _case_at(price_revision, key)
+    pricing_case = (
+        baseline
+        if isinstance(case, ValidCase) and isinstance(baseline, ValidCase)
+        else None
+    )
+    year = st.session_state.get("studio_delivery_selection")
+    if (
+        not isinstance(case, ValidCase)
+        or pricing_case is None
+        or year not in operating_years(case)
+    ):
+        year = None
     brief.render_brief_panel(
         case,
         revision_number=revision.number,
         comparator=comparator,
+        pricing_baseline=pricing_case,
+        pricing_revision=price_revision.number if pricing_case else None,
+        delivery_year=year,
         comparability=(
             comparable(case, comparator)
             if isinstance(case, ValidCase) and comparator is not None
@@ -557,7 +532,72 @@ def _show_brief() -> None:
     )
 
 
-def _workspace_controls() -> None:
+def _portable_controls(workspace: Workspace) -> None:
+    peer = _pin_for()
+    period: int | None = st.session_state.get("studio_delivery_selection")
+    driver: str | None = st.session_state.get("studio_active_driver")
+    active: CaseKey = st.session_state.studio_active
+    peer_context = (peer[0].key, peer[1]) if peer else None
+    context = (_working().number, active, period, driver, peer_context)
+    if st.session_state.get("studio_saved_context") != context:
+        st.session_state.pop("studio_draft_download", None)
+    with st.expander("Save or reopen a working draft"):
+        st.caption(
+            "Nothing is saved to a shared or server-side draft store. Refresh can "
+            "clear the working session. Download a draft before leaving. The file "
+            "contains opening inputs, pricing baseline and working portfolio; "
+            "undo history and frozen Briefs are not included."
+        )
+        if st.button("Prepare portable draft", key="studio_prepare_draft"):
+            try:
+                opening, pricing, working = workspace.recovery_portfolios()
+                st.session_state.studio_saved_context = context
+                st.session_state.studio_draft_download = dump_draft(
+                    FocusDraft(
+                        opening,
+                        pricing,
+                        working,
+                        st.session_state.studio_fuelled,
+                        active,
+                        period,
+                        driver,
+                        (peer[0].key, peer[0].effective_inputs, peer[1])
+                        if peer
+                        else None,
+                    )
+                )
+            except ValueError as exc:
+                st.error(str(exc))
+        if "studio_draft_download" in st.session_state:
+            st.download_button(
+                "Download portable draft",
+                st.session_state.studio_draft_download,
+                "lconrg-focus-draft.json",
+                mime="application/json",
+                on_click="ignore",
+            )
+        uploaded = st.file_uploader(
+            "Portable draft JSON", type=["json"], key="studio_draft_upload"
+        )
+        if uploaded is not None and st.button(
+            "Replace working draft with upload", key="studio_restore_draft"
+        ):
+            try:
+                if uploaded.size > MAX_DRAFT_BYTES:
+                    raise ValueError("Draft is larger than the portable-file limit.")
+                draft = load_draft(uploaded.getvalue())
+                start_workspace(draft.opening, fuelled=draft.fuelled, recovered=draft)
+            except (ValueError, TypeError, OverflowError, RuntimeWarning) as exc:
+                st.error(str(exc))
+            else:
+                st.session_state.studio_change = (
+                    "Recovered a portable draft. Undo history starts here."
+                )
+                st.rerun()
+
+
+def _workspace_controls(workspace: Workspace) -> None:
+    _portable_controls(workspace)
     pending = render_intake(
         st.session_state.studio_portfolio,
         example=st.session_state.studio_example,
@@ -571,56 +611,29 @@ def _workspace_controls() -> None:
         st.rerun()
 
 
-def _show_studio() -> None:
+def render_focus() -> None:
+    """Render Studio without affecting the separate Classic entry mode."""
+    _initialise()
     workspace: Workspace = st.session_state.studio_workspace
-    _consume_edit(workspace)
+    st.title("LCONRG Focus")
     views = [
         view
         for view, module in (("Matrix", "matrix"), ("Brief", "brief_view"))
         if find_spec(f"lconrg_app.{module}") is not None
     ]
-    with st.container(key="studio_hero"):
-        brand, nav = st.columns([5, 4], gap="medium")
-        with brand:
-            st.html(
-                '<span class="studio-brand-kicker">LCONRG / DECISION WORKSPACE</span>'
-            )
-            st.title("LCONRG Focus")
-        with nav:
-            mode = st.radio(
-                "Studio view",
-                ["Focus", *views],
-                horizontal=True,
-                key="studio_view",
-                label_visibility="collapsed",
-            )
-        st.caption(
-            "Illustrative portfolio · not a market forecast."
-            if st.session_state.studio_example
-            else "Loaded portfolio · values reflect uploaded inputs."
-        )
+    mode = st.radio(
+        "Studio view", ["Focus", *views], horizontal=True, key="studio_view"
+    )
+    st.caption(
+        "Illustrative portfolio · not a market forecast."
+        if st.session_state.studio_example
+        else "Loaded portfolio · values reflect loaded assumptions."
+    )
     if mode == "Matrix":
         _show_matrix()
     elif mode == "Brief":
         _show_brief()
     else:
         _show_focus(workspace)
-    _workspace_controls()
-    with st.container(key="studio_status"):
-        st.html(
-            '<p role="status" aria-live="polite">Last action: '
-            + escape(st.session_state.studio_change)
-            + "</p>"
-        )
-
-
-def render_focus() -> None:
-    """Render Focus without changing Classic’s entry point or global styles."""
-    _initialise()
-    theme = (
-        import_module("lconrg_app.studio_style").studio_theme()
-        if find_spec("lconrg_app.studio_style") is not None
-        else nullcontext()
-    )
-    with theme:
-        _show_studio()
+    _workspace_controls(workspace)
+    st.caption(f"Last action: {st.session_state.studio_change}")

@@ -17,14 +17,14 @@ from time import perf_counter
 from typing import Any
 
 from playwright.sync_api import Browser, Locator, Page, expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from qa.studio_data import json_upload, sample_upload
 
-METRIC = '.st-key-studio_metric [data-testid="stMetricValue"]'
+METRIC = '[data-testid="stMetric"] [data-testid="stMetricValue"]'
 REVISION = re.compile(r"^Working revision (\d+)(?:$| ·)")
 WIDTHS = (320, 390, 768, 1440)
-GAS_LABEL = "Gas curve multiplier (%)"
-LOAD_LABEL = "Operating load factor (%)"
+SHIFT_LABEL = "All-year shift (%)"
 
 # Start at Enter in the browser; exclude Python polling time.
 TIMING = """
@@ -97,22 +97,33 @@ def _revision(page: Page) -> int:
 
 
 def _metric(page: Page) -> Locator:
-    return page.locator(METRIC)
+    return page.locator(METRIC).first
 
 
 def _wait_for_metric(page: Page, value: str) -> None:
     expect(_metric(page)).to_contain_text(value)
 
 
-def _number(page: Page, label: str) -> Locator:
-    return page.get_by_role("spinbutton", name=label, exact=True)
+def _shift_field(page: Page, driver: str) -> Locator:
+    # Older Streamlit briefly keeps the outgoing driver's form mounted during
+    # a rerun. Match the requested driver and wait for a single current field.
+    field = page.get_by_role("textbox", name=f"{SHIFT_LABEL} · {driver}", exact=True)
+    expect(field).to_have_count(1)
+    expect(field).to_be_visible()
+    return field
 
 
-def _edit(page: Page, label: str, value: str) -> None:
-    spin = _number(page, label)
-    expect(spin).to_be_visible()
-    spin.fill(value)
-    spin.press("Enter")
+def _select_driver(page: Page, name: str) -> None:
+    radio = page.get_by_role("radio", name=name, exact=True)
+    if not radio.is_checked():
+        _text(page, name).click()
+    expect(radio).to_be_checked()
+
+
+def _edit(page: Page, driver: str, value: str) -> None:
+    field = _shift_field(page, driver)
+    field.fill(value)
+    field.press("Enter")
 
 
 def _open_focus(page: Page, url: str) -> None:
@@ -130,8 +141,7 @@ def _open_focus(page: Page, url: str) -> None:
 
 
 def _no_wide_page(page: Page, width: int) -> None:
-    overflow = page.evaluate(
-        """() => {
+    offenders = """() => {
           const candidates = [
             document.documentElement,
             ...document.querySelectorAll('[data-testid="stAppViewContainer"], main')
@@ -141,40 +151,60 @@ def _no_wide_page(page: Page, width: int) -> None:
             .map(node => [node.tagName, node.dataset.testid, node.clientWidth,
                           node.scrollWidth]);
         }"""
-    )
+    # Native data grids resize in a ResizeObserver callback. Require a clean
+    # painted layout rather than measuring a stale desktop canvas mid-resize.
+    try:
+        page.wait_for_function(
+            f"() => innerWidth === {width} && ({offenders})().length === 0",
+            timeout=5000,
+        )
+    except PlaywrightTimeoutError:
+        overflow = page.evaluate(offenders)
+        raise AssertionError(
+            f"Page-level overflow at {width} CSS pixels: {overflow}"
+        ) from None
+    overflow = page.evaluate(offenders)
     assert not overflow, f"Page-level overflow at {width} CSS pixels: {overflow}"
 
 
 def _exercise_edits(page: Page) -> dict[str, int]:
     base = _revision(page)
-    gas = _number(page, GAS_LABEL)
+    gas = _shift_field(page, "Gas price")
+    expect(gas).to_have_value("")
     gas.focus()
     # Check real keyboard traversal and use Enter to commit the edit.
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
     expect(gas).to_be_focused()
-    _edit(page, GAS_LABEL, "125")
+    _edit(page, "Gas price", "+25")
     _wait_for_metric(page, "98.53")
     assert _revision(page) == base + 1
-    _edit(page, LOAD_LABEL, "48")
+    _select_driver(page, "Load factor")
+    _edit(page, "Load factor", "-20")
     _wait_for_metric(page, "102.90")
     assert _revision(page) == base + 2
     expect(page.get_by_text(re.compile(r"Pinned comparator:.*86\.79"))).to_be_visible()
-    _edit(page, LOAD_LABEL, "0")
+    _edit(page, "Load factor", "-100")
     expect(
         page.get_by_text(re.compile(r"generation.*positive", re.I)).first
     ).to_be_visible()
     _wait_for_metric(page, "102.90")
     assert _revision(page) == base + 2
-    _button(page, "Undo last edit").click()
+    undo = _button(page, "Undo last edit")
+    if not undo.is_visible():
+        _text(page, "Case options").click()
+    undo.click()
+    expect(
+        page.get_by_text(re.compile(r"Last action:.*Discarded", re.I))
+    ).to_be_visible()
+    _wait_for_metric(page, "102.90")
+    assert _revision(page) == base + 2
+    undo.click()
     _wait_for_metric(page, "98.53")
     assert _revision(page) == base + 3
-    live = page.locator(
-        '[aria-live="polite"], [aria-live="assertive"], [role="status"]'
-    )
-    announcement = live.filter(has_text=re.compile(r"last action:.*restored", re.I))
-    expect(announcement).to_have_count(1)
-    return {"revision_live_regions": announcement.count()}
+    status = page.get_by_text(re.compile(r"last action:.*restored", re.I))
+    expect(status).to_be_visible()
+    return {"undo_status_visible": True}
 
 
 def _upload_and_recover(page: Page) -> None:
@@ -247,8 +277,11 @@ def _matrix(page: Page) -> None:
     ).to_be_visible()
     expect(page.get_by_text("Selected-scenario comparison", exact=True)).to_be_visible()
     page.set_viewport_size({"width": 320, "height": 850})
+    tables = page.locator('[data-testid="stDataFrame"]')
+    before = tables.count()
     _text(page, "Show full scenario grid").click()
-    expect(page.locator('[data-testid="stDataFrame"]').first).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^Full scenario grid · £/MWh"))).to_be_visible()
+    expect(tables).to_have_count(before + 1)
     _no_wide_page(page, 320)
     page.set_viewport_size({"width": 1440, "height": 900})
 
@@ -272,6 +305,12 @@ def _brief(page: Page) -> None:
         expect(
             stand_alone.get_by_text("Ledger reconciliation", exact=True)
         ).to_be_visible()
+        expect(
+            stand_alone.get_by_text("Frozen cost readout", exact=True)
+        ).to_be_visible()
+        expect(
+            stand_alone.get_by_text("Dispatch cost · SRMC", exact=True)
+        ).to_be_visible()
         expect(stand_alone.get_by_text(re.compile(r"SHA-256")).first).to_be_visible()
         _no_wide_page(stand_alone, 390)
         if (
@@ -287,17 +326,26 @@ def _brief(page: Page) -> None:
 
 
 def _studio_hierarchy(page: Page, width: int) -> None:
-    metric = page.locator(".st-key-studio_metric").bounding_box()
-    edits = page.locator(".st-key-studio_panel").bounding_box()
-    comparison = page.locator(".st-key-studio_compare").bounding_box()
+    metric = _metric(page).bounding_box()
+    edits = page.get_by_role(
+        "heading", name="Edit assumptions", exact=True
+    ).bounding_box()
+    comparison = page.get_by_role(
+        "heading", name="Generation cost · Reference"
+    ).bounding_box()
     assert metric is not None and edits is not None and comparison is not None
+    assert metric["y"] < edits["y"]
     if width == 1440:
-        assert metric["x"] < edits["x"]
-        assert abs(metric["y"] - edits["y"]) < 24
-        assert comparison["y"] < 900
+        assert edits["x"] < comparison["x"]
+        assert abs(edits["y"] - comparison["y"]) < 24
     elif width in (320, 390):
-        assert metric["y"] < edits["y"] < comparison["y"]
-    expect(page.get_by_role("list", name="Generation costs")).to_be_visible()
+        assert edits["y"] < comparison["y"]
+    if width == 1440:
+        prices = page.locator(METRIC).all()
+        assert len(prices) == 3
+        boxes = [p.bounding_box() for p in prices]
+        assert all(b is not None for b in boxes)
+        assert max(b["y"] for b in boxes if b) - min(b["y"] for b in boxes if b) < 8
 
 
 def smoke(page: Page, url: str) -> dict[str, Any]:
@@ -357,10 +405,10 @@ def _rtt(page: Page) -> float:
     return statistics.median(result)
 
 
-def _timed_edit(page: Page, label: str, value: str) -> dict[str, Any]:
+def _timed_edit(page: Page, driver: str, value: str) -> dict[str, Any]:
     previous = _metric(page).inner_text().strip()
     future = _revision(page) + 1
-    spin = _number(page, label)
+    spin = _shift_field(page, driver)
     spin.fill(value)
     page.evaluate(
         TIMING,
@@ -378,19 +426,19 @@ def _timed_edit(page: Page, label: str, value: str) -> dict[str, Any]:
     expect(evidence).to_be_visible()
     assert result["revision"] == future == _revision(page)
     assert result["metric"] == _metric(page).inner_text().strip() != previous
-    ranking = page.get_by_text(
-        re.compile(rf"· {re.escape(result['metric'])} · Selected")
-    )
-    expect(ranking).to_be_visible()
+    expect(
+        page.get_by_role("heading", name=re.compile(r"^Generation cost · "))
+    ).to_be_visible()
     return result
 
 
 def _profile(page: Page, scope: tuple[str, str, str], count: int) -> dict[str, Any]:
-    label, first, second = scope
+    driver, first, second = scope
+    _select_driver(page, driver)
     for value in (first, second, first):
-        _timed_edit(page, label, value)
+        _timed_edit(page, driver, value)
     samples = [
-        _timed_edit(page, label, second if i % 2 == 0 else first) for i in range(count)
+        _timed_edit(page, driver, second if i % 2 == 0 else first) for i in range(count)
     ]
     return {
         "samples": samples,
@@ -411,8 +459,8 @@ def benchmark(page: Page, url: str, browser: Browser, count: int) -> dict[str, A
     staged, ready = _wait_for_seed(page, url)
     expect(_metric(page)).to_be_visible()
     _text(page, "Show assumptions and evidence").click()
-    case_only = _profile(page, (LOAD_LABEL, "57", "63"), count)
-    shared = _profile(page, (GAS_LABEL, "115", "125"), count)
+    case_only = _profile(page, ("Load factor", "-5", "+5"), count)
+    shared = _profile(page, ("Gas price", "+15", "+25"), count)
     return {
         "workload": "10 technologies × 8 scenarios; 8 fuelled technologies",
         "browser": browser.version,

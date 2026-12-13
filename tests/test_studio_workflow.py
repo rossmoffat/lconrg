@@ -26,6 +26,28 @@ def _input(app, label):
     return next(control for control in app.number_input if control.label == label)
 
 
+def _assumption(app, value):
+    return (
+        next(control for control in app.radio if control.label == "Assumption")
+        .set_value(value)
+        .run()
+    )
+
+
+def _shift(app, value):
+    control = next(
+        control
+        for control in app.text_input
+        if control.label.startswith("All-year shift (%) · ")
+    )
+    control.set_value(value)
+    return (
+        next(button for button in app.button if button.label == "Apply all years")
+        .click()
+        .run()
+    )
+
+
 def _button(app, key):
     return app.button(key=key).click().run()
 
@@ -33,7 +55,7 @@ def _button(app, key):
 def test_shared_curve_then_case_load_undo_and_evidence(focus):
     scope = (CaseKey(CCGT, REFERENCE), CaseKey(ENGINES, REFERENCE))
     assert focus.metric[0].value == "£86.79/MWh"
-    _input(focus, "Gas curve multiplier (%)").set_value(125.0).run()
+    _shift(focus, "25")
     assert not focus.exception
     assert focus.metric[0].value == "£98.53/MWh"
     workspace = focus.session_state["studio_workspace"]
@@ -43,7 +65,8 @@ def test_shared_curve_then_case_load_undo_and_evidence(focus):
         workspace.pinned.cases[wind_key].result.lcoe_gbp_per_mwh
     )
 
-    _input(focus, "Operating load factor (%)").set_value(48.0).run()
+    _assumption(focus, "load")
+    _shift(focus, "-20")
     assert not focus.exception
     assert focus.metric[0].value == "£102.90/MWh"
     assert workspace.current.changed_keys == scope[:1]
@@ -77,7 +100,8 @@ def test_shared_curve_then_case_load_undo_and_evidence(focus):
 
 
 def test_bad_load_draft_preserves_revision_and_result(focus):
-    _input(focus, "Operating load factor (%)").set_value(0.0).run()
+    _assumption(focus, "load")
+    _shift(focus, "-100")
     assert not focus.exception
     assert focus.metric[0].value == "£86.79/MWh"
     assert "Working revision 0" in [entry.value for entry in focus.caption]
@@ -162,11 +186,71 @@ def test_partial_import_requires_binding_and_explicit_clean_commit(focus):
     )
 
 
-def test_slider_updates_exact_input_without_replacing_pin(focus):
-    focus.slider(key="studio_gas_reference_slider").set_value(125.0).run()
+def test_exact_year_entry_without_drag_and_rebase_undo(focus):
+    assert not focus.slider
+    _shift(focus, "25")
+    active = CaseKey(CCGT, REFERENCE)
+    workspace = focus.session_state["studio_workspace"]
+    assert focus.metric[0].value == "£98.53/MWh"
+    _button(focus, "studio_rebase")
+    assert workspace.pricing_baseline.cases[
+        active
+    ].result.lcoe_gbp_per_mwh == pytest.approx(98.5316584)
+    _input(focus, "Exact year value (£/MWh of fuel (HHV))").set_value(45.0)
+    next(b for b in focus.button if b.label == "Apply selected year").click().run()
     assert not focus.exception
-    assert _input(focus, "Gas curve multiplier (%)").value == 125.0
+    values = workspace.current.cases[
+        active
+    ].effective_inputs.scenario.fuel_price_gbp_per_mwh
+    assert values[2030] == 45.0 and values[2031] == 34.5
+    _button(focus, "studio_undo")
+    assert focus.metric[0].value == "£98.53/MWh"
+    _button(focus, "studio_reset")
+    assert focus.metric[0].value == "£86.79/MWh"
+    _button(focus, "studio_undo")
     assert focus.metric[0].value == "£98.53/MWh"
     assert "Pinned comparator: CCGT / Reference" in " ".join(
         entry.value for entry in focus.caption
     )
+
+
+def test_native_metric_context_and_portable_recovery(focus):
+    labels = [metric.label for metric in focus.metric]
+    assert labels == [
+        "Whole-life cost · LCOE",
+        "Dispatch cost · SRMC",
+        "Annualised fixed cost",
+    ]
+    _shift(focus, "25")
+    _button(focus, "studio_rebase")
+    _assumption(focus, "carbon")
+    focus.selectbox(key="studio_delivery_period").select(2032).run()
+    _button(focus, "studio_prepare_draft")
+    raw = focus.session_state["studio_draft_download"]
+    separate = AppTest.from_file(
+        str(Path(__file__).resolve().parents[1] / "streamlit_app.py")
+    ).run()
+    separate.toggle(key="studio_focus_enabled").set_value(True).run()
+    assert separate.metric[0].value == "£86.79/MWh"
+    assert "studio_draft_download" not in separate.session_state
+    separate.file_uploader(key="studio_draft_upload").set_value(
+        ("local-draft.json", raw, "application/json")
+    ).run()
+    _button(separate, "studio_restore_draft")
+    assert not separate.exception
+    assert separate.metric[0].value == "£98.53/MWh"
+    assert separate.selectbox(key="studio_delivery_period").value == 2032
+    assert next(r for r in separate.radio if r.label == "Assumption").value == "carbon"
+    assert separate.button(key="studio_undo").proto.disabled
+
+
+def test_frozen_brief_receives_delivery_year_and_pricing_baseline(focus):
+    _shift(focus, "25")
+    focus.selectbox(key="studio_delivery_period").select(2032).run()
+    focus.radio(key="studio_view").set_value("Brief").run()
+    _button(focus, "studio_brief_freeze")
+    assert not focus.exception and not focus.error
+    frozen = focus.session_state["studio_brief_frozen"]
+    details = frozen.details()
+    assert details["delivery_year"] == 2032
+    assert details["pricing_revision"] == 0

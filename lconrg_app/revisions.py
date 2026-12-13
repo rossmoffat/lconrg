@@ -9,11 +9,12 @@ from importlib.metadata import version
 from math import isfinite
 from numbers import Real
 from threading import Lock
-from typing import TypeAlias
+from typing import Literal, TypeAlias
 
 import pandas as pd
 
 from lconrg import Case
+from lconrg.scenario import Profile, _year
 
 from .evaluation import CaseEvaluation, InvalidCase, ValidCase, evaluate_case
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
@@ -35,7 +36,52 @@ class LoadEdit:
     load_factor: float
 
 
-Edit: TypeAlias = GasEdit | LoadEdit
+PriceDriver: TypeAlias = Literal["gas", "carbon"]
+
+
+@dataclass(frozen=True)
+class PriceShift:
+    """Replace every year using a share of the locked pricing baseline."""
+
+    scenario_id: ScenarioId
+    driver: PriceDriver
+    multiplier: float
+
+
+@dataclass(frozen=True)
+class PriceYearEdit:
+    """Set one exact year for the eligible fuelled cases in this scenario."""
+
+    scenario_id: ScenarioId
+    driver: PriceDriver
+    year: int
+    value: float
+
+
+@dataclass(frozen=True)
+class LoadYearEdit:
+    """Change one year's share of available hours for a single case."""
+
+    key: CaseKey
+    year: int
+    load_factor: float
+
+
+@dataclass(frozen=True)
+class LoadShift:
+    """Scale every annual load factor in the locked pricing baseline."""
+
+    key: CaseKey
+    multiplier: float
+
+
+Edit: TypeAlias = (
+    GasEdit | LoadEdit | PriceShift | PriceYearEdit | LoadYearEdit | LoadShift
+)
+_PRICE_FIELDS = {
+    "gas": "fuel_price_gbp_per_mwh",
+    "carbon": "carbon_price_gbp_per_tonne",
+}
 
 
 @dataclass(frozen=True)
@@ -113,50 +159,124 @@ class _ResultCache:
             return len(self._entries)
 
 
-def _scale_gas(case: Case, multiplier: float) -> Case:
-    profile = case.scenario.fuel_price_gbp_per_mwh
-    if multiplier == 1:
-        return case
-    if isinstance(profile, Mapping):
-        return replace(
-            case,
-            scenario=replace(
-                case.scenario,
-                fuel_price_gbp_per_mwh={
-                    year: value * multiplier for year, value in profile.items()
-                },
-            ),
-        )
-    return replace(
-        case,
-        scenario=replace(
-            case.scenario,
-            fuel_price_gbp_per_mwh=profile * multiplier,
-        ),
+def annual_values(case: Case, profile: Profile) -> dict[int, float]:
+    """Expand a validated scalar or dated input over operating years."""
+    if isinstance(profile, (Mapping, pd.Series)):
+        return {_year(year): float(value) for year, value in profile.items()}
+    start = case.plant.start_year
+    return dict.fromkeys(
+        range(start, start + case.plant.lifetime_years), float(profile)
     )
 
 
-def _finite_number(value: object) -> bool:
+def driver_values(
+    case: Case,
+    driver: Literal["gas", "carbon", "load"],
+) -> dict[int, float]:
+    """Read one driver in its existing input units, before engine inflation."""
+    field = "load_factor" if driver == "load" else _PRICE_FIELDS[driver]
+    return annual_values(case, getattr(case.scenario, field))
+
+
+def _with_profile(case: Case, field: str, profile: Profile) -> Case:
+    return replace(case, scenario=replace(case.scenario, **{field: profile}))
+
+
+def _finite_number(value: float) -> bool:
     return isinstance(value, Real) and not isinstance(value, bool) and isfinite(value)
 
 
-def _load_changes(state: _State, edit: LoadEdit) -> dict[CaseKey, Case]:
+def _load_changes(state: _State, edit: LoadEdit | LoadYearEdit) -> dict[CaseKey, Case]:
     if not _finite_number(edit.load_factor) or not 0 <= edit.load_factor <= 1:
         raise ValueError("Load factor must be between 0 and 1.")
     if (case := state.inputs.get(edit.key)) is None:
         raise ValueError("The selected case is not loaded.")
-    existing = case.scenario.load_factor
-    if _finite_number(existing) and existing == edit.load_factor:
+    annual = driver_values(case, "load")
+    if isinstance(edit, LoadYearEdit):
+        if edit.year not in annual:
+            raise ValueError("That year is outside the selected operating life.")
+        if annual[edit.year] == edit.load_factor:
+            return {}
+        return {
+            edit.key: _with_profile(
+                case, "load_factor", annual | {edit.year: edit.load_factor}
+            )
+        }
+    if all(value == edit.load_factor for value in annual.values()):
         return {}
-    return {
-        edit.key: replace(
-            case,
-            scenario=replace(
-                case.scenario,
-                load_factor=edit.load_factor,
-            ),
-        )
+    return {edit.key: _with_profile(case, "load_factor", edit.load_factor)}
+
+
+def _shift_load(state: _State, pricing: _State, edit: LoadShift) -> dict[CaseKey, Case]:
+    if not _finite_number(edit.multiplier) or edit.multiplier < 0:
+        raise ValueError("Load shift must be finite and at least −100%.")
+    if (case := state.inputs.get(edit.key)) is None:
+        raise ValueError("The selected case is not loaded.")
+    annual = {
+        year: factor * edit.multiplier
+        for year, factor in driver_values(pricing.inputs[edit.key], "load").items()
     }
+    if invalid := next((year for year, factor in annual.items() if factor > 1), None):
+        raise ValueError(f"Load factor exceeds 100% in {invalid}.")
+    return (
+        {}
+        if annual == driver_values(case, "load")
+        else {edit.key: _with_profile(case, "load_factor", annual)}
+    )
+
+
+def input_terms(case: Case, field: str) -> tuple[str, int | None]:
+    """Return confirmed input terms for a shared exact nominal/real price."""
+    finance = case.financial
+    if finance.inflation_rate is None:
+        return "unconfirmed", None
+    mode = finance.price_basis_overrides.get(field, finance.price_basis)
+    return mode, finance.price_base_year if mode == "real" else None
+
+
+def _replace_price_year(
+    cases: Mapping[CaseKey, Case],
+    edit: PriceYearEdit,
+) -> dict[CaseKey, Case]:
+    if not _finite_number(edit.value):
+        raise ValueError("Enter a finite price.")
+    field = _PRICE_FIELDS[edit.driver]
+    profiles = {key: driver_values(case, edit.driver) for key, case in cases.items()}
+    eligible = {key for key, profile in profiles.items() if edit.year in profile}
+    if not eligible:
+        raise ValueError("That year is outside the eligible operating lives.")
+    terms = {input_terms(cases[key], field) for key in eligible}
+    if len(eligible) > 1 and (len(terms) != 1 or ("unconfirmed", None) in terms):
+        raise ValueError("Exact annual prices require matching confirmed input terms.")
+    return {
+        key: _with_profile(cases[key], field, profile | {edit.year: edit.value})
+        for key, profile in profiles.items()
+        if key in eligible and profile[edit.year] != edit.value
+    }
+
+
+def _shift_prices(
+    cases: Mapping[CaseKey, Case],
+    pricing: _State,
+    edit: PriceShift,
+) -> dict[CaseKey, Case]:
+    if not _finite_number(edit.multiplier) or edit.multiplier < 0:
+        raise ValueError("Price multiplier must be finite and non-negative.")
+    result = {}
+    for key, case in cases.items():
+        base = pricing.inputs[key]
+        baseline = driver_values(base, edit.driver)
+        if edit.multiplier == 1:
+            field = _PRICE_FIELDS[edit.driver]
+            profile = getattr(base.scenario, field)
+        else:
+            profile = {
+                year: value * edit.multiplier for year, value in baseline.items()
+            }
+        expected = {year: value * edit.multiplier for year, value in baseline.items()}
+        if expected != driver_values(case, edit.driver):
+            result[key] = _with_profile(case, _PRICE_FIELDS[edit.driver], profile)
+    return result
 
 
 class Workspace:
@@ -168,6 +288,8 @@ class Workspace:
         *,
         fuelled_technologies: Set[TechnologyId],
         cache_size: int = 128,
+        restored_pricing: Portfolio | None = None,
+        restored_working: Portfolio | None = None,
     ) -> None:
         """Snapshot explicitly loaded cases and use a bounded session-local cache."""
         self._cache = _ResultCache(cache_size)
@@ -175,15 +297,77 @@ class Workspace:
         self._lock = Lock()
         self._sequence = 0
         self._draft: Draft | None = None
-        self._history: deque[_State] = deque(maxlen=32)
+        self._history: deque[tuple[_State, _State]] = deque(maxlen=32)
+        self._state = self._loaded_state(portfolio, 0)
+        self._pinned = self._state
+        self._pricing = self._state
+        if (restored_pricing is None) != (restored_working is None):
+            raise ValueError("Recovery requires both pricing and working portfolios.")
+        if restored_pricing is not None and restored_working is not None:
+            if (
+                portfolio.keys() != restored_pricing.keys()
+                or portfolio.keys() != restored_working.keys()
+            ):
+                raise ValueError(
+                    "Recovery must preserve the complete loaded portfolio order."
+                )
+            self._pricing = self._loaded_state(restored_pricing, 1)
+            self._state = self._loaded_state(restored_working, 2)
+
+    def _loaded_state(self, portfolio: Portfolio, number: int) -> _State:
         inputs = {
             key: case
             for key in portfolio.keys()
             if (case := portfolio.case_for(key)) is not None
         }
         cells = {key: self._cache.evaluate(key, case) for key, case in inputs.items()}
-        self._state = _State(inputs, Revision(0, cells, (), {}))
-        self._pinned = self._state
+        return _State(inputs, Revision(number, cells, (), {}))
+
+    def recovery_portfolios(self) -> tuple[Portfolio, Portfolio, Portfolio]:
+        """Detach opening, pricing and working inputs for a user-held draft."""
+        with self._lock:
+            opening, pricing, working = (
+                Portfolio(stage.inputs)
+                for stage in (
+                    self._pinned,
+                    self._pricing,
+                    self._state,
+                )
+            )
+        return opening, pricing, working
+
+    @property
+    def pricing_baseline(self) -> Revision:
+        """Return the locked pricing anchor; independent of the peer comparator."""
+        with self._lock:
+            return deepcopy(self._pricing.revision)
+
+    @property
+    def can_undo(self) -> bool:
+        """Return whether an edit or uncommitted draft can be undone."""
+        with self._lock:
+            return bool(self._history) or self._draft is not None
+
+    def rebase(self) -> None:
+        """Make the working curves the new portfolio-wide pricing baseline."""
+        with self._lock:
+            before = self._state
+            self._history.append((before, self._pricing))
+            self._draft = None
+            revision = Revision(
+                before.revision.number + 1, before.revision.cases, (), {}
+            )
+            self._state = replace(before, revision=revision)
+            self._pricing = self._state
+
+    def reset(self) -> None:
+        """Restore the opening case and pricing baseline as an undoable action."""
+        with self._lock:
+            before = self._state
+            self._history.append((before, self._pricing))
+            self._draft = None
+            self._state = self._restored(self._pinned, before)
+            self._pricing = self._pinned
 
     @property
     def current(self) -> Revision:
@@ -215,41 +399,41 @@ class Workspace:
             self._draft = Draft(self._sequence, edit)
             return self._sequence
 
-    def _gas_changes(self, state: _State, edit: GasEdit) -> dict[CaseKey, Case]:
-        if not _finite_number(edit.multiplier) or edit.multiplier < 0:
-            raise ValueError("Gas multiplier must be finite and non-negative.")
-        keys = [
-            key
-            for key in state.inputs
-            if key.scenario_id == edit.scenario_id
-            and key.technology_id in self._fuelled
-        ]
-        if not keys:
+    def _price_cases(
+        self, state: _State, scenario_id: ScenarioId
+    ) -> dict[CaseKey, Case]:
+        cases = {
+            key: case
+            for key, case in state.inputs.items()
+            if key.scenario_id == scenario_id and key.technology_id in self._fuelled
+        }
+        if not cases:
             raise ValueError("No fuelled cases are loaded in the selected scenario.")
-        if edit.multiplier == state.revision.gas_multipliers.get(edit.scenario_id, 1.0):
-            return {}
-        changes = {}
-        for key in keys:
-            base = self._pinned.inputs[key]
-            current = state.inputs[key]
-            source = replace(
-                current,
-                scenario=replace(
-                    current.scenario,
-                    fuel_price_gbp_per_mwh=base.scenario.fuel_price_gbp_per_mwh,
-                ),
-            )
-            changes[key] = _scale_gas(source, edit.multiplier)
-        return changes
+        return cases
 
-    def _candidate(self, state: _State, edit: Edit) -> _State:
+    def _candidate(self, state: _State, pricing: _State, edit: Edit) -> _State:
         gas = dict(state.revision.gas_multipliers)
-        if isinstance(edit, GasEdit):
-            changes = self._gas_changes(state, edit)
-            if changes:
-                gas[edit.scenario_id] = edit.multiplier
-        else:
+        if isinstance(edit, (LoadEdit, LoadYearEdit)):
             changes = _load_changes(state, edit)
+        elif isinstance(edit, LoadShift):
+            changes = _shift_load(state, pricing, edit)
+        elif isinstance(edit, PriceYearEdit):
+            changes = _replace_price_year(
+                self._price_cases(state, edit.scenario_id), edit
+            )
+            if edit.driver == "gas" and changes:
+                gas.pop(edit.scenario_id, None)
+        else:
+            shift = (
+                PriceShift(edit.scenario_id, "gas", edit.multiplier)
+                if isinstance(edit, GasEdit)
+                else edit
+            )
+            changes = _shift_prices(
+                self._price_cases(state, shift.scenario_id), pricing, shift
+            )
+            if shift.driver == "gas" and changes:
+                gas[shift.scenario_id] = shift.multiplier
         if not changes:
             return state
         cells = dict(state.revision.cases)
@@ -269,11 +453,11 @@ class Workspace:
         """Publish one complete candidate if its draft is still current and valid."""
         with self._lock:
             draft = self._draft
-            prior = self._state
+            prior, pricing = self._state, self._pricing
         if draft is None or draft.token != token:
             return False
         try:
-            candidate = self._candidate(prior, draft.edit)
+            candidate = self._candidate(prior, pricing, draft.edit)
         except ValueError as exc:
             with self._lock:
                 if self._draft is draft:
@@ -283,7 +467,7 @@ class Workspace:
             if self._draft is not draft:
                 return False
             if candidate is not prior:
-                self._history.append(prior)
+                self._history.append((prior, pricing))
                 self._state = candidate
             self._draft = None
             return True
@@ -292,22 +476,27 @@ class Workspace:
         """Stage and commit a single edit in a synchronous call."""
         return self.commit(self.begin(edit))
 
+    @staticmethod
+    def _restored(previous: _State, current: _State) -> _State:
+        revision = replace(
+            previous.revision,
+            number=current.revision.number + 1,
+            changed_keys=tuple(
+                key
+                for key in previous.inputs
+                if previous.inputs[key] is not current.inputs[key]
+            ),
+        )
+        return replace(previous, revision=revision)
+
     def undo(self) -> bool:
-        """Cancel any draft and publish the immediately preceding working inputs."""
+        """Cancel a rejected draft first, or undo the last committed action."""
         with self._lock:
-            self._draft = None
+            if self._draft is not None:
+                self._draft = None
+                return False
             if not self._history:
                 return False
-            previous = self._history.pop()
-            current = self._state
-            revision = replace(
-                previous.revision,
-                number=current.revision.number + 1,
-                changed_keys=tuple(
-                    key
-                    for key in previous.inputs
-                    if previous.inputs[key] is not current.inputs[key]
-                ),
-            )
-            self._state = replace(previous, revision=revision)
+            previous, self._pricing = self._history.pop()
+            self._state = self._restored(previous, self._state)
             return True

@@ -183,4 +183,4 @@ def _render_grid(
     columns = ["Technology", *scenarios.values()]
     if columns.count("Technology") > 1:
         columns[0] = "Technology (row)"
-    st.dataframe(pd.DataFrame(rows, columns=columns), hide_index=True)
+    st.dataframe(pd.DataFrame(rows, columns=columns), hide_index=True, width="stretch")

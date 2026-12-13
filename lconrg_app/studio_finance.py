@@ -20,4 +20,11 @@ def nominal_rate(case: ValidCase) -> float:
 
 def comparable(first: ValidCase, second: ValidCase) -> bool:
     """Do not compute a delta for unconfirmed monetary conventions."""
-    return (basis := price_basis(first)) is not None and basis == price_basis(second)
+    date_a = first.effective_inputs.financial
+    date_b = second.effective_inputs.financial
+    return (
+        (basis := price_basis(first)) is not None
+        and basis == price_basis(second)
+        and date_a.base_year == date_b.base_year
+        and date_a.price_base_year == date_b.price_base_year
+    )
