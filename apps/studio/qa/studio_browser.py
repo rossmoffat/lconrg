@@ -29,55 +29,72 @@ SHIFT_LABEL = "All-year shift (%)"
 
 # Start at Enter in the browser; exclude Python polling time.
 TIMING = """
-({target, initialMetric, targetRevision, metricSelector}) => {
+({fieldLabel, targetRevision, metricSelector}) => {
   window.__studioQA?.stop?.();
-  let started, ack = null, observing = true;
-  const surface = target.getRootNode();
-  const signalled = node => node.getClientRects().length > 0 &&
-      getComputedStyle(node).visibility === "visible";
-  const status = () => {
-      const pending = surface.querySelector('[data-pending]');
-      return pending && signalled(pending);
-  };
-  const observer = new MutationObserver(check);
+  let observing = true;
   function stop() {
       observing = false;
-      observer.disconnect();
       document.removeEventListener("keydown", capture, true);
   }
   function capture(event) {
-      if (!event.composedPath().includes(target) || event.key !== "Enter") return;
-      started = performance.now();
-      const options = {subtree: true, childList: true,
-                       attributes: true, characterData: true};
-      observer.observe(document.body, options);
-      observer.observe(target.getRootNode(), options);
-  }
-  function check() {
-      if (!observing || started === undefined) return;
-      const metric = surface.querySelector(metricSelector)?.innerText.trim();
-      const revision = new RegExp(
-          `(?:^|\\n)Working revision R?0*${targetRevision}(?:$| ·|\\n)`
-      ).test(document.body.innerText);
-      const didUpdate = metric && metric !== initialMetric && revision;
-      if (ack === null && status()) {
-          requestAnimationFrame(() => {
-              if (ack === null && status()) {
-                  ack = {ms: performance.now() - started, kind: "busy_status"};
+      const field = event.composedPath().find(node =>
+          node instanceof HTMLInputElement &&
+          node.getAttribute("aria-label") === fieldLabel);
+      if (!field || event.key !== "Enter") return;
+      document.removeEventListener("keydown", capture, true);
+      const started = performance.now();
+      let surface = field.getRootNode();
+      const initialMetric = surface.querySelector(metricSelector)?.textContent.trim();
+      const revisionLabel = new RegExp(
+          `^Working revision R?0*${targetRevision}(?:$| ·)`);
+      let ack = null, candidate = null;
+      function frame() {
+          if (!observing) return;
+          const elapsed = performance.now() - started;
+          const pending = surface.querySelector("[data-pending]");
+          if (ack === null && pending?.getClientRects().length &&
+              getComputedStyle(pending).visibility === "visible") {
+              ack = elapsed;
+          }
+          const caseStatus = document.querySelector(".st-key-studio_case_status");
+          const committed = caseStatus?.innerText.split("\\n").some(text =>
+              revisionLabel.test(text));
+          const paintedNumber = root => {
+              const quote = root.querySelector(metricSelector);
+              const value = quote?.textContent.trim();
+              const idle = root.querySelector(".focus-widget")
+                  ?.getAttribute("aria-busy") === "false";
+              return value && value !== initialMetric && idle &&
+                  quote.getClientRects().length ? value : null;
+          };
+          let metric = committed ? paintedNumber(surface) : null;
+          if (committed && !metric) {
+              // A Streamlit rerun can replace the component's entire shadow root.
+              const scope = document.querySelector(".st-key-studio_focus_widget") ??
+                  document.querySelector(".st-key-studio_shell");
+              if (scope) for (const el of [scope, ...scope.querySelectorAll("*")]) {
+                  if (!el.shadowRoot || el.shadowRoot === surface) continue;
+                  metric = paintedNumber(el.shadowRoot);
+                  if (metric) {
+                      surface = el.shadowRoot;
+                      break;
+                  }
               }
-          });
-      }
-      if (didUpdate) {
-          stop();
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-              const elapsed = performance.now() - started;
+          }
+          const ready = Boolean(metric);
+          if (ready && metric === candidate) {
+              stop();
               window.__studioQA.result = {
-                  ack_ms: ack?.ms ?? elapsed,
-                  ack_kind: ack?.kind ?? "revision_visible",
+                  ack_ms: ack ?? elapsed,
+                  ack_kind: ack === null ? "revision_visible" : "busy_status",
                   metric_ms: elapsed, metric, revision: targetRevision
               };
-          }));
+              return;
+          }
+          candidate = ready ? metric : null;
+          requestAnimationFrame(frame);
       }
+      requestAnimationFrame(frame);
   }
   window.__studioQA = {stop};
   document.addEventListener("keydown", capture, true);
@@ -819,17 +836,19 @@ def _rtt(page: Page) -> float:
 
 
 def _timed_edit(page: Page, driver: str, value: str) -> dict[str, Any]:
-    previous = _metric(page).inner_text().strip()
+    number = _metric(page).locator("strong")
+    previous = number.inner_text().strip()
     future = _revision(page) + 1
     spin = _shift_field(page, driver)
+    expect(page.locator(".focus-widget")).to_have_attribute("aria-busy", "false")
     spin.fill(value)
+    expect(spin).to_have_value(value)
     page.evaluate(
         TIMING,
         {
-            "target": spin.element_handle(),
-            "initialMetric": previous,
+            "fieldLabel": f"{SHIFT_LABEL} · {driver}",
             "targetRevision": future,
-            "metricSelector": METRIC,
+            "metricSelector": f"{METRIC} strong",
         },
     )
     spin.press("Enter")
@@ -840,27 +859,58 @@ def _timed_edit(page: Page, driver: str, value: str) -> dict[str, Any]:
     )
     expect(evidence).to_be_visible()
     assert result["revision"] == future == _revision(page)
-    assert result["metric"] == _metric(page).inner_text().strip() != previous
+    assert result["metric"] == number.inner_text().strip() != previous, (
+        result,
+        number.inner_text(),
+        previous,
+    )
     expect(
         page.get_by_role("heading", name=re.compile(r"^Generation cost · "))
     ).to_be_visible()
     selected = page.locator(".studio-field .selected strong")
-    expect(selected).to_have_text(result["metric"].split("£", 1)[0].strip())
+    expect(selected).to_have_text(result["metric"])
     return result
 
 
-def _profile(page: Page, scope: tuple[str, str, str], count: int) -> dict[str, Any]:
+def _profile(
+    page: Page, scope: tuple[str, str, str], count: int, input_pattern: str
+) -> dict[str, Any]:
     driver, first, second = scope
     _select_driver(page, driver)
     for value in (first, second, first):
         _timed_edit(page, driver, value)
-    samples = [
-        _timed_edit(page, driver, second if i % 2 == 0 else first) for i in range(count)
-    ]
+    if input_pattern == "novel":
+        # No overlap with the warm-up values (-5/+5 or +15/+25).
+        inputs = [f"{-30 + i * 24 / count:.5f}" for i in range(count)]
+    else:
+        inputs = [second if i % 2 == 0 else first for i in range(count)]
+    samples = []
+    for value in inputs:
+        row = _timed_edit(page, driver, value)
+        pattern = re.compile(rf"^QA apply revision {row['revision']}: ([\d.]+) ms$")
+        marker = page.get_by_text(pattern)
+        expect(marker).to_be_attached()
+        match = pattern.fullmatch(marker.inner_text())
+        assert match is not None
+        row["input"] = value
+        row["workspace_apply_ms"] = float(match[1])
+        # Elapsed durations can be subtracted across clocks. This complement
+        # includes browser submission, callback/render, transport and paint.
+        remainder = row["metric_ms"] - row["workspace_apply_ms"]
+        assert remainder >= 0
+        row["outside_workspace_apply_ms"] = remainder
+        samples.append(row)
+    metrics = (
+        ("visible_ack_ms", "ack_ms"),
+        ("active_metric_ms", "metric_ms"),
+        ("workspace_apply_ms", "workspace_apply_ms"),
+        ("outside_workspace_apply_ms", "outside_workspace_apply_ms"),
+    )
     return {
         "samples": samples,
-        "visible_ack_ms": _percentiles([row["ack_ms"] for row in samples]),
-        "active_metric_ms": _percentiles([row["metric_ms"] for row in samples]),
+        **{
+            label: _percentiles([row[key] for row in samples]) for label, key in metrics
+        },
     }
 
 
@@ -871,14 +921,20 @@ def _percentiles(values: list[float]) -> dict[str, float]:
     }
 
 
-def benchmark(page: Page, url: str, browser: Browser, count: int) -> dict[str, Any]:
+def benchmark(
+    page: Page, url: str, browser: Browser, count: int, input_pattern: str
+) -> dict[str, Any]:
     """Measure two edit scopes through the real UI under the seeded fixture."""
     staged, ready = _wait_for_seed(page, url)
     expect(_metric(page)).to_be_visible()
     _text(page, "Show assumptions and evidence").click()
-    case_only = _profile(page, ("Load factor", "-5", "+5"), count)
-    shared = _profile(page, ("Gas price", "+15", "+25"), count)
+    expect(
+        _text(page, f"Evidence from working revision R{_revision(page):02d}")
+    ).to_be_visible()
+    case_only = _profile(page, ("Load factor", "-5", "+5"), count, input_pattern)
+    shared = _profile(page, ("Gas price", "+15", "+25"), count, input_pattern)
     return {
+        "input_pattern": input_pattern,
         "workload": "10 technologies × 8 scenarios; 8 fuelled technologies",
         "browser": browser.version,
         "platform": platform.platform(),
@@ -900,6 +956,9 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--executable", help="Optional compatible browser binary")
     parser.add_argument(
         "--edits", default=50, type=int, help="Measured edits per scope"
+    )
+    parser.add_argument(
+        "--input-pattern", choices=["warmed", "novel"], default="warmed"
     )
     parser.add_argument("--out", default="studio-qa-artifacts", type=Path)
     args = parser.parse_args()
@@ -925,7 +984,9 @@ def main() -> None:
             result = (
                 smoke(page, args.base_url)
                 if args.mode == "smoke"
-                else benchmark(page, args.base_url, browser, args.edits)
+                else benchmark(
+                    page, args.base_url, browser, args.edits, args.input_pattern
+                )
             )
         except Exception:
             # A renderer failure may also prevent artifact collection. Do not
