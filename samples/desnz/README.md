@@ -114,7 +114,7 @@ with the workbook's **LHV-labelled efficiency** is an arithmetic replay,
 not a recommendation to combine gross and net calorific inputs in a new
 model. The example carbon prices are not DESNZ's internal report forecasts
 or a forecast of UK ETS cash prices. For known differences from report
-tables, see [external validation](../../docs/studio-desnz-validation.md).
+tables, see [external validation](../../apps/studio/docs/studio-desnz-validation.md).
 
 The 2025 Annex B wind case deliberately retains fixed O&M for every operating year.
 Annex B sums fixed O&M through 2061 (F56 ends at AW56) but counts generation

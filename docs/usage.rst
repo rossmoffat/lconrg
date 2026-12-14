@@ -176,25 +176,3 @@ You may also pass an open text or binary stream to
 prices represented by CSV columns. Fields absent from the file retain their
 existing values. An incompatible explicit field-basis override or real price
 base year raises an error.
-
-Streamlit app
--------------
-
-From a clone of the repository, run:
-
-.. code-block:: console
-
-   $ uv run --locked --group app streamlit run streamlit_app.py
-
-Start from the example plant, adjust the base and comparison cases, and
-review their LCOE and cost components. You can upload year-by-year
-operating profiles from a CSV template, and download either case's annual
-cashflows.
-
-For a market forecast, set the plant's operating window and upload the same
-file under **Market forecast CSV** in the base case. Review the selected
-years, units and monetary basis. To compare different operating assumptions,
-turn off **Use base operating assumptions** and select **Use base market
-forecast**. Clear that selection to upload a separate comparison forecast.
-The existing **Annual profile CSV** accepts load factor and hours. Give
-each market price a single source when using both upload controls.

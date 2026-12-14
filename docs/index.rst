@@ -55,6 +55,6 @@ then calculate:
    print(result.cost_breakdown_gbp_per_mwh)
    print(result.annual_cashflows)
 
-See :doc:`usage` for the command line and the Streamlit app,
+See :doc:`usage` for Python and command-line examples,
 :doc:`methodology` for how the numbers are calculated, and :doc:`reference`
 for the full API.
