@@ -1,0 +1,8 @@
+[run]
+branch = True
+data_file = .coverage.studio
+source = lconrg_app
+
+[report]
+show_missing = True
+fail_under = 85
