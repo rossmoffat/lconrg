@@ -53,6 +53,8 @@ settings. A narrow viewport in the regular smoke test is a separate check.
 
 ## Warm 10×8 performance
 
+See the [latest warmed and novel input profile](studio-performance-profile-2026-12-14.md) for the revised measurement method and results.
+
 Start the test-only wrapper, which stages the 80 synthetic pairs as two valid
 40-file batches before calling the normal entry point. It does not ship in
 the app or change upload limits:
