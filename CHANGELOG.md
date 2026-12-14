@@ -7,30 +7,26 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+## [2026.12.14] - 2026-12-14
+
 ### Added
 
-- Public in-memory case parsing with an explicit forecast resolver, plus
-  shared validation and field metadata for Studio integrations.
-
-- Opt-in Streamlit Studio preview: stage and compare multiple cases in Focus
-  and Matrix, test live assumptions against a pinned case, and freeze a
-  printable, replayable Brief. Classic remains the default.
-
-### Changed
-
-- Studio makes price edits reachable from the result on mobile, clarifies
-  price and scope, and gives Matrix one metric-aware comparison view.
-- Focus applies price and load edits before rendering the incoming Streamlit
-  run, avoiding a second full rerun for these edits.
+- Parse case JSON directly from text through the public Python API, with an
+  explicit resolver for referenced market forecasts. Document the public
+  validation helpers and field metadata used by Studio.
 
 ### Fixed
 
-- Studio preserves pending analysis when cases are appended, distinguishes a
-  stale frozen Brief from the current working case, and avoids discarding
-  back-to-back Matrix selections.
-- Reject calculator ledgers spanning more than 1,000 years before allocating
-  yearly data, with a diagnostic identifying the year range or lifetime.
-- Report malformed whole-life cost schedules by field in CLI case validation.
+- Report malformed whole-life cost schedules with the offending field name
+  instead of a traceback in the CLI.
+- Reject ledgers spanning more than 1,000 years before allocating annual data.
+
+### Studio (repository app)
+
+- Move the opt-in Streamlit app into its own workspace member while keeping
+  the existing launch command and Classic default.
+- Improve Focus editing, Matrix comparisons, portfolio imports and frozen
+  Briefs. Studio and the DESNZ sample files are not included in the PyPI wheel.
 
 ## [2026.12.11]
 

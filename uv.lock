@@ -577,7 +577,7 @@ browser = [{ name = "playwright", specifier = "==1.62.0" }]
 
 [[package]]
 name = "lconrg-uk"
-version = "2026.12.11"
+version = "2026.12.14"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
