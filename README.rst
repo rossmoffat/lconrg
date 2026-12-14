@@ -14,7 +14,8 @@ Levelised Cost of eNeRGy Calculator
     :target: https://lconrg.readthedocs.io/
     :alt: Read the Docs
 
-This is a python package for calculating the levelised cost of energy for a given set of input parameters.
+LCONRG calculates the levelised cost of energy (LCOE) from power-plant
+inputs. It provides a Python API and the ``lconrg`` command-line tool.
 
 Installation
 ------------
@@ -94,7 +95,7 @@ residual value, variable O&M, fuel, carbon and CO₂ transport and storage.
 
 Negative fuel, carbon and CO₂ transport and storage prices are accepted,
 because they occur in some markets, and can give a negative LCOE. The CLI
-and the app show a note when a case uses one.
+shows a note when a case uses one.
 
 The legacy ``Plant`` class is deprecated; see `Legacy Plant API
 (deprecated)`_ for how to migrate.
@@ -122,7 +123,7 @@ Type-check with mypy:
 
 .. code-block:: console
 
-   uv run --locked --group quality --group app mypy src noxfile.py docs/conf.py streamlit_app.py
+   uv run --locked --group quality mypy src noxfile.py docs/conf.py
 
 Build the documentation with:
 
@@ -146,24 +147,6 @@ release whose tag equals that version (a leading ``v`` is allowed). The
 release workflow checks the tag, runs the full test suite and publishes to
 PyPI with trusted publishing once a maintainer approves the ``pypi``
 environment. No API token is stored in the repository.
-
-Streamlit app
--------------
-
-Run from the repository root:
-
-.. code-block:: console
-
-   uv run --locked --group app streamlit run streamlit_app.py
-
-Start from the example plant, adjust the base and comparison cases, and review
-their LCOE and component costs. Download the annual profile template for
-year-by-year inputs, or export either scenario's annual cashflows as CSV.
-
-Choose **Try Focus preview** to opt into Studio: load case and market files,
-compare technologies, make live scenario and case edits, or freeze a printable
-and replayable decision brief. Classic remains the default. See the
-`Studio preview guide <docs/studio-preview.md>`_ for the worked example and limits.
 
 Command line
 ------------
@@ -204,11 +187,11 @@ constant operating assumption with a mapping of year to value. Use
 ``--csv`` to export the annual cashflow ledger for every case in the run.
 
 Several plants can share an annual market forecast. Set
-``scenario.market_data_csv`` to a path relative to the JSON case, upload the
-CSV in Streamlit, or use ``lconrg.load_market_profile`` in Python. Each case
+``scenario.market_data_csv`` to a path relative to the JSON case, or use
+``lconrg.load_market_profile`` in Python. Each case
 selects its operating years from the same file. The
 `shared forecast example <https://lconrg.readthedocs.io/en/latest/usage.html#shared-market-forecast>`_
-covers the CSV headers, price basis, and all three entry points.
+covers the CSV headers, price basis, and both entry points.
 
 Load factor is the share of available hours the plant runs. The model assumes
 rated net output whenever the plant runs. For example, at 60% load factor and
@@ -222,9 +205,9 @@ the hourly rate by rated net capacity in MW.
 Government sample data
 ----------------------
 
-The repository includes `UK electricity generation cost samples <samples/desnz/README.md>`_
+The repository includes `UK electricity generation cost samples <https://github.com/rossmoffat/lconrg/blob/master/samples/desnz/README.md>`_
 from the 2020, 2023 and 2025 editions, with runnable JSON cases, CSV data
-and source references. Use the sample guide for CLI, Python and Studio examples.
+and source references. Use the sample guide for CLI and Python examples.
 
 Legacy Plant API (deprecated)
 -----------------------------
@@ -318,64 +301,15 @@ Supply optional annual schedules in GBP through the plant's
 as positive amounts. They appear in cashflows as credits. In the CLI
 wizard, the corresponding options take year and amount pairs in £m,
 such as ``--decommissioning 2056=50 --residual-value 2056=20``.
-Streamlit's Whole-life costs editor accepts the same schedules.
 
 All dated events contribute to lifetime LCOE. Annual LCOE is undefined
 when generation is zero. The discounted net cost of such years is allocated
 to producing years in proportion to their discounted generation.
 
-Focus Studio: editable costs and local drafts
---------------------------------------------
+Browser app
+-----------
 
-Open the **Try Focus preview** toggle in the Streamlit app. Classic remains the
-default and is unchanged. Focus uses one official Streamlit Components v2
-widget for its cost readout, comparison and immediate controls. Matrix, Brief
-and the annual editing table use native Streamlit controls. The Studio palette
-is scoped to the preview. Python validates assumptions, owns revisions and
-computes all three measures:
-
-* Whole-life LCOE is discounted lifetime cost divided by discounted net MWh.
-* Dispatch SRMC uses modeled fuel, carbon, carbon transport and storage, and
-  variable O&M per net MWh in the delivery year. The default covers the first
-  six operating years (or fewer for a shorter plant) and weights by discounted
-  net generation. A period with no modeled generation has no SRMC readout.
-  The estimate holds efficiency constant and excludes start-up and no-load costs.
-* Annualised fixed cost divides discounted CAPEX and fixed O&M by discounted
-  installed kW-years. This is the engine's fixed-cost metric, not a firm capacity
-  charge.
-
-An all-year shift applies a signed percentage to each year of the locked
-pricing baseline. Enter 35 for a 35% increase, or -10 for a 10% decrease. This
-replaces earlier year-specific changes for that assumption. Use the annual
-table to edit or paste several values, or the year range to apply a flat value
-or percentage shift. Each Apply is one undoable action. Price edits apply to
-eligible fuelled cases in the selected scenario; exact shared prices require
-matching input conventions. Load-factor edits affect only the selected
-technology/scenario. Undo also works after rebasing or resetting. The comparison
-benchmark is independent of the locked pricing baseline.
-
-**What moved?** shows the bridge from that baseline to the working case. Changes
-are applied in gas, carbon and load order. Interactions go to the later driver
-and displayed contributions reconcile to the displayed change.
-
-**Data & sources → Load DESNZ sample data** opens the bundled 2030 examples
-from the 2025 DESNZ assumptions. These are recalculated model inputs across seven technologies,
-not copies of official published LCOE results.
-
-Matrix offers a sorted, metric-aware comparison of baseline, working cost and
-change, plus the full portfolio grid. Appending separate cases preserves
-existing edits and Undo; replacing an edited portfolio requires confirmation.
-Brief freezes the rationale, working case, pricing baseline, and comparison
-benchmark together. If the active workspace changes, older exports remain
-immutable and are explicitly labelled.
-Comparisons with incompatible or unconfirmed monetary conventions suppress
-numeric deltas. Technologies' costs do not imply equivalent operating roles.
-
-The URL remembers the preview and view. With browser cookies available, a
-short-lived, browser-bound in-memory draft can restore committed assumptions,
-the pricing baseline, Undo and selection after refresh. Updating the app,
-restarting the server, changing browsers or losing the draft can still clear
-this recovery. Always use **Save or reopen a working draft** to keep a durable
-local JSON copy. The portable file includes inputs, dataset provenance, view
-context and theme, but not undo history or frozen Briefs. Keep frozen records via their own download.
-Drafts contain assumptions; share them only with people authorised to see them.
+The separately deployed `LCONRG Studio app <https://github.com/rossmoffat/lconrg/tree/master/apps/studio>`_
+uses this library. Classic remains the default; Focus is opt-in. See the
+`repository architecture <https://github.com/rossmoffat/lconrg/blob/master/ARCHITECTURE.md>`_
+for the package boundaries and what is published.
