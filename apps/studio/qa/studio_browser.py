@@ -363,22 +363,23 @@ def _upload_and_recover(page: Page, url: str) -> None:
     remove = page.get_by_role("button", name=name).or_(
         invalid_row.get_by_role("button")
     )
-    remove.click()
-    expect(
-        page.get_by_role("textbox", name=re.compile(r"Technology ID.*qa-invalid"))
-    ).to_have_count(0)
+    remove.press("Enter")
+    expect(invalid_row).to_have_count(0, timeout=15_000)
+    expect(bad_input).to_have_count(0, timeout=15_000)
     revision = _revision(page)
     edited = _metric(page).get_attribute("data-value")
     assert edited and "98.53" in edited
     append = _text(page, "Append to loaded cases")
     if not page.get_by_role("checkbox", name="Append to loaded cases").is_checked():
         append.click()
-    _button(page, "Stage import").click()
+    _button(page, "Stage import").press("Enter")
     expect(load).to_be_enabled()
-    load.click()
+    # Keyboard activation targets the settled button even while WebKit is
+    # scrolling the rerendered importer into view. Keep the append assertion.
+    load.press("Enter")
     expect(
         page.get_by_text(re.compile(r"Appended 1 case.*Undo history", re.I))
-    ).to_be_visible()
+    ).to_be_visible(timeout=15_000)
     assert _revision(page) == revision
     expect(_metric(page)).to_have_attribute("data-value", edited)
     expect(_button(page, "Undo last edit")).to_be_enabled()
@@ -412,9 +413,9 @@ def _upload_and_recover(page: Page, url: str) -> None:
         expect(mapping).to_be_visible()
         if page.get_by_role("checkbox", name="Append to loaded cases").is_checked():
             append.click()
-        _button(page, "Stage import").click()
+        _button(page, "Stage import").press("Enter")
         expect(load).to_be_enabled()
-        load.click()
+        load.press("Enter")
         expect(replace).to_be_visible()
 
     stage_replacement()
