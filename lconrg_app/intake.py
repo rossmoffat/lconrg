@@ -12,10 +12,17 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from io import BytesIO
 
-from lconrg import Case, PlantSpec, calculate_lcoe
-from lconrg.case import _parse_case_text
-from lconrg.market import MarketProfile, load_market_profile
-from lconrg.scenario import LIFECYCLE_COSTS, MAX_YEAR, MIN_YEAR
+from lconrg import (
+    LIFECYCLE_COSTS,
+    MAX_YEAR,
+    MIN_YEAR,
+    Case,
+    MarketProfile,
+    PlantSpec,
+    calculate_lcoe,
+    load_market_profile,
+    parse_case,
+)
 
 from .portfolio import CaseKey, Portfolio
 
@@ -191,7 +198,7 @@ def _read_case(
             lifetime_years=plant.lifetime_years,
         )
 
-    case = _parse_case_text(json_asset.content.decode("utf-8"), read_market)
+    case = parse_case(json_asset.content.decode("utf-8"), read_market)
     if request.market_asset_id is not None and not used_market:
         raise ValueError("Remove the CSV binding: scenario.market_data_csv is missing.")
     _validate_years(case)

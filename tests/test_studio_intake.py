@@ -188,7 +188,7 @@ def test_resource_limits_are_checked_before_parsing(monkeypatch):
     def fail(*args, **kwargs):
         pytest.fail("Input bytes were parsed before resource limits were checked")
 
-    monkeypatch.setattr(intake, "_parse_case_text", fail)
+    monkeypatch.setattr(intake, "parse_case", fail)
     case = case_asset()
     request = ImportRequest(BASE, "case")
     with pytest.raises(ValueError, match="at most"):

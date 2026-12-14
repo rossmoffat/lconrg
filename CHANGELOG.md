@@ -9,6 +9,9 @@ and this project uses calendar versioning.
 
 ### Added
 
+- Public in-memory case parsing with an explicit forecast resolver, plus
+  shared validation and field metadata for Studio integrations.
+
 - Opt-in Streamlit Studio preview: stage and compare multiple cases in Focus
   and Matrix, test live assumptions against a pinned case, and freeze a
   printable, replayable Brief. Classic remains the default.

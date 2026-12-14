@@ -5,7 +5,7 @@ from typing import Any
 
 import streamlit as st
 
-from lconrg.scenario import COST_LABELS
+from lconrg import COST_LABELS
 
 from .evaluation import ValidCase
 from .focus_attribution import display_delta, pricing_comparable

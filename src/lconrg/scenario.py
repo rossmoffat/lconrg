@@ -312,7 +312,12 @@ class LCOEResult:
     annualised_fixed_cost_gbp_per_kw_year: float
 
 
-def _year(value: object) -> int:
+def calendar_year(value: object) -> int:
+    """Normalize an integer or date-like value to its calendar year.
+
+    Accepts integer years (excluding booleans), dates and non-NaT NumPy
+    datetimes. This does not check the application year bounds.
+    """
     if isinstance(value, Integral) and not isinstance(value, bool):
         return int(value)
     if isinstance(value, date):
@@ -333,7 +338,7 @@ def _dated_values(profile: YearMapping | pd.Series, label: str) -> dict[int, flo
         raise ValueError(f"{label} must be a year-to-amount object.")
     values = {}
     for key, value in profile.items():
-        year = _year(key)
+        year = calendar_year(key)
         if year in values:
             raise ValueError(f"{label} has more than one value for {year}.")
         values[year] = _number(value, f"{label} for {year}")
@@ -382,8 +387,8 @@ def _validate_plant_and_finance(
     intensity = _number(plant.fuel_carbon_intensity_t_per_mwh, "Fuel carbon intensity")
     capture = _number(plant.carbon_capture_rate, "Carbon capture rate")
     rate = _number(financial.discount_rate, "Discount rate")
-    start_year = _year(plant.start_year)
-    base_year = _year(financial.base_year)
+    start_year = calendar_year(plant.start_year)
+    base_year = calendar_year(financial.base_year)
     lifetime = plant.lifetime_years
     if capacity <= 0 or not 0 < efficiency <= 1:
         raise ValueError(
@@ -533,7 +538,7 @@ def _apply_inflation(
         raise ValueError("Inflation rate must be greater than -100%.")
     if financial.price_base_year is None:
         raise ValueError("Set the price base year when enabling inflation.")
-    price_year = _year(financial.price_base_year)
+    price_year = calendar_year(financial.price_base_year)
     overrides = _price_basis_overrides(financial)
     with np.errstate(over="ignore", under="ignore"):
         escalation = np.power(1 + inflation, ledger.index.to_numpy() - price_year)
