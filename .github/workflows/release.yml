@@ -52,5 +52,5 @@ jobs:
         with:
           version: "0.13.13"
           python-version: "3.12"
-      - run: uv build --out-dir dist
+      - run: uv build --package lconrg-uk --out-dir dist
       - run: uv publish --trusted-publishing always dist/*

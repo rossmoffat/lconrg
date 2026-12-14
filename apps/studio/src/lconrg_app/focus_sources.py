@@ -7,13 +7,20 @@ from lconrg import load_case
 from .focus_import import CaseSource, ImportCommit
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 
-DESNZ_ROOT = (
-    Path(__file__).resolve().parents[1]
-    / "samples"
-    / "desnz"
-    / "2025"
-    / "2030-portfolio"
-)
+_DESNZ_PATH = Path("samples/desnz/2025/2030-portfolio")
+
+
+def _sample_root() -> Path:
+    """Find the checked-out samples independently of the working directory."""
+    for parent in Path(__file__).resolve().parents:
+        sample = parent / _DESNZ_PATH
+        if (parent / "uv.lock").is_file() and sample.is_dir():
+            return sample
+    raise ValueError(
+        "The DESNZ sample requires the samples directory in the app checkout."
+    )
+
+
 DESNZ_TECHNOLOGIES = {
     "gas-ccgt": "Gas CCGT",
     "gas-ocgt-300mw": "Gas OCGT (300 MW class)",
@@ -57,12 +64,13 @@ SOURCE_EXPLANATIONS = {
 
 def load_desnz_sample() -> ImportCommit:
     """Load all curated 2030 sample cases and their repository market data."""
+    root = _sample_root()
     cases = {}
     sources = {}
     fuelled = set()
     for technology in DESNZ_TECHNOLOGIES:
         for scenario in DESNZ_SCENARIOS:
-            path = DESNZ_ROOT / f"{technology}__{scenario}.json"
+            path = root / f"{technology}__{scenario}.json"
             gas = technology.startswith("gas-")
             if not gas and scenario != "2030-central":
                 continue

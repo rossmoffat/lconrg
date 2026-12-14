@@ -23,7 +23,7 @@ from lconrg_app.snapshot import (
     load_snapshot,
     reopen_snapshot,
 )
-from tests.studio_cases import synthetic_ccgt
+from studio_tests.studio_cases import synthetic_ccgt
 
 KEY = CaseKey(TechnologyId("ccgt"), ScenarioId("reference"))
 NOW = datetime(2026, 12, 12, 16, tzinfo=UTC)
@@ -222,7 +222,7 @@ def test_brief_freeze_is_session_local_in_streamlit():
 
     def app():
         from lconrg_app.brief_view import render_brief_panel
-        from tests.test_studio_snapshot import result
+        from studio_tests.test_studio_snapshot import result
 
         render_brief_panel(result(), revision_number=0)
 

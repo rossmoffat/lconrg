@@ -5,11 +5,10 @@ on:
   pull_request:
     paths:
       - 'streamlit_app.py'
-      - 'lconrg_app/**'
-      - 'qa/**'
+      - 'apps/studio/**'
       - '.github/workflows/studio-browser.yml'
       - 'src/lconrg/**'
-      - 'tests/studio_cases.py'
+      - 'samples/**'
       - 'pyproject.toml'
       - 'uv.lock'
 
@@ -65,6 +64,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --silent --show-error --fail --retry 45 --retry-connrefused \
             --retry-delay 1 http://127.0.0.1:8502/_stcore/health
+          export PYTHONPATH="$GITHUB_WORKSPACE/apps/studio"
           uv run "${args[@]}" python -m qa.studio_browser smoke \
             --browser "$BROWSER_ENGINE" --out studio-qa-artifacts
           uv run "${args[@]}" python -m qa.studio_polish \
@@ -82,7 +82,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --silent --show-error --fail --retry 45 --retry-connrefused \
             --retry-delay 1 http://127.0.0.1:8502/_stcore/health
-          uv run "${args[@]}" python -m qa.studio_zoom --out studio-qa-artifacts
+          PYTHONPATH="$GITHUB_WORKSPACE/apps/studio" uv run "${args[@]}" python -m qa.studio_zoom --out studio-qa-artifacts
       - name: Store smoke report or failure trace
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

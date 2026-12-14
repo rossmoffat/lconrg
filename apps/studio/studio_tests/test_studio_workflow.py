@@ -9,7 +9,12 @@ import pytest
 from lconrg_app.evaluation import ValidCase
 from lconrg_app.focus_examples import CCGT, ENGINES, REFERENCE, WIND
 from lconrg_app.portfolio import CaseKey, ScenarioId, TechnologyId
-from tests.studio_visual_helpers import action, focus_data, quote_values, studio_quotes
+from studio_tests.studio_visual_helpers import (
+    action,
+    focus_data,
+    quote_values,
+    studio_quotes,
+)
 
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest

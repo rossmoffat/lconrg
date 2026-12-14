@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from lconrg_app.portfolio import CaseKey, ScenarioId, TechnologyId
-from tests.studio_cases import synthetic_ccgt
-from tests.studio_visual_helpers import action, quote_values
+from studio_tests.studio_cases import synthetic_ccgt
+from studio_tests.studio_visual_helpers import action, quote_values
 
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest

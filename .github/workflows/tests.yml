@@ -85,7 +85,7 @@ jobs:
         with:
           version: "0.13.13"
           python-version: "3.12"
-      - run: uv run --locked --group quality --group app mypy src noxfile.py docs/conf.py streamlit_app.py
+      - run: uv run --locked --group quality --group app mypy src apps/studio/src noxfile.py docs/conf.py streamlit_app.py
   docs:
     runs-on: ubuntu-latest
     name: Docs

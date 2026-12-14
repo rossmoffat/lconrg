@@ -25,7 +25,7 @@ dev = [
     "pytest-cov>=6,<8",
     "pytest-mock>=3.14,<4",
 ]
-app = ["streamlit>=1.51,<2"]
+app = ["lconrg-studio"]
 docs = [
     "sphinx>=8.1,<9",
     "sphinx-autodoc-typehints>=2.5,<4",
@@ -45,6 +45,12 @@ quality = [
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv.workspace]
+members = ["apps/studio"]
+
+[tool.uv.sources]
+lconrg-studio = { workspace = true }
 
 [tool.uv.build-backend]
 # The distribution is lconrg-uk on PyPI; the import package stays lconrg.
@@ -73,10 +79,11 @@ select = ["E", "W", "F", "I", "B", "S", "ANN", "D", "C90", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "ANN", "D"]
+"apps/studio/studio_tests/*" = ["S101", "ANN", "D"]
 "src/conftest.py" = ["D100"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["lconrg"]
+known-first-party = ["lconrg", "lconrg_app", "qa", "studio_tests"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -85,6 +92,8 @@ max-complexity = 10
 convention = "numpy"
 
 [tool.pytest.ini_options]
+pythonpath = ["apps/studio"]
+testpaths = ["tests", "apps/studio/studio_tests"]
 # Treat warnings as errors so deprecations surface before they break.
 filterwarnings = ["error"]
 

@@ -8,9 +8,22 @@ from nox.sessions import Session
 
 nox.options.default_venv_backend = "uv"
 nox.options.sessions = ("lint", "mypy", "tests")
-locations = ("src", "tests", "noxfile.py", "docs/conf.py", "streamlit_app.py")
+locations = (
+    "src",
+    "apps/studio",
+    "tests",
+    "noxfile.py",
+    "docs/conf.py",
+    "streamlit_app.py",
+)
 # Tests are left out: they pass deliberately invalid inputs to the legacy API.
-typed_locations = ("src", "noxfile.py", "docs/conf.py", "streamlit_app.py")
+typed_locations = (
+    "src",
+    "apps/studio/src",
+    "noxfile.py",
+    "docs/conf.py",
+    "streamlit_app.py",
+)
 
 
 def install_locked(session: Session, *groups: str) -> None:
@@ -23,7 +36,7 @@ def install_locked(session: Session, *groups: str) -> None:
             "--locked",
             "--no-default-groups",
             *(arg for group in groups or ("dev",) for arg in ("--group", group)),
-            "--no-emit-project",
+            "--no-emit-workspace",
             "--no-hashes",
             "--output-file",
             requirements,
@@ -32,6 +45,8 @@ def install_locked(session: Session, *groups: str) -> None:
         )
         session.install("-r", requirements)
     session.install("--no-deps", "-e", ".")
+    if "app" in groups:
+        session.install("--no-deps", "-e", "apps/studio")
 
 
 @nox.session(python=["3.11", "3.12", "3.13"])
