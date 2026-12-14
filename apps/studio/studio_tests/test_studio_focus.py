@@ -9,7 +9,12 @@ from lconrg_app.evaluation import ValidCase, evaluate_case
 from lconrg_app.focus_examples import CCGT, REFERENCE, example_portfolio
 from lconrg_app.focus_readout import cost_payload
 from lconrg_app.portfolio import CaseKey, Portfolio
-from tests.studio_visual_helpers import action, focus_data, quote_values, studio_html
+from studio_tests.studio_visual_helpers import (
+    action,
+    focus_data,
+    quote_values,
+    studio_html,
+)
 
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest

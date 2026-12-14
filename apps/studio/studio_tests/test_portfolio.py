@@ -8,7 +8,7 @@ import pytest
 from lconrg import Case
 from lconrg_app.evaluation import InvalidCase, MissingCase, ValidCase, evaluate_case
 from lconrg_app.portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
-from tests.studio_cases import synthetic_ccgt
+from studio_tests.studio_cases import synthetic_ccgt
 
 CCGT = TechnologyId("ccgt")
 REFERENCE = CaseKey(CCGT, ScenarioId("reference"))

@@ -12,7 +12,7 @@ from lconrg_app import revisions
 from lconrg_app.evaluation import InvalidCase, ValidCase
 from lconrg_app.portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 from lconrg_app.revisions import GasEdit, LoadEdit, Revision, Workspace
-from tests.studio_cases import synthetic_ccgt
+from studio_tests.studio_cases import synthetic_ccgt
 
 REF = ScenarioId("reference")
 SHOCK = ScenarioId("shock")

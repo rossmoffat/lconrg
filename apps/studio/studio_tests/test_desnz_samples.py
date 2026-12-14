@@ -10,7 +10,7 @@ from lconrg.cli import main
 from lconrg_app.intake import ImportRequest, UploadedAsset, commit_import, stage_import
 from lconrg_app.portfolio import CaseKey, ScenarioId, TechnologyId
 
-ROOT = Path(__file__).resolve().parents[1] / "samples" / "desnz"
+ROOT = Path(__file__).resolve().parents[3] / "samples" / "desnz"
 CASES = [
     (f"2020/{tech}__2020_{band}.json", 2018, 2025)
     for tech in ("onshore_wind", "offshore_wind", "large_scale_solar")

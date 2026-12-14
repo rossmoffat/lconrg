@@ -11,7 +11,7 @@ from lconrg.cli import main
 from lconrg_app.intake import ImportRequest, UploadedAsset, commit_import, stage_import
 from lconrg_app.portfolio import CaseKey, ScenarioId, TechnologyId
 
-ROOT = Path(__file__).resolve().parents[1] / "samples/desnz/2025/2030-portfolio"
+ROOT = Path(__file__).resolve().parents[3] / "samples/desnz/2025/2030-portfolio"
 MARKET = ROOT / "gas-and-traded-carbon-2024-gbp.csv"
 EXPECTED = {
     "fixed-offshore-wind": (103.1558,),

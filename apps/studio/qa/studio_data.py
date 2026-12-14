@@ -7,7 +7,7 @@ from typing import TypedDict
 
 from lconrg_app.intake import ImportRequest, UploadedAsset, commit_import, stage_import
 from lconrg_app.portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
-from tests.studio_cases import synthetic_ccgt
+from studio_tests.studio_cases import synthetic_ccgt
 
 
 class UploadFile(TypedDict):

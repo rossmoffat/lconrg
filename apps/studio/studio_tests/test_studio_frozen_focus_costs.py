@@ -9,7 +9,7 @@ from lconrg_app.focus_metrics import focus_metrics
 from lconrg_app.portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 from lconrg_app.revisions import PriceShift, Workspace
 from lconrg_app.snapshot import freeze_snapshot, load_snapshot
-from tests.test_studio_snapshot import KEY, NOW, result, with_digest
+from studio_tests.test_studio_snapshot import KEY, NOW, result, with_digest
 
 
 def test_frozen_focus_readout_preserves_real_dispatch_year_and_baseline():

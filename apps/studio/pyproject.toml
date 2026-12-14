@@ -1,0 +1,27 @@
+[project]
+name = "lconrg-studio"
+version = "0.1.0"
+description = "Streamlit application for LCONRG"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "altair>=5.5,<6",
+    "lconrg-uk>=2026.12.11",
+    "pandas>=2.2,<4",
+    "streamlit>=1.51,<2",
+]
+
+[dependency-groups]
+browser = ["playwright==1.62.0"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = true
+
+[tool.uv.sources]
+lconrg-uk = { workspace = true }
+
+[tool.uv.build-backend]
+module-name = "lconrg_app"

@@ -16,7 +16,7 @@ from lconrg_app.revisions import (
     Workspace,
     driver_values,
 )
-from tests.studio_cases import synthetic_ccgt
+from studio_tests.studio_cases import synthetic_ccgt
 
 KEY = CaseKey(CCGT, REFERENCE)
 

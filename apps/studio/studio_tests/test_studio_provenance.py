@@ -90,7 +90,7 @@ def test_desnz_cases_accept_exact_shared_real_prices():
 
 
 def test_studio_widget_declares_monetary_basis_near_the_headline():
-    from tests.studio_visual_helpers import focus_data
+    from studio_tests.studio_visual_helpers import focus_data
 
     app = _app()
     assert focus_data(app)["price_basis_short"] == "Nominal GBP"
@@ -101,7 +101,7 @@ def test_studio_widget_declares_monetary_basis_near_the_headline():
 
 
 def test_portable_draft_restores_desnz_case_provenance_and_money_basis():
-    from tests.studio_visual_helpers import action, focus_data, quote_values
+    from studio_tests.studio_visual_helpers import action, focus_data, quote_values
 
     app = _app()
     app.button(key="studio_load_desnz").click().run(timeout=10)
