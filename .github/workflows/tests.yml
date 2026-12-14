@@ -3,6 +3,7 @@ on:
   push:
     branches: [master]
   pull_request:
+  merge_group:
   workflow_dispatch:
   # Lets the release workflow run the full suite before publishing.
   workflow_call:
@@ -15,7 +16,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  paths:
+    name: Select checks
+    runs-on: ubuntu-latest
+    outputs:
+      library: ${{ steps.scope.outputs.library }}
+      studio: ${{ steps.scope.outputs.studio }}
+      docs: ${{ steps.scope.outputs.docs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify routing and select the jobs
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python -m unittest discover -s .github/scripts
+          python .github/scripts/ci_paths.py --event "$EVENT" --base "$BASE_SHA" --head "$HEAD_SHA"
+
   tests:
+    needs: paths
+    if: needs.paths.outputs.library == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -29,8 +54,10 @@ jobs:
         with:
           version: "0.13.13"
           python-version: ${{ matrix.python-version }}
-      - run: uv run --locked --group app pytest
+      - run: uv run --locked pytest tests
   pandas2:
+    needs: paths
+    if: needs.paths.outputs.library == 'true'
     # The lockfile resolves pandas 3; pandas 2.2+ is still supported.
     runs-on: ubuntu-latest
     name: Python 3.11 (pandas 2)
@@ -42,8 +69,10 @@ jobs:
         with:
           version: "0.13.13"
           python-version: "3.11"
-      - run: uv run --locked --group app --with "pandas>=2.2,<3" pytest
+      - run: uv run --locked --with "pandas>=2.2,<3" pytest tests
   coverage:
+    needs: paths
+    if: needs.paths.outputs.library == 'true'
     runs-on: ubuntu-latest
     name: Coverage
     steps:
@@ -54,7 +83,7 @@ jobs:
         with:
           version: "0.13.13"
           python-version: "3.12"
-      - run: uv run --locked --group app pytest --cov --cov-report=xml
+      - run: uv run --locked pytest tests --cov --cov-config=pyproject.toml --cov-report=xml
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         # Pull requests from forks have no access to the token.
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
@@ -62,6 +91,8 @@ jobs:
           files: coverage.xml
           token: ${{ secrets.CODECOV_TOKEN }}
   lint:
+    needs: paths
+    if: needs.paths.outputs.library == 'true' || needs.paths.outputs.studio == 'true'
     runs-on: ubuntu-latest
     name: Lint
     steps:
@@ -72,9 +103,11 @@ jobs:
         with:
           version: "0.13.13"
           python-version: "3.12"
-      - run: uv run --locked --only-group lint ruff check .
-      - run: uv run --locked --only-group lint ruff format --check .
+      - run: uv run --locked --only-group lint ruff check . .github/scripts
+      - run: uv run --locked --only-group lint ruff format --check . .github/scripts
   typecheck:
+    needs: paths
+    if: needs.paths.outputs.library == 'true'
     runs-on: ubuntu-latest
     name: Type check
     steps:
@@ -85,8 +118,10 @@ jobs:
         with:
           version: "0.13.13"
           python-version: "3.12"
-      - run: uv run --locked --group quality --group app mypy src apps/studio/src noxfile.py docs/conf.py streamlit_app.py
+      - run: uv run --locked --group quality mypy src noxfile.py docs/conf.py
   docs:
+    needs: paths
+    if: needs.paths.outputs.docs == 'true'
     runs-on: ubuntu-latest
     name: Docs
     steps:
@@ -103,3 +138,85 @@ jobs:
             --output-file docs/requirements.txt
           git diff --exit-code docs/requirements.txt
       - run: uv run --locked --group docs sphinx-build -W --keep-going docs docs/_build
+
+  studio:
+    name: Studio tests, coverage and types
+    needs: paths
+    if: needs.paths.outputs.studio == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          python-version: "3.12"
+      - run: >-
+          uv run --locked --group app pytest apps/studio/studio_tests
+          --cov --cov-config=apps/studio/.coveragerc --cov-report=term
+          --cov-report=xml:studio-coverage.xml
+      - name: Type-check Studio against the workspace library
+        env:
+          # Analyse typed checkout source, not the installed wheel's untyped interface.
+          MYPYPATH: src
+        run: uv run --locked --group app --group quality mypy apps/studio/src streamlit_app.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: studio-coverage
+          path: studio-coverage.xml
+          if-no-files-found: ignore
+
+  browser:
+    needs: paths
+    if: needs.paths.outputs.studio == 'true'
+    uses: ./.github/workflows/studio-browser.yml
+
+  required:
+    # Set this one status as required after its first green run on master.
+    name: Required checks
+    if: always()
+    needs: [paths, tests, pandas2, coverage, lint, typecheck, docs, studio, browser]
+    runs-on: ubuntu-latest
+    env:
+      PATHS_RESULT: ${{ needs.paths.result }}
+      RUN_LIBRARY: ${{ needs.paths.outputs.library }}
+      RUN_STUDIO: ${{ needs.paths.outputs.studio }}
+      RUN_DOCS: ${{ needs.paths.outputs.docs }}
+      LIBRARY_TESTS: ${{ needs.tests.result }}
+      PANDAS2: ${{ needs.pandas2.result }}
+      LIBRARY_COVERAGE: ${{ needs.coverage.result }}
+      LINT: ${{ needs.lint.result }}
+      LIBRARY_TYPES: ${{ needs.typecheck.result }}
+      DOCS: ${{ needs.docs.result }}
+      STUDIO: ${{ needs.studio.result }}
+      BROWSER: ${{ needs.browser.result }}
+    steps:
+      - name: Evaluate requested checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          check() {
+            local label="$1" requested="$2" actual="$3" expected
+            case "$requested" in
+              true) expected=success ;;
+              false) expected=skipped ;;
+              *) echo "::error::Invalid routing decision for $label"; return 1 ;;
+            esac
+            if [[ "$actual" != "$expected" ]]; then
+              echo "::error::$label reported $actual; expected $expected"
+              return 1
+            fi
+          }
+          check "Path selection" true "$PATHS_RESULT"
+          check "Library test matrix" "$RUN_LIBRARY" "$LIBRARY_TESTS"
+          check "Pandas compatibility" "$RUN_LIBRARY" "$PANDAS2"
+          check "Library coverage" "$RUN_LIBRARY" "$LIBRARY_COVERAGE"
+          check "Library type check" "$RUN_LIBRARY" "$LIBRARY_TYPES"
+          check "Library documentation" "$RUN_DOCS" "$DOCS"
+          check "Studio tests" "$RUN_STUDIO" "$STUDIO"
+          check "Mandatory browser smoke" "$RUN_STUDIO" "$BROWSER"
+          run_lint=false
+          if [[ "$RUN_LIBRARY" == true || "$RUN_STUDIO" == true ]]; then run_lint=true; fi
+          check "Lint" "$run_lint" "$LINT"

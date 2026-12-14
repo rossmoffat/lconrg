@@ -2,22 +2,10 @@ name: Studio browser smoke
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'streamlit_app.py'
-      - 'apps/studio/**'
-      - '.github/workflows/studio-browser.yml'
-      - 'src/lconrg/**'
-      - 'samples/**'
-      - 'pyproject.toml'
-      - 'uv.lock'
+  workflow_call:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   smoke:
@@ -33,12 +21,11 @@ jobs:
             streamlit: floor
           - browser: webkit
             streamlit: locked
-    name: ${{ matrix.browser }} / Streamlit ${{ matrix.streamlit }}
+    name: ${{ matrix.browser }} / Streamlit ${{ matrix.streamlit }}${{ matrix.browser == 'webkit' && ' (advisory)' || '' }}
     continue-on-error: ${{ matrix.browser == 'webkit' }}
     env:
       BROWSER_ENGINE: ${{ matrix.browser }}
       STREAMLIT_TRACK: ${{ matrix.streamlit }}
-      PLAYWRIGHT_SPEC: playwright==1.62.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,13 +37,18 @@ jobs:
       - name: Run browser smoke against the real entry point
         shell: bash
         run: |
-          args=(--locked --group app --with "$PLAYWRIGHT_SPEC")
+          args=(--locked --group app)
           if [[ "$STREAMLIT_TRACK" == 'floor' ]]; then
             args+=(--with 'streamlit==1.51.0')
           fi
-          uv run "${args[@]}" python -m playwright install --with-deps "$BROWSER_ENGINE"
+          studio_qa() (
+            cd apps/studio
+            UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/studio-browser-venv" \
+              uv run --locked --package lconrg-studio --group browser "$@"
+          )
+          studio_qa python -m playwright install --with-deps "$BROWSER_ENGINE"
           mkdir -p studio-qa-artifacts
-          uv run "${args[@]}" python -m streamlit run streamlit_app.py \
+          uv run "${args[@]}" streamlit run streamlit_app.py \
             --server.address=127.0.0.1 --server.port=8502 --server.headless=true \
             --server.fileWatcherType=none --browser.gatherUsageStats=false \
             --theme.base=dark >studio-qa-artifacts/streamlit.log 2>&1 &
@@ -64,17 +56,16 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --silent --show-error --fail --retry 45 --retry-connrefused \
             --retry-delay 1 http://127.0.0.1:8502/_stcore/health
-          export PYTHONPATH="$GITHUB_WORKSPACE/apps/studio"
-          uv run "${args[@]}" python -m qa.studio_browser smoke \
-            --browser "$BROWSER_ENGINE" --out studio-qa-artifacts
-          uv run "${args[@]}" python -m qa.studio_polish \
-            --browser "$BROWSER_ENGINE" --out studio-qa-artifacts
+          studio_qa python -m qa.studio_browser smoke \
+            --browser "$BROWSER_ENGINE" --out "$GITHUB_WORKSPACE/studio-qa-artifacts"
+          studio_qa python -m qa.studio_polish \
+            --browser "$BROWSER_ENGINE" --out "$GITHUB_WORKSPACE/studio-qa-artifacts"
       - name: Check 400% Chromium tab zoom
         if: matrix.browser == 'chromium' && matrix.streamlit == 'locked'
         shell: bash
         run: |
-          args=(--locked --group app --with "$PLAYWRIGHT_SPEC")
-          uv run "${args[@]}" python -m streamlit run streamlit_app.py \
+          args=(--locked --group app)
+          uv run "${args[@]}" streamlit run streamlit_app.py \
             --server.address=127.0.0.1 --server.port=8502 --server.headless=true \
             --server.fileWatcherType=none --browser.gatherUsageStats=false \
             >studio-qa-artifacts/zoom-streamlit.log 2>&1 &
@@ -82,7 +73,10 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --silent --show-error --fail --retry 45 --retry-connrefused \
             --retry-delay 1 http://127.0.0.1:8502/_stcore/health
-          PYTHONPATH="$GITHUB_WORKSPACE/apps/studio" uv run "${args[@]}" python -m qa.studio_zoom --out studio-qa-artifacts
+          cd apps/studio
+          UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/studio-browser-venv" \
+            uv run --locked --package lconrg-studio --group browser python \
+              -m qa.studio_zoom --out "$GITHUB_WORKSPACE/studio-qa-artifacts"
       - name: Store smoke report or failure trace
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
