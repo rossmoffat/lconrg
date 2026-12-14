@@ -25,6 +25,8 @@ jobs:
         with:
           version: "0.13.13"
           python-version: "3.12"
+          # This metadata-only job never creates a uv cache to save.
+          enable-cache: false
       - name: Compare the release tag with project.version
         id: version
         env:
