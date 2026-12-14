@@ -16,10 +16,16 @@ from typing import Any
 
 import pandas as pd
 
-from lconrg import Case, FinancialAssumptions, LCOEResult, calculate_lcoe
-from lconrg.case import _parse_case_text, _unique_json_keys
-from lconrg.market import MarketProfile
-from lconrg.scenario import _year
+from lconrg import (
+    Case,
+    FinancialAssumptions,
+    LCOEResult,
+    MarketProfile,
+    calculate_lcoe,
+    calendar_year,
+    load_json_without_duplicates,
+    parse_case,
+)
 
 from .evaluation import ValidCase
 from .intake import _validate_years
@@ -91,7 +97,7 @@ def _field_value(value: object, *, financial: bool) -> object:
             return dict(value.items())
         annual = {}
         for key, amount in value.items():
-            year = str(_year(key))
+            year = str(calendar_year(key))
             if year in annual:
                 raise ValueError(f"Snapshot has two values for year {year}.")
             annual[year] = _number(amount)
@@ -147,7 +153,7 @@ def _reject_market(reference: str, plant: object) -> MarketProfile:
 
 
 def _case(data: object) -> Case:
-    case = _parse_case_text(_canonical(data).decode("ascii"), _reject_market)
+    case = parse_case(_canonical(data).decode("ascii"), _reject_market)
     _validate_years(case)
     return case
 
@@ -351,7 +357,7 @@ def load_snapshot(data: bytes) -> Snapshot:
     if not isinstance(data, bytes) or len(data) > MAX_SNAPSHOT_BYTES:
         raise ValueError("Invalid or oversized Studio snapshot.")
     try:
-        envelope = json.loads(data, object_pairs_hook=_unique_json_keys)
+        envelope = load_json_without_duplicates(data)
         if not isinstance(envelope, dict) or envelope.keys() != {"sha256", "payload"}:
             raise ValueError("Unexpected snapshot envelope.")
         payload, digest = envelope["payload"], envelope["sha256"]

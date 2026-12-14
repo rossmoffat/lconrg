@@ -67,10 +67,40 @@ def _plant_from_data(data: dict[str, Any]) -> PlantSpec:
     return plant
 
 
-def _parse_case_text(
-    text: str, read_market: Callable[[str, PlantSpec], MarketProfile]
+def load_json_without_duplicates(text: str | bytes) -> object:
+    """Decode a JSON document, rejecting duplicate keys in every object."""
+    return json.loads(text, object_pairs_hook=_unique_json_keys)
+
+
+def parse_case(
+    text: str, read_market: Callable[[str, PlantSpec], MarketProfile] | None = None
 ) -> Case:
-    data = json.loads(text, object_pairs_hook=_unique_json_keys)
+    """Parse JSON case text without reading the filesystem.
+
+    Parameters
+    ----------
+    text : str
+        JSON text containing plant, scenario and financial objects.
+    read_market : callable, optional
+        Resolve a declared market CSV reference. The callable receives the
+        reference string exactly as supplied and the parsed plant specification,
+        and returns a validated MarketProfile. It is not called for inline
+        cases. Without this callback a case cannot reference a CSV.
+
+    Returns
+    -------
+    Case
+        Inputs for the scenario calculator.
+
+    Raises
+    ------
+    ValueError
+        If JSON is malformed, duplicate keys or normalized years are found,
+        a market reference has no resolver, or forecast and inline data overlap.
+    TypeError
+        If a section contains unexpected fields or omits required fields.
+    """
+    data = load_json_without_duplicates(text)
     if not isinstance(data, dict) or set(data) != {"plant", "scenario", "financial"}:
         raise ValueError("Expected plant, scenario and financial sections.")
     if not all(isinstance(section, dict) for section in data.values()):
@@ -89,6 +119,8 @@ def _parse_case_text(
     scenario = Scenario(**inputs)
     financial = FinancialAssumptions(**data["financial"])
     if reference is not None:
+        if read_market is None:
+            raise ValueError("market_data_csv requires an explicit market resolver.")
         profile = read_market(reference, plant)
         overlap = inputs.keys() & profile.prices.keys()
         if overlap:
@@ -108,7 +140,7 @@ def _parse_case(path: Path) -> Case:
             lifetime_years=plant.lifetime_years,
         )
 
-    return _parse_case_text(path.read_text(encoding="utf-8"), read_market)
+    return parse_case(path.read_text(encoding="utf-8"), read_market)
 
 
 def load_case(path: str | Path) -> Case:

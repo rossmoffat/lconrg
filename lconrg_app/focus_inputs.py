@@ -7,8 +7,7 @@ from typing import Literal
 import pandas as pd
 import streamlit as st
 
-from lconrg import Case
-from lconrg.scenario import Profile, YearMapping
+from lconrg import Case, Profile, YearMapping
 
 from .evaluation import CaseEvaluation, ValidCase
 from .focus_import import CaseSource

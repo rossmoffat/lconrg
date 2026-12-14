@@ -1,13 +1,11 @@
 """Portable JSON files for saving Studio inputs and preferences locally."""
 
-import json
 from collections.abc import Mapping, Set
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Any
 
-from lconrg import Case
-from lconrg.case import _unique_json_keys
+from lconrg import Case, load_json_without_duplicates
 
 from .focus_import import CaseSource
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
@@ -255,7 +253,7 @@ def dump_draft(draft: FocusDraft) -> bytes:
 def _payload(data: bytes) -> dict[str, Any]:
     if len(data) > MAX_DRAFT_BYTES:
         raise ValueError("Draft is larger than the portable-file limit.")
-    envelope = json.loads(data, object_pairs_hook=_unique_json_keys)
+    envelope = load_json_without_duplicates(data)
     if not isinstance(envelope, dict) or envelope.keys() != {"payload", "sha256"}:
         raise ValueError("Unrecognised draft format.")
     payload = envelope["payload"]

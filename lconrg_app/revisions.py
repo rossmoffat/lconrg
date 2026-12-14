@@ -13,8 +13,7 @@ from typing import Literal, Self, TypeAlias
 
 import pandas as pd
 
-from lconrg import Case
-from lconrg.scenario import Profile, _year
+from lconrg import Case, Profile, calendar_year
 
 from .evaluation import CaseEvaluation, InvalidCase, ValidCase, evaluate_case
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
@@ -210,7 +209,7 @@ class _ResultCache:
 def annual_values(case: Case, profile: Profile) -> dict[int, float]:
     """Expand a validated scalar or dated input over operating years."""
     if isinstance(profile, (Mapping, pd.Series)):
-        return {_year(year): float(value) for year, value in profile.items()}
+        return {calendar_year(year): float(value) for year, value in profile.items()}
     start = case.plant.start_year
     return dict.fromkeys(
         range(start, start + case.plant.lifetime_years), float(profile)

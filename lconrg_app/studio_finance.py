@@ -1,7 +1,6 @@
 """Share monetary-comparison conventions across Studio views."""
 
-from lconrg import FinancialAssumptions
-from lconrg.scenario import MAX_YEAR, MIN_YEAR
+from lconrg import MAX_YEAR, MIN_YEAR, FinancialAssumptions
 
 from .evaluation import ValidCase
 

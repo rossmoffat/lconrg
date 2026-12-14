@@ -8,7 +8,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from lconrg.scenario import COST_LABELS, _year
+from lconrg import COST_LABELS, calendar_year
 
 from .evaluation import ValidCase
 from .focus_import import CaseSource
@@ -28,7 +28,9 @@ def _plot_data(case: ValidCase, baseline: ValidCase) -> pd.DataFrame:
     for label, profile in groups:
         values: dict[int, float] = {}
         if isinstance(profile, (Mapping, pd.Series)):
-            values = {_year(key): float(amount) for key, amount in profile.items()}
+            values = {
+                calendar_year(key): float(amount) for key, amount in profile.items()
+            }
         for year in years:
             value = (
                 values.get(year)

@@ -8,17 +8,35 @@ try:
 except PackageNotFoundError:  # pragma: no cover
     __version__ = "unknown"
 
-from .case import Case, load_case
+from .case import Case, load_case, load_json_without_duplicates, parse_case
 from .market import MarketProfile, load_market_profile
 from .scenario import (
+    COST_LABELS,
+    LIFECYCLE_COSTS,
+    MAX_YEAR,
+    MIN_YEAR,
+    MONETARY_INPUTS,
     FinancialAssumptions,
     LCOEResult,
     PlantSpec,
+    Profile,
     Scenario,
+    YearMapping,
     calculate_lcoe,
+    calendar_year,
 )
 
 __all__ = [
+    "COST_LABELS",
+    "LIFECYCLE_COSTS",
+    "MAX_YEAR",
+    "MIN_YEAR",
+    "MONETARY_INPUTS",
+    "Profile",
+    "YearMapping",
+    "calendar_year",
+    "load_json_without_duplicates",
+    "parse_case",
     "Case",
     "FinancialAssumptions",
     "LCOEResult",

@@ -24,8 +24,8 @@ from .scenario import (
     Scenario,
     _annualised_fixed_cost,
     _build_ledger,
-    _year,
     calculate_lcoe,
+    calendar_year,
 )
 
 NDArrayDate = npt.NDArray[np.datetime64]
@@ -198,7 +198,7 @@ class Plant:
             value = pd.Series(amounts, index=dates)
         if isinstance(value, pd.Series):
             first = self.cod.year
-            values = [(_year(key), amount) for key, amount in value.items()]
+            values = [(calendar_year(key), amount) for key, amount in value.items()]
             in_window = [
                 (year, amount)
                 for year, amount in values
@@ -247,7 +247,7 @@ class Plant:
                 np.nan
             )
             result.loc[
-                ~ledger.index.isin([_year(key) for key in self.capital_cost]),
+                ~ledger.index.isin([calendar_year(key) for key in self.capital_cost]),
                 "capital_kgbp",
             ] = np.nan
         result.index = pd.to_datetime(result.index.astype(str), format="%Y")
