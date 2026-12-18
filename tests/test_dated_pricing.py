@@ -1,5 +1,6 @@
 """Dated cashflows, actual CPI and forecast continuity are deterministic."""
 
+import csv
 import json
 from datetime import date
 
@@ -205,3 +206,131 @@ def test_real_reporting_month_changes_only_the_indexed_quote():
     assert later.inflation_linked_gbp_per_mwh == pytest.approx(
         earlier.inflation_linked_gbp_per_mwh * 1.02
     )
+
+
+def test_inflation_audit_csv_reconciles_effective_months(tmp_path):
+    payload = settings(
+        year_end="03-31",
+        first_operating_date="2024-01-01",
+        inflation_actuals=actuals(),
+        inflation_forecast=1.01**12 - 1,
+    )
+    payload["plant"].update(
+        {
+            "capital_cost_gbp": {"2024": 20},
+            "variable_opex_gbp_per_mwh": 2,
+            "price_basis_overrides": {"variable_opex_gbp_per_mwh": "nominal"},
+        }
+    )
+    payload["scenario"]["market_data_csv"] = "market.csv"
+    (tmp_path / "market.csv").write_text(
+        "year,price_basis,price_base_year,price_base_date,fuel_price_gbp_per_mwh\n"
+        "2024,real,,2024-01,1\n",
+        encoding="utf-8",
+    )
+    case_path = tmp_path / "case.json"
+    case_path.write_text(json.dumps(payload), encoding="utf-8")
+    case = load_case(case_path)
+    before = calculate_lcoe(case.plant, case.scenario, case.financial)
+    audited = calculate_lcoe(
+        case.plant, case.scenario, case.financial, include_inflation_audit=True
+    )
+    assert before.inflation_audit == ()
+    assert before.lcoe_gbp_per_mwh == audited.lcoe_gbp_per_mwh
+    assert before.tariffs == audited.tariffs
+    assert before.annual_cashflows.equals(audited.annual_cashflows)
+    assert len(audited.inflation_audit) == 3
+    audit_path = tmp_path / "audit.csv"
+    cashflows = tmp_path / "cash.csv"
+    args = [
+        "run",
+        str(case_path),
+        "--json",
+        "--csv",
+        str(cashflows),
+        "--inflation-audit-csv",
+        str(audit_path),
+    ]
+    cmd = CliRunner().invoke(main, args + ["--compare", str(case_path)])
+    assert cmd.exit_code == 0, cmd.output
+    assert "inflation_audit" not in json.loads(cmd.stdout)["Base"]
+    with audit_path.open(newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    assert [row["case"] for row in rows] == ["Base"] * 3 + ["Comparison"] * 3
+    by_month = {r["price_base_month"]: r for r in rows[:3]}
+    assert all(r["payment_date"] == "2024-03-31" for r in rows)
+    assert all(r["period_start"] == "2023-04-01" for r in rows)
+    plant = by_month["2023-12"]
+    assert plant["cost_lines"] == "capital_gbp; fixed_opex_gbp"
+    assert plant["base_cpi_source"] == "actual"
+    assert plant["payment_cpi_source"] == "forecast"
+    assert plant["actuals_vintage"] == "2024-02-14"
+    assert float(plant["base_cpi"]) == 100
+    assert float(plant["payment_cpi"]) == pytest.approx(104.0502)
+    assert float(plant["applied_multiplier"]) == pytest.approx(1.040502)
+    fuel = by_month["2024-01"]
+    assert fuel["cost_lines"] == "fuel_gbp"
+    assert float(fuel["applied_multiplier"]) == pytest.approx(1.0201)
+    nominal = by_month[""]
+    assert nominal["treatment"] == "nominal_no_uplift"
+    assert nominal["cost_lines"] == "variable_opex_gbp"
+    assert nominal["applied_multiplier"] == "1.0"
+    assert nominal["base_cpi"] == nominal["payment_cpi"] == ""
+    uninflated = {
+        "capital_gbp": 20,
+        "fixed_opex_gbp": 100 * 91 / 366,
+        "fuel_gbp": 91,
+        "variable_opex_gbp": 182,
+    }
+    for row in rows[:3]:
+        for column in row["cost_lines"].split("; "):
+            assert audited.annual_cashflows.loc[2024, column] == pytest.approx(
+                uninflated[column] * float(row["applied_multiplier"])
+            )
+    with cashflows.open(newline="", encoding="utf-8") as f:
+        assert "applied_multiplier" not in next(csv.DictReader(f))
+    repeat = CliRunner().invoke(
+        main, ["run", str(case_path), "--inflation-audit-csv", str(audit_path)]
+    )
+    assert repeat.exit_code != 0
+    assert "File exists" in repeat.output
+    assert audit_path.read_text(encoding="utf-8").count("nominal_no_uplift") == 2
+
+
+@pytest.mark.parametrize(
+    ("forecast", "treatment", "base_source"),
+    [
+        (None, "no_cpi_required", None),
+        (0.02, "indexed", "forecast_anchor"),
+    ],
+)
+def test_forecast_only_audit_and_no_cpi(
+    forecast, treatment, base_source
+):
+    payload = settings(inflation_forecast=forecast)
+    case = parse_case(json.dumps(payload))
+    priced = calculate_lcoe(
+        case.plant, case.scenario, case.financial, include_inflation_audit=True
+    )
+    [row] = priced.inflation_audit
+    assert row.treatment == treatment
+    assert row.base_cpi_source == base_source
+    assert row.applied_multiplier == pytest.approx(1.0 if forecast is None else 1.02)
+
+
+def test_inflation_audit_requires_dated_case_and_distinct_paths(tmp_path):
+    path = tmp_path / "case.json"
+    audit = tmp_path / "audit.csv"
+    payload = settings()
+    del payload["financial"]["dated"]
+    del payload["plant"]["price_base_date"]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    args = ["run", str(path), "--inflation-audit-csv", str(audit)]
+    cmd = CliRunner().invoke(main, args)
+    assert cmd.exit_code != 0
+    assert "Inflation audit requires financial.dated" in cmd.output
+    assert not audit.exists()
+    cmd = CliRunner().invoke(main, args + ["--csv", str(audit)])
+    assert cmd.exit_code != 0
+    assert "Use distinct cashflow and inflation audit paths" in cmd.output
+    assert not audit.exists()

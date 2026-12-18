@@ -156,6 +156,25 @@ def inflation_levels(
 
 
 @dataclass(frozen=True)
+class InflationAuditRow:
+    """Effective CPI conversion for one group of nonzero annual costs."""
+
+    period_start: str
+    payment_date: str
+    price_basis: str
+    price_base_month: str | None
+    payment_month: str
+    base_cpi: float | None
+    payment_cpi: float | None
+    base_cpi_source: str | None
+    payment_cpi_source: str | None
+    applied_multiplier: float
+    treatment: str
+    cost_lines: tuple[str, ...]
+    actuals_vintage: str | None
+
+
+@dataclass(frozen=True)
 class Timeline:
     """Validated dated settings and their annual payment convention."""
 
