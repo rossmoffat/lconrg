@@ -210,6 +210,62 @@ The CLI's JSON and Python result expose ``pricing_metadata`` in this mode.
 Older case files without source-specific pricing retain their existing
 behaviour, including legacy validation of CSV and case price dates.
 
+**Use monthly price dates and financial-year cash flows**
+
+For new dated cases, give each plant a ``price_base_date`` such as
+``"2023-12"``, and/or set ``price_base_date_overrides`` by cost-input name.
+Financial ``price_base_date_overrides`` supply inline assumptions. In a market
+CSV, add the optional ``price_base_date`` column (YYYY-MM). Keep the
+``price_base_year`` column header, leaving its values blank if the date is
+given. A market date applies only to prices from that CSV. In dated mode a
+year-only real cost input means **December** of its stated price year.
+
+Add a ``dated`` object to the case's financial section:
+
+.. code-block:: json
+
+   {
+     "valuation_date": "2023-12-31",
+     "reporting_price_date": "2023-12",
+     "year_end": "03-31",
+     "first_operating_date": "2024-01-01",
+     "inflation_forecast": {"2024": 0.02, "2025": 0.022}
+   }
+
+The valuation date must fall in the shared ``financial.base_year``. Year
+labels identify the year a period **ends**: 2024 with a 31 March year end
+covers 1 April 2023 through 31 March 2024. Use ``"12-31"`` for calendar
+years. All ledger amounts settle at period end and are discounted using
+actual days divided by 365.25. The optional first operating date must fall
+within the first labelled operating period. Its actual-day fraction
+prorates generation, operating costs and capacity-years; it never prorates
+a capital or lifecycle schedule. ``lifetime_years`` counts labelled
+periods, including a first stub. Annual prices and schedules are keyed to
+those labels and are not reaggregated from monthly dispatch.
+
+Use ``lconrg uk-cpi > uk-cpi.json`` to download and pin monthly ONS
+`all-items CPI D7BT <https://www.ons.gov.uk/economy/inflationandpriceindices/timeseries/d7bt/mm23>`_.
+Paste that JSON object under ``financial.dated.inflation_actuals``. The
+command can also convert a saved ONS response with ``--from-file``; normal
+case calculations never make a network request. The snapshot identifies
+the published vintage and includes the actual monthly observations. Missing
+historical months are errors.
+
+The forecast is separate: supply a single annual fraction or a schedule
+of calendar year to annual fraction. Use ``dated.inflation_forecast`` in place
+of the legacy ``inflation_rate``. The month after the last published
+observation compounds at the corresponding annualised forecast rate to
+the power of 1/12. With no actual data, forecast-only cases index from the
+earliest required month. The dated calculation uses each cost's own price
+month and the CPI of its payment month; already-nominal prices are not
+inflated again. A real hurdle is converted into period-specific nominal
+discount factors using the same index. If neither actuals nor forecast is
+provided, prices must already be real in the reporting month.
+
+The CLI and Python expose provenance through ``pricing_metadata``, and
+cash-flow CSVs include ``payment_date_ordinal`` (Python date ordinal, 1 =
+0001-01-01). Existing undated cases still use the legacy method.
+
 **Use the same forecast from Python**
 
 Read the complete case with :func:`~lconrg.load_case`:

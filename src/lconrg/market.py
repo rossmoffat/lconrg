@@ -12,6 +12,7 @@ from os import PathLike
 from pathlib import Path
 from typing import BinaryIO, TextIO
 
+from .dated import month
 from .scenario import (
     MONETARY_INPUTS,
     PRICE_FIELDS,
@@ -46,6 +47,7 @@ class MarketProfile:
     price_basis: str
     price_base_year: int | None
     source_name: str
+    price_base_date: str | None = None
 
     def apply(
         self, scenario: Scenario, financial: FinancialAssumptions
@@ -77,18 +79,16 @@ class MarketProfile:
             the forecast, or a common real price base year is ambiguous.
         """
         overrides = _price_basis_overrides(financial)
-        if financial.reporting_price_base_year is not None:
-            years = dict(financial.price_base_year_overrides)
-            for name in self.prices:
-                overrides[name] = self.price_basis
-                if self.price_base_year is None:
-                    years.pop(name, None)
-                else:
-                    years[name] = self.price_base_year
-            return replace(scenario, **self.prices), replace(
-                financial,
-                price_basis_overrides=overrides,
-                price_base_year_overrides=years,
+        if self.price_base_date is not None and financial.dated is None:
+            raise ValueError(
+                f"{self.source_name}: a price_base_date requires financial.dated."
+            )
+        if (
+            financial.reporting_price_base_year is not None
+            or financial.dated is not None
+        ):
+            return replace(scenario, **self.prices), self._source_finance(
+                financial, overrides
             )
 
         for field in self.prices:
@@ -125,6 +125,27 @@ class MarketProfile:
             financial, price_base_year=price_year, price_basis_overrides=overrides
         )
 
+    def _source_finance(
+        self, financial: FinancialAssumptions, overrides: dict[str, str]
+    ) -> FinancialAssumptions:
+        years = dict(financial.price_base_year_overrides)
+        dates = dict(financial.price_base_date_overrides)
+        for name in self.prices:
+            overrides[name] = self.price_basis
+            dates.pop(name, None)
+            if self.price_base_date is not None:
+                dates[name] = self.price_base_date
+            if self.price_base_year is None:
+                years.pop(name, None)
+            else:
+                years[name] = self.price_base_year
+        return replace(
+            financial,
+            price_basis_overrides=overrides,
+            price_base_year_overrides=years,
+            price_base_date_overrides=dates,
+        )
+
 
 def _integer(cell: str, field: str) -> int:
     if not re.fullmatch(r"[+-]?[0-9]+", cell.strip()):
@@ -132,18 +153,26 @@ def _integer(cell: str, field: str) -> int:
     return int(cell)
 
 
-def _basis(row: dict[str, str], year: int) -> tuple[str, int | None]:
+def _basis(row: dict[str, str], year: int) -> tuple[str, int | None, str | None]:
     basis = row["price_basis"].strip()
     base_year = row["price_base_year"].strip()
+    base_date = row.get("price_base_date", "").strip()
     if basis == "real":
-        return basis, _integer(base_year, f"price_base_year for year {year}")
+        if base_date:
+            date_year = month(base_date) // 12
+            if base_year and _integer(base_year, "price_base_year") != date_year:
+                raise ValueError(
+                    f"For year {year}, price_base_year and price_base_date conflict."
+                )
+            return basis, date_year, base_date
+        return basis, _integer(base_year, f"price_base_year for year {year}"), None
     if basis != "nominal":
         raise ValueError(f"For year {year}, price_basis must be real or nominal.")
-    if base_year:
+    if base_year or base_date:
         raise ValueError(
             f"For year {year}, price_base_year must be empty for nominal prices."
         )
-    return basis, None
+    return basis, None, None
 
 
 def _price(cell: str, field: str, year: int) -> float:
@@ -163,7 +192,7 @@ def _fields(header: list[str]) -> list[str]:
     missing = sorted(_METADATA - set(header))
     if missing:
         raise ValueError(f"Missing required column(s): {', '.join(missing)}.")
-    unknown = sorted(set(header) - _METADATA - set(PRICE_FIELDS))
+    unknown = sorted(set(header) - _METADATA - {"price_base_date"} - set(PRICE_FIELDS))
     if unknown:
         raise ValueError(f"Unknown column(s): {', '.join(unknown)}.")
     fields = [field for field in PRICE_FIELDS if field in header]
@@ -206,7 +235,7 @@ def _read_rows(
         convention = _basis(row, year)
         if basis is not None and basis != convention:
             raise ValueError(
-                f"Year {year} has inconsistent price_basis or price_base_year."
+                f"Year {year} has inconsistent price_basis or price_base_year/date."
             )
         basis = convention
         if year in years:
@@ -216,7 +245,7 @@ def _read_rows(
     if basis is None:
         raise ValueError("The forecast has no data rows.")
     _check_coverage(prices[fields[0]], years, fields)
-    return MarketProfile(prices, *basis, source_name)
+    return MarketProfile(prices, basis[0], basis[1], source_name, basis[2])
 
 
 def _parse(stream: TextIO, years: range, source_name: str) -> MarketProfile:

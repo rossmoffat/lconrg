@@ -24,7 +24,10 @@ def price_basis(case: ValidCase) -> str | None:
     if finance.inflation_rate is not None:
         return "Flat nominal GBP per net MWh"
     if (metadata := case.result.pricing_metadata) is not None:
-        return f"Real {metadata.reporting_price_base_year} GBP per net MWh"
+        if metadata.tariff_basis == "flat nominal":
+            return "Flat nominal GBP per net MWh"
+        ref = metadata.reporting_price_date or metadata.reporting_price_base_year
+        return f"Real {ref} GBP per net MWh"
     if (year := constant_money_year(finance)) is not None:
         return f"Real {year} GBP per net MWh"
     return None
@@ -56,10 +59,18 @@ def comparable(first: ValidCase, second: ValidCase) -> bool:
     return (
         (basis := price_basis(first)) is not None
         and basis == price_basis(second)
-        and date_a.base_year == date_b.base_year
+        and _valuation(date_a) == _valuation(date_b)
         and (
-            date_a.reporting_price_base_year is not None
+            date_a.dated is not None
+            or date_b.dated is not None
+            or date_a.reporting_price_base_year is not None
             or date_b.reporting_price_base_year is not None
             or date_a.price_base_year == date_b.price_base_year
         )
     )
+
+
+def _valuation(finance: FinancialAssumptions) -> str:
+    if finance.dated is not None:
+        return str(finance.dated["valuation_date"])
+    return f"{finance.base_year:04d}-01-01"

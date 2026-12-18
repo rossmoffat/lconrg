@@ -60,7 +60,11 @@ def _plant_from_data(data: dict[str, Any]) -> PlantSpec:
     for field in LIFECYCLE_COSTS:
         if field in data and not isinstance(data[field], dict):
             raise ValueError(f"{field} must be a year-to-amount object.")
-    profile_keys = {"price_basis_overrides", "price_base_year_overrides"}
+    profile_keys = {
+        "price_basis_overrides",
+        "price_base_year_overrides",
+        "price_base_date_overrides",
+    }
     profiles = {name: value for name, value in data.items() if name not in profile_keys}
     _year_keys(profiles)
     plant = PlantSpec(**(data | profiles))
