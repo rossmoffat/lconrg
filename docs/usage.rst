@@ -266,6 +266,29 @@ The CLI and Python expose provenance through ``pricing_metadata``, and
 cash-flow CSVs include ``payment_date_ordinal`` (Python date ordinal, 1 =
 0001-01-01). Existing undated cases still use the legacy method.
 
+**Read both break-even tariffs**
+
+Source-aware cases with an inflation curve return both tariffs from one
+discounted cost ledger. The existing headline is still the flat nominal
+tariff in an inflation-enabled case. The additional ``tariffs`` object in
+the CLI JSON and Python result contains:
+
+* ``flat_nominal_gbp_per_mwh``: the same cash price in every payment period.
+* ``inflation_linked_gbp_per_mwh``: the starting price in
+  ``reporting_price_date`` pounds, uplifted by the same index at every payment.
+* The shared discounted cost and both discounted revenue weights. These
+  allow reconciliation: each tariff multiplied by its own revenue weight
+  equals that same present value.
+
+The indexed revenue weight multiplies each year's net MWh by both the
+nominal discount factor and the index ratio from reporting date to payment.
+Neither tariff assumes the other one's revenue timing. Undated source-aware
+cases can use a flat annual rate; cases without an inflation curve do not
+get a second tariff. Legacy inputs and JSON remain unchanged. Studio shows
+the pair on Focus and in frozen Briefs. In Matrix, select which tariff to
+rank; comparisons require the same valuation date and, for an indexed
+tariff, the same reporting price date.
+
 **Use the same forecast from Python**
 
 Read the complete case with :func:`~lconrg.load_case`:

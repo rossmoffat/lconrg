@@ -169,6 +169,19 @@ def _result(result: LCOEResult) -> dict[str, Any]:
     )
     return {
         "lcoe": _number(result.lcoe_gbp_per_mwh),
+        **(
+            {
+                "tariffs": {
+                    "flat_nominal": _number(result.tariffs.flat_nominal_gbp_per_mwh),
+                    "inflation_linked": _number(
+                        result.tariffs.inflation_linked_gbp_per_mwh
+                    ),
+                    "reporting_price_date": result.tariffs.reporting_price_date,
+                }
+            }
+            if result.tariffs is not None
+            else {}
+        ),
         "annualised_fixed_cost": _number(result.annualised_fixed_cost_gbp_per_kw_year),
         "components": {
             k: _number(v) for k, v in result.cost_breakdown_gbp_per_mwh.items()
@@ -369,7 +382,12 @@ def _check_case(loaded: object) -> dict[str, Any]:
     case = _case(loaded["inputs"])
     if _canonical(loaded["inputs"]) != _canonical(_inputs(case)):
         raise ValueError("Snapshot inputs are not canonical.")
-    if _canonical(loaded["result"]) != _canonical(_evaluate(case)):
+    expected = _evaluate(case)
+    stored = loaded["result"]
+    if isinstance(stored, dict) and "tariffs" not in stored:
+        # Older snapshots did not record the additive pair.
+        expected.pop("tariffs", None)
+    if _canonical(stored) != _canonical(expected):
         raise ValueError(
             "Snapshot result does not reconcile with unrounded engine outputs."
         )
