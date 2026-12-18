@@ -12,7 +12,7 @@ from lconrg import COST_LABELS, calendar_year
 
 from .evaluation import ValidCase
 from .focus_import import CaseSource
-from .studio_finance import nominal_rate, price_basis
+from .studio_finance import discount_label, price_basis, valuation_label
 
 
 def _plot_data(case: ValidCase, baseline: ValidCase) -> pd.DataFrame:
@@ -136,9 +136,9 @@ def _render_key_inputs(
         "Fuel carbon intensity": (
             f"{plant.fuel_carbon_intensity_t_per_mwh:g} tCO₂/MWh HHV"
         ),
-        "Discount rate": f"{nominal_rate(case):.2%}",
-        "Discount base": f"Start of {finance.base_year}",
-        "Input price base": str(finance.price_base_year or "Not supplied"),
+        "Discount rate": discount_label(plant, finance),
+        "Valuation date": valuation_label(finance),
+        "Default financial input base": str(finance.price_base_year or "Not supplied"),
         "Output convention": price_basis(case) or "Monetary basis not established",
         "Gas input source": fuel_source,
     }

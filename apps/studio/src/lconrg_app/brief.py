@@ -6,9 +6,12 @@ from typing import Any
 
 import pandas as pd
 
+from lconrg import FinancialAssumptions, PlantSpec
+
 from .focus_attribution import display_delta
 from .focus_metrics import _dispatch_cost
 from .snapshot import FOCUS_SCHEMA_VERSION, Snapshot, _compatible
+from .studio_finance import discount_label, inflation_label, valuation_label
 
 _STYLE = """
 *{box-sizing:border-box}
@@ -96,6 +99,8 @@ def _basis(line: dict[str, Any]) -> str:
         basis = "Flat nominal" if nominal else f"Real {dated['reporting_price_date']}"
         return f"{basis} GBP/net MWh · valuation date {dated['valuation_date']}"
     if fin["inflation_rate"] is None:
+        if (year := fin.get("reporting_price_base_year")) is not None:
+            return f"Real {year} GBP/net MWh · discount base {fin['base_year']}"
         if (
             fin["price_basis"] == "real"
             and fin["price_base_year"] is not None
@@ -111,8 +116,10 @@ def _basis(line: dict[str, Any]) -> str:
 
 
 def _discount(line: dict[str, Any]) -> str:
-    fin = line["inputs"]["financial"]
-    return f"{_percent(fin['discount_rate'])} {fin['discount_rate_basis']}"
+    inputs = line["inputs"]
+    return discount_label(
+        PlantSpec(**inputs["plant"]), FinancialAssumptions(**inputs["financial"])
+    )
 
 
 def _comparison(active: dict[str, Any], pin: dict[str, Any] | None, mode: str) -> str:
@@ -178,8 +185,9 @@ def _gas_chart(profile: int | float | dict[str, int | float]) -> str:
 def _assumptions(active: dict[str, Any]) -> str:
     data = active["inputs"]
     plant, scenario, fin = data["plant"], data["scenario"], data["financial"]
+    finance = FinancialAssumptions(**fin)
     start = plant["start_year"]
-    details = (
+    details: tuple[tuple[str, str], ...] = (
         ("Net capacity", f"{plant['capacity_mw']:,.1f} MW"),
         ("Operating years", f"{start}–{start + plant['lifetime_years'] - 1}"),
         (
@@ -196,17 +204,18 @@ def _assumptions(active: dict[str, Any]) -> str:
             f"£{_assumption(scenario['carbon_price_gbp_per_tonne'], ',.2f')}/tCO₂",
         ),
         ("Discount rate", _discount(active)),
+        ("Valuation date", valuation_label(finance)),
         (
-            "Input price basis · base year",
-            f"{fin['price_basis']} · {fin['price_base_year'] or 'not declared'}",
+            "Default financial input basis · base year",
+            f"{finance.price_basis} · {finance.price_base_year or 'not declared'}",
         ),
-        (
-            "Inflation",
-            "Not applied"
-            if fin["inflation_rate"] is None
-            else _percent(fin["inflation_rate"]),
-        ),
+        ("Inflation", inflation_label(finance)),
     )
+    if dated := finance.dated:
+        details += (
+            ("Financial year end", dated.get("year_end", "12-31")),
+            ("Reporting price month", dated["reporting_price_date"]),
+        )
     return (
         "<dl>"
         + "".join(f"<div><dt>{_s(k)}</dt><dd>{_s(v)}</dd></div>" for k, v in details)
