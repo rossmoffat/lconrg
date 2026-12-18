@@ -677,13 +677,18 @@ def _dated_finance(
     dates = dict(finance.price_base_date_overrides)
     if dates.keys() - set(MONETARY_INPUTS.values()):
         raise ValueError("financial.price_base_date_overrides has unknown cost inputs.")
+    year_overrides = _plant_override(
+        "price_base_year_overrides", plant.price_base_year_overrides
+    )
     for name in _PLANT_PRICES:
-        if plant.price_base_date is not None:
-            dates[name] = plant.price_base_date
-        elif (
-            plant.price_base_year is not None or name in plant.price_base_year_overrides
+        # Suppress a default month when the more specific year applies, so
+        # _base_months resolves December of that year instead.
+        if name in year_overrides or (
+            plant.price_base_date is None and plant.price_base_year is not None
         ):
             dates.pop(name, None)
+        elif plant.price_base_date is not None:
+            dates[name] = plant.price_base_date
     dates.update(
         _plant_override("price_base_date_overrides", plant.price_base_date_overrides)
     )
