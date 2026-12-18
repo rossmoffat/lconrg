@@ -17,6 +17,9 @@ from .revisions import Revision
 from .studio_finance import comparable, nominal_rate, price_basis
 
 _MEASURES = ("LCOE", "SRMC", "Annualised fixed cost")
+_INDEXED = "Inflation-linked tariff"
+_FLAT = "Flat nominal tariff"
+_DUAL = (_INDEXED, _FLAT)
 _SORTS = ("Lowest first", "Highest first")
 _DESNZ_CENTRAL = ScenarioId("2030-central")
 _DESNZ_GAS_LOAD_SCENARIOS = {"2030-low-load", "2030-high-load"}
@@ -63,6 +66,13 @@ def _display_names(names: Mapping[_LabelId, str]) -> dict[_LabelId, str]:
 
 
 def _metric(case: ValidCase, measure: str, year: int | None) -> float | None:
+    if measure in _DUAL:
+        pair = case.result.tariffs
+        if pair is None:
+            return None
+        if measure == _INDEXED:
+            return pair.inflation_linked_gbp_per_mwh
+        return pair.flat_nominal_gbp_per_mwh
     if measure == "LCOE":
         return case.result.lcoe_gbp_per_mwh
     if measure == "Annualised fixed cost":
@@ -70,10 +80,36 @@ def _metric(case: ValidCase, measure: str, year: int | None) -> float | None:
     return focus_metrics(case, year).srmc
 
 
+def _measure_basis(case: ValidCase, measure: str) -> tuple[str, str] | None:
+    if measure not in _DUAL or (tariffs := case.result.tariffs) is None:
+        return None
+    inputs = case.effective_inputs.financial
+    valuation = (
+        inputs.dated["valuation_date"] if inputs.dated else f"{inputs.base_year}-01-01"
+    )
+    return valuation, tariffs.reporting_price_date if measure == _INDEXED else "nominal"
+
+
+def _measure_comparable(first: ValidCase, second: ValidCase, measure: str) -> bool:
+    if measure not in _DUAL:
+        return comparable(first, second)
+    a = _measure_basis(first, measure)
+    return a is not None and a == _measure_basis(second, measure)
+
+
+def _has_basis(case: ValidCase, measure: str) -> bool:
+    if measure in _DUAL:
+        return _measure_basis(case, measure) is not None
+    return price_basis(case) is not None
+
+
 def _anchor(
-    preferred: CaseEvaluation | None, revision: Revision, scenario: ScenarioId
+    preferred: CaseEvaluation | None,
+    revision: Revision,
+    scenario: ScenarioId,
+    measure: str,
 ) -> ValidCase | None:
-    if isinstance(preferred, ValidCase) and price_basis(preferred) is not None:
+    if isinstance(preferred, ValidCase) and _has_basis(preferred, measure):
         return preferred
     return next(
         (
@@ -81,7 +117,7 @@ def _anchor(
             for key, cell in revision.cases.items()
             if key.scenario_id == scenario
             and isinstance(cell, ValidCase)
-            and price_basis(cell) is not None
+            and _has_basis(cell, measure)
         ),
         None,
     )
@@ -125,9 +161,16 @@ class _Comparison:
                 else "Not loaded"
             )
             return _Cell(label, None, None, None, None, status)
-        if price_basis(current) is None:
-            return _Cell(label, None, None, None, None, "Basis not established")
-        if self.anchor is None or not comparable(self.anchor, current):
+        if not _has_basis(current, self.measure):
+            status = (
+                "No confirmed pair for this case"
+                if self.measure in _DUAL
+                else "Basis not established"
+            )
+            return _Cell(label, None, None, None, None, status)
+        if self.anchor is None or not _measure_comparable(
+            self.anchor, current, self.measure
+        ):
             return _Cell(label, None, None, None, None, "Not comparable on this basis")
 
         value = _metric(current, self.measure, self.year)
@@ -136,7 +179,8 @@ class _Comparison:
         prior = self.pricing.cases.get(key)
         baseline = (
             _metric(prior, self.measure, self.year)
-            if isinstance(prior, ValidCase) and comparable(prior, current)
+            if isinstance(prior, ValidCase)
+            and _measure_comparable(prior, current, self.measure)
             else None
         )
         change = None if baseline is None else display_delta(value, baseline)
@@ -161,6 +205,8 @@ def _controls(
     active: CaseKey,
     technologies: Mapping[TechnologyId, str],
     scenarios: Mapping[ScenarioId, str],
+    *,
+    dual: bool = False,
 ) -> tuple[str, bool, ScenarioId]:
     if st.session_state.get("studio_matrix_source") != active or (
         st.session_state.get(_INSPECT_KEYS[1]) not in scenarios
@@ -180,7 +226,10 @@ def _controls(
 
     metric, scenario_control, order_control = st.columns(3, gap="small")
     with metric:
-        measure = st.radio("Cost measure", _MEASURES, key="studio_matrix_focus_metric")
+        options = (*_MEASURES, *_DUAL) if dual else _MEASURES
+        if st.session_state.get("studio_matrix_focus_metric") not in options:
+            st.session_state.pop("studio_matrix_focus_metric", None)
+        measure = st.radio("Cost measure", options, key="studio_matrix_focus_metric")
     with scenario_control:
         scenario = st.selectbox(
             "Matrix scenario",
@@ -215,6 +264,10 @@ def _show_ranked(comparison: _Comparison, cells: Sequence[_Cell]) -> None:
     st.caption(
         "Cost ranking only; dispatchability and investment merit are not ranked."
     )
+    if comparison.anchor is not None and comparison.measure in _DUAL:
+        basis = _measure_basis(comparison.anchor, comparison.measure)
+        if basis is not None:
+            st.caption(f"Tariff basis: {basis[1]} · valuation date: {basis[0]}.")
     if len({round(cell.rate, 10) for cell in cells if cell.rate is not None}) > 1:
         st.caption("Ranked cases use different discount rates.")
     st.html(_COMPACT_CSS)
@@ -285,7 +338,11 @@ def _inspect(
         else comparison.measure
     )
     if value is None:
-        st.info("No net generation in the selected delivery period.")
+        st.info(
+            "No confirmed pair for this case."
+            if comparison.measure in _DUAL
+            else "No net generation in the selected delivery period."
+        )
     else:
         st.metric(title, f"£{value:,.2f}{comparison.unit.removeprefix('£')}")
     finance = result.effective_inputs.financial
@@ -344,7 +401,13 @@ def render_matrix(
 
     technologies = _display_names(technology_labels)
     scenarios = _display_names(scenario_labels)
-    measure, descending, scenario = _controls(active, technologies, scenarios)
+    dual = any(
+        isinstance(item, ValidCase) and item.result.tariffs is not None
+        for item in revision.cases.values()
+    )
+    measure, descending, scenario = _controls(
+        active, technologies, scenarios, dual=dual
+    )
     pending = st.session_state[_INSPECT_KEYS[0]]
     preferred = (
         revision.cases.get(CaseKey(pending, scenario))
@@ -354,7 +417,7 @@ def render_matrix(
     view = _Comparison(
         revision,
         baseline,
-        _anchor(preferred, revision, scenario),
+        _anchor(preferred, revision, scenario, measure),
         measure,
         delivery_year,
         is_desnz,

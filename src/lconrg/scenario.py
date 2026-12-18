@@ -343,6 +343,18 @@ class PricingMetadata:
 
 
 @dataclass(frozen=True)
+class BreakEvenTariffs:
+    """Two revenue conventions solved against one present value of costs."""
+
+    flat_nominal_gbp_per_mwh: float
+    inflation_linked_gbp_per_mwh: float
+    reporting_price_date: str
+    discounted_cost_gbp: float
+    flat_revenue_weight_mwh: float
+    indexed_revenue_weight_mwh: float
+
+
+@dataclass(frozen=True)
 class LCOEResult:
     """Results calculated from one annual cashflow ledger.
 
@@ -378,6 +390,7 @@ class LCOEResult:
     annual_lcoe_gbp_per_mwh: pd.Series
     annualised_fixed_cost_gbp_per_kw_year: float
     pricing_metadata: PricingMetadata | None = None
+    tariffs: BreakEvenTariffs | None = None
 
 
 def calendar_year(value: object) -> int:
@@ -1007,8 +1020,45 @@ def calculate_lcoe(
     annual = operating.div(ledger.generation_mwh.where(producing)) + spread_cost
     annual = annual.rename("annual_lcoe_gbp_per_mwh")
     metadata = _pricing_metadata(plant, effective, ledger)
+    tariffs = _break_even_tariffs(ledger, effective, lcoe)
     return LCOEResult(
-        lcoe, breakdown, ledger, annual, _annualised_fixed_cost(ledger), metadata
+        lcoe,
+        breakdown,
+        ledger,
+        annual,
+        _annualised_fixed_cost(ledger),
+        metadata,
+        tariffs,
+    )
+
+
+def _break_even_tariffs(
+    ledger: pd.DataFrame, finance: FinancialAssumptions, flat_price: float
+) -> BreakEvenTariffs | None:
+    if finance.reporting_price_base_year is None:
+        # Preserve the annual legacy result and its exact output schema.
+        return None
+    if "index_multiplier" in ledger:
+        assert finance.dated is not None  # noqa: S101
+        reporting_date = str(finance.dated["reporting_price_date"])
+        multipliers = ledger.index_multiplier.to_numpy(dtype=float)
+    elif finance.inflation_rate is not None:
+        reporting_date = str(finance.reporting_price_base_year)
+        multipliers = _price_factors(
+            ledger, finance.inflation_rate, finance.reporting_price_base_year
+        )
+    else:
+        return None
+    flat_weight = float(ledger.discounted_generation_mwh.sum())
+    indexed_weight = float((ledger.discounted_generation_mwh * multipliers).sum())
+    if not np.isfinite(indexed_weight) or indexed_weight <= 0:
+        raise ValueError("Discounted indexed generation must be positive and finite.")
+    cost = float(ledger.discounted_cost_gbp.sum())
+    price = cost / indexed_weight
+    if not np.isfinite(price):
+        raise ValueError("The indexed tariff is outside the supported numeric range.")
+    return BreakEvenTariffs(
+        flat_price, price, reporting_date, cost, flat_weight, indexed_weight
     )
 
 
