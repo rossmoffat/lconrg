@@ -260,6 +260,7 @@ def test_source_pricing_survives_portable_snapshot():
             base.financial,
             reporting_price_base_year=2024,
             price_base_year_overrides={"fuel_price_gbp_per_mwh": 2021},
+            price_basis_overrides={"fuel_price_gbp_per_mwh": "real"},
         ),
     )
     assert input_terms(source_aware, "fuel_price_gbp_per_mwh") == ("real", 2021)
