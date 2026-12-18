@@ -1,7 +1,7 @@
 """Terminal interface for the LCOE scenario calculator."""
 
 import json
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import click
@@ -18,6 +18,8 @@ from .scenario import (
     COST_LABELS,
     MAX_YEAR,
     MIN_YEAR,
+    MONETARY_INPUTS,
+    _price_basis_overrides,
     calculate_lcoe,
     negative_prices,
 )
@@ -83,6 +85,61 @@ def _summary(result: LCOEResult) -> dict:
     }
 
 
+@dataclass(frozen=True)
+class _Tariff:
+    label: str
+    rate: float
+    rate_basis: str
+    comparison_key: tuple[str, int | None] | None = None
+
+
+def _describe_tariff(result: LCOEResult, financial: FinancialAssumptions) -> _Tariff:
+    """Describe the existing calculation without changing any inputs or maths."""
+    ledger = result.annual_cashflows
+    if "price_basis" in ledger:
+        return _Tariff(
+            "Flat nominal break-even (£/net MWh, no uplift)",
+            float(ledger.nominal_discount_rate.iloc[0]),
+            "nominal",
+            ("flat nominal", None),
+        )
+
+    # In the legacy no-inflation path the engine uses prices and rate as
+    # supplied. Only describe a real tariff when all contributing inputs agree.
+    try:
+        overrides = _price_basis_overrides(financial)
+        bases = {
+            overrides.get(name, financial.price_basis)
+            for column, name in MONETARY_INPUTS.items()
+            if column in ledger and ledger[column].ne(0).any()
+        }
+    except (ValueError, TypeError):
+        # The legacy calculation doesn't validate inactive inflation settings.
+        return _unspecified_tariff(financial)
+    year = financial.price_base_year
+    if (
+        type(year) is int
+        and MIN_YEAR <= year <= MAX_YEAR
+        and financial.discount_rate_basis == "real"
+        and bases <= {"real"}
+    ):
+        return _Tariff(
+            f"Inflation-linked break-even (£/net MWh, {year} prices)",
+            financial.discount_rate,
+            "real",
+            ("inflation-linked", year),
+        )
+    return _unspecified_tariff(financial)
+
+
+def _unspecified_tariff(financial: FinancialAssumptions) -> _Tariff:
+    return _Tariff(
+        "Break-even (£/net MWh, price basis unspecified or inconsistent)",
+        financial.discount_rate,
+        "as entered; basis unverified",
+    )
+
+
 def _difference(value: float) -> Text:
     style = "red" if value > 0 else "green" if value < 0 else "dim"
     return Text(f"{value:+,.2f}" if round(value, 2) else "0.00", style=style)
@@ -90,27 +147,85 @@ def _difference(value: float) -> Text:
 
 def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
     console = Console(highlight=False)
-    base = results["Base"]
-    comparison = results.get("Comparison")
+    tariffs = {
+        name: _describe_tariff(result, cases[name].financial)
+        for name, result in results.items()
+    }
+    base_key = tariffs["Base"].comparison_key
+    show_change = (
+        "Comparison" in tariffs
+        and base_key is not None
+        and base_key == tariffs["Comparison"].comparison_key
+        and cases["Base"].financial.base_year == cases["Comparison"].financial.base_year
+    )
     headline = Text()
     for label, result in results.items():
         if headline:
             headline.append("  •  ", style="dim")
         headline.append(f"{label}  ")
-        headline.append(f"£{result.lcoe_gbp_per_mwh:,.2f}/MWh", style="bold cyan")
-    if comparison:
-        delta = comparison.lcoe_gbp_per_mwh - base.lcoe_gbp_per_mwh
+        headline.append(f"£{result.lcoe_gbp_per_mwh:,.2f}/net MWh", style="bold cyan")
+    if show_change:
+        delta = (
+            results["Comparison"].lcoe_gbp_per_mwh - results["Base"].lcoe_gbp_per_mwh
+        )
         headline.append("  (")
         headline.append_text(_difference(delta))
-        headline.append(" £/MWh)")
+        headline.append(" £/net MWh)")
     console.print(Panel(headline, title="LCOE Scenario Lab", border_style="cyan"))
 
-    table = Table(title="Cost breakdown (£/MWh)", header_style="bold cyan")
+    if "Comparison" in tariffs and not show_change:
+        console.print(
+            "Change not shown: tariff basis, real price year or discount base "
+            "year differs or is unverified.",
+            style="yellow",
+        )
+    for label, result in results.items():
+        ledger = result.annual_cashflows
+        tariff = tariffs[label]
+        financial = cases[label].financial
+        console.print(f"{label} tariff: {tariff.label}", style="dim")
+        console.print(
+            f"{label} discount: {tariff.rate:.4%} ({tariff.rate_basis}); "
+            f"discount base year {financial.base_year}",
+            style="dim",
+        )
+        if "price_basis" in ledger:
+            console.print(
+                f"{label} input price base year: {ledger.price_base_year.iloc[0]}",
+                style="dim",
+            )
+    _show_cost_breakdown(console, results, show_change)
+    for label, result in results.items():
+        ledger = result.annual_cashflows
+        energy = ledger.discounted_generation_mwh.sum() / 1000
+        console.print(f"{label} discounted generation: {energy:,.1f} GWh", style="dim")
+        console.print(
+            f"{label} annualised capital + fixed O&M: "
+            f"£{result.annualised_fixed_cost_gbp_per_kw_year:,.2f}/kW-year",
+            style="dim",
+        )
+        negative = negative_prices(cases[label].scenario)
+        if negative:
+            names = ", ".join(PRICE_LABELS[name] for name in negative)
+            console.print(
+                f"{label} note: negative {names} prices are included as entered "
+                "and reduce the LCOE.",
+                style="dim",
+            )
+
+
+def _show_cost_breakdown(
+    console: Console, results: dict[str, LCOEResult], show_change: bool
+) -> None:
+    base = results["Base"]
+    comparison = results.get("Comparison")
+    table = Table(title="Cost breakdown (£/net MWh)", header_style="bold cyan")
     table.add_column("Component")
     table.add_column("Base", justify="right")
     if comparison:
         table.add_column("Comparison", justify="right")
-        table.add_column("Change", justify="right")
+        if show_change:
+            table.add_column("Change", justify="right")
     else:
         table.add_column("Magnitude", style="cyan")
     largest = base.cost_breakdown_gbp_per_mwh.abs().max()
@@ -128,35 +243,12 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
                 label,
                 f"{amount:,.2f}",
                 f"{alternative:,.2f}",
-                _difference(alternative - amount),
+                *([_difference(alternative - amount)] if show_change else []),
             )
         else:
             blocks = round(16 * abs(amount) / largest) if largest else 0
             table.add_row(label, f"{amount:,.2f}", "━" * blocks)
     console.print(table)
-    for label, result in results.items():
-        ledger = result.annual_cashflows
-        if "price_basis" in ledger:
-            console.print(
-                f"{label} tariff: flat nominal · price base year "
-                f"{ledger.price_base_year.iloc[0]}",
-                style="dim",
-            )
-        energy = ledger.discounted_generation_mwh.sum() / 1000
-        console.print(f"{label} discounted generation: {energy:,.1f} GWh", style="dim")
-        console.print(
-            f"{label} annualised capital + fixed O&M: "
-            f"£{result.annualised_fixed_cost_gbp_per_kw_year:,.2f}/kW-year",
-            style="dim",
-        )
-        negative = negative_prices(cases[label].scenario)
-        if negative:
-            names = ", ".join(PRICE_LABELS[name] for name in negative)
-            console.print(
-                f"{label} note: negative {names} prices are included as entered "
-                "and reduce the LCOE.",
-                style="dim",
-            )
 
 
 def _report(
@@ -220,7 +312,13 @@ def main(context: click.Context) -> None:
 )
 def demo(fuel_price: float) -> None:
     """Compare two ready-to-run cases."""
-    base = _example()
+    example_case = _example()
+    base = replace(
+        example_case,
+        financial=replace(
+            example_case.financial, price_base_year=2029, discount_rate_basis="real"
+        ),
+    )
     comparison = replace(
         base, scenario=replace(base.scenario, fuel_price_gbp_per_mwh=fuel_price)
     )
