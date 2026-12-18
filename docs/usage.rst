@@ -130,6 +130,39 @@ enabling inflation with other real costs. To reproduce a calculation after
 a forecast update, keep the JSON and its referenced CSV together in version
 control.
 
+**Read the CLI tariff labels**
+
+The price base year is the purchasing-power year of real inputs. The
+discount base year is the year to which cashflows are discounted. They can
+differ.
+
+* **Inflation-linked break-even** is a base-year price in £/net MWh. The
+  CLI uses this label when no inflation conversion is requested, the
+  contributing inputs are real in a named price year and the discount rate
+  is marked real.
+* **Flat nominal break-even** is a fixed £/net MWh payment with no annual
+  uplift. A numeric ``inflation_rate`` (including zero) selects this
+  calculation. The discount rate defaults to nominal; set
+  ``discount_rate_basis`` to ``"real"`` to convert it to a nominal rate.
+  Real inputs are escalated; already-nominal inputs are not.
+* If the CLI cannot verify the basis, it still shows the existing result but
+  labels it unspecified or inconsistent. ``--compare`` displays both
+  results, but shows no differences for unverified or unlike bases,
+  different real price years or different discount base years. Existing JSON
+  and CSV output is unchanged; neither contains calculated comparison deltas.
+
+For example, take a plant producing exactly 1 net MWh per year in 2025 and
+2026 and costing £100 per year in 2024 money. Run one case with
+``base_year: 2024``, ``price_base_year: 2024``, ``discount_rate: 0.08`` and
+``discount_rate_basis: "real"``. For the other case add
+``inflation_rate: 0.02``, then run
+``lconrg run real.json --compare flat.json``. The indexed break-even is
+£100/net MWh in 2024 prices, paying £102 and £104.04 in cash. The flat
+nominal break-even is £102.97/net MWh each year. The cost PV is £178.33
+using either the real or the nominal (10.16%) rate, but the discounted
+revenue per £1 of tariff differs. Neither lifetime tariff on its own prices
+a shorter contract.
+
 **Use the same forecast from Python**
 
 Read the complete case with :func:`~lconrg.load_case`:

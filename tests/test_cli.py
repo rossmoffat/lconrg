@@ -220,3 +220,127 @@ def test_run_keeps_valid_whole_life_costs_after_operations(tmp_path):
     assert ledger.loc[2058, "decommissioning_gbp"] == 22
     assert ledger.loc[2058, "residual_value_gbp"] == -33
     assert ledger.loc[2058, "generation_mwh"] == 0
+
+
+def _tariff_case(tmp_path, name, **financial):
+    path = tmp_path / f"{name}.json"
+    case = {
+        "plant": {
+            "capacity_mw": 1,
+            "efficiency": 1,
+            "start_year": 2025,
+            "lifetime_years": 2,
+            "fixed_opex_gbp": 100,
+        },
+        "scenario": {"hours_in_year": 1, "load_factor": 1},
+        "financial": {
+            "discount_rate": 0.08,
+            "base_year": 2024,
+            "price_base_year": 2024,
+            "discount_rate_basis": "real",
+            **financial,
+        },
+    }
+    path.write_text(json.dumps(case), encoding="utf-8")
+    return str(path)
+
+
+def test_tariff_conventions_reconcile_cost_pv_without_changing_json(tmp_path):
+    runner = CliRunner()
+    real = _tariff_case(tmp_path, "real")
+    nominal = _tariff_case(tmp_path, "nominal", inflation_rate=0.02)
+    csv = tmp_path / "cashflows.csv"
+    args = ["run", real, "--compare", nominal]
+    report = runner.invoke(main, args)
+    assert report.exit_code == 0, report.output
+    output = _plain(report.output)
+    assert "Inflation-linked break-even (£/net MWh, 2024 prices)" in output
+    assert "Flat nominal break-even (£/net MWh, no uplift)" in output
+    assert "Change not shown:" in output
+    assert not any(
+        "Change" in line for line in report.output.splitlines() if "Component" in line
+    )
+    assert "10.1600% (nominal)" in output
+    machine = runner.invoke(main, [*args, "--json", "--csv", str(csv)])
+    assert machine.exit_code == 0, machine.output
+    values = json.loads(machine.stdout)
+    assert values["Base"]["lcoe_gbp_per_mwh"] == pytest.approx(100)
+    assert "tariff_basis" not in values["Base"]
+    assert values["Comparison"]["lcoe_gbp_per_mwh"] == pytest.approx(102.9706889989)
+    assert values["Comparison"]["tariff_basis"] == "flat nominal"
+    assert values["Comparison"]["nominal_discount_rate"] == pytest.approx(0.1016)
+    cashflows = pd.read_csv(csv)
+    for _, ledger in cashflows.groupby("case"):
+        factor = ledger.discount_factor
+        assert (ledger.fixed_opex_gbp * factor).sum() == pytest.approx(178.33, abs=0.01)
+    factor = cashflows.loc[cashflows.case == "Comparison", "discount_factor"]
+    assert (pd.Series([102.0, 104.04]) * factor.reset_index(drop=True)).sum() == (
+        pytest.approx(100 / 1.08 + 100 / 1.08**2)
+    )
+
+
+@pytest.mark.parametrize(
+    ("financial", "show_change"),
+    [
+        ({}, True),
+        ({"price_base_year": 2023}, False),
+        ({"base_year": 2023}, False),
+        ({"price_base_year": None}, False),
+        ({"discount_rate_basis": "nominal"}, False),
+        ({"price_basis_overrides": {"fixed_opex_gbp": "nominal"}}, False),
+    ],
+)
+def test_tariff_comparison_suppresses_both_deltas_when_unlike(
+    tmp_path, financial, show_change
+):
+    base = _tariff_case(tmp_path, "base")
+    comparison = _tariff_case(tmp_path, "comparison", **financial)
+    out = CliRunner().invoke(main, ["run", base, "--compare", comparison])
+    assert out.exit_code == 0, out.output
+    assert ("Change not shown:" not in out.output) == show_change
+    assert (
+        any("Change" in line for line in out.output.splitlines() if "Component" in line)
+        == show_change
+    )
+    assert ("(0.00 £/net MWh)" in _plain(out.output)) == show_change
+
+
+def test_already_nominal_cost_with_distinct_price_and_discount_years(tmp_path):
+    case = _tariff_case(
+        tmp_path,
+        "nominal",
+        inflation_rate=0.02,
+        price_base_year=2023,
+        price_basis="nominal",
+        discount_rate_basis="nominal",
+    )
+    runner = CliRunner()
+    report = runner.invoke(main, ["run", case])
+    assert report.exit_code == 0, report.output
+    output = _plain(report.output)
+    assert "input price base year: 2023" in output
+    assert "discount base year 2024" in output
+    assert "8.0000% (nominal)" in output
+    machine = runner.invoke(main, ["run", case, "--json"])
+    assert machine.exit_code == 0, machine.output
+    assert json.loads(machine.stdout)["Base"]["lcoe_gbp_per_mwh"] == pytest.approx(100)
+
+
+def test_desnz_price_label_and_headline_are_consistent():
+    from pathlib import Path
+
+    case = (
+        Path(__file__).resolve().parents[1]
+        / "samples/desnz/2025/2030-portfolio/gas-ccgt__2030-central.json"
+    )
+    runner = CliRunner()
+    report = runner.invoke(main, ["run", str(case)])
+    assert report.exit_code == 0, report.output
+    assert "Inflation-linked break-even (£/net MWh, 2024 prices)" in _plain(
+        report.output
+    )
+    machine = runner.invoke(main, ["run", str(case), "--json"])
+    assert machine.exit_code == 0, machine.output
+    assert json.loads(machine.stdout)["Base"]["lcoe_gbp_per_mwh"] == pytest.approx(
+        141.2038675831
+    )
