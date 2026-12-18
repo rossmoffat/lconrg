@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 
 from .dated import (
+    InflationAuditRow,
+    Period,
     Timeline,
     build_timeline,
     date_month,
@@ -391,6 +393,7 @@ class LCOEResult:
     annualised_fixed_cost_gbp_per_kw_year: float
     pricing_metadata: PricingMetadata | None = None
     tariffs: BreakEvenTariffs | None = None
+    inflation_audit: tuple[InflationAuditRow, ...] = ()
 
 
 def calendar_year(value: object) -> int:
@@ -848,16 +851,77 @@ def _base_months(
     }
 
 
+def _record_inflation_audit(
+    audit: list[InflationAuditRow],
+    ledger: pd.DataFrame,
+    periods: list[Period],
+    bases: Mapping[str, int | None],
+    levels: Mapping[int, float],
+    factors: Mapping[int, np.ndarray],
+    timeline: Timeline,
+) -> None:
+    columns = [column for column in MONETARY_INPUTS if column in ledger]
+    actuals = timeline.actuals if isinstance(timeline.actuals, Mapping) else {}
+    cutoff = max((month(m) for m in actuals.get("months", {})), default=None)
+    vintage = actuals.get("vintage")
+    anchor = min(levels, default=None)
+
+    def source(point: int) -> str:
+        if cutoff is not None and point <= cutoff:
+            return "actual"
+        if cutoff is None and point == anchor:
+            return "forecast_anchor"
+        return "forecast"
+
+    for i, (period, values) in enumerate(
+        zip(periods, ledger[columns].itertuples(index=False, name=None), strict=True)
+    ):
+        groups: dict[int | None, list[str]] = {}
+        for column, value in zip(columns, values, strict=True):
+            if value != 0:
+                groups.setdefault(bases[MONETARY_INPUTS[column]], []).append(column)
+        end_month = date_month(period.end)
+        for base, cost_lines in groups.items():
+            indexed = base is not None and base in factors
+            audit.append(
+                InflationAuditRow(
+                    period.start.isoformat(),
+                    period.end.isoformat(),
+                    "nominal" if base is None else "real",
+                    month_text(base) if base is not None else None,
+                    month_text(end_month),
+                    levels.get(base) if base is not None and indexed else None,
+                    levels.get(end_month) if indexed else None,
+                    source(base) if base is not None and indexed else None,
+                    source(end_month) if indexed else None,
+                    float(factors[base][i]) if base is not None and indexed else 1.0,
+                    "indexed"
+                    if indexed
+                    else ("nominal_no_uplift" if base is None else "no_cpi_required"),
+                    tuple(cost_lines),
+                    vintage if indexed else None,
+                )
+            )
+
+
 def _apply_dated_prices(
-    ledger: pd.DataFrame, finance: FinancialAssumptions, timeline: Timeline, rate: float
+    ledger: pd.DataFrame,
+    finance: FinancialAssumptions,
+    timeline: Timeline,
+    rate: float,
+    *,
+    audit: list[InflationAuditRow] | None = None,
 ) -> np.ndarray:
-    dates = [financial_period(year, timeline.year_end).end for year in ledger.index]
+    periods = [financial_period(year, timeline.year_end) for year in ledger.index]
+    dates = [period.end for period in periods]
     months = [date_month(day) for day in dates]
     term = np.array([(day - timeline.valuation).days / 365.25 for day in dates])
     with np.errstate(over="ignore", under="ignore"):
         discount = np.power(1 + rate, -term)
     bases = _base_months(ledger, finance)
     valuation_month = date_month(timeline.valuation)
+    levels: dict[int, float] = {}
+    factors: dict[int, np.ndarray] = {}
     if timeline.indexed:
         requested = {valuation_month, timeline.reporting_month, *months}
         requested.update(base for base in bases.values() if base is not None)
@@ -865,9 +929,11 @@ def _apply_dated_prices(
             requested, actuals=timeline.actuals, forecast=timeline.forecast
         )
         price_index = np.array([levels[point] for point in months])
-        for column, name in MONETARY_INPUTS.items():
-            if (base := bases.get(name)) is not None:
-                ledger[column] *= price_index / levels[base]
+        factors = {
+            base: price_index / levels[base]
+            for base in set(bases.values())
+            if base is not None
+        }
         if finance.discount_rate_basis == "real":
             discount *= levels[valuation_month] / price_index
         ledger["index_multiplier"] = price_index / levels[timeline.reporting_month]
@@ -887,12 +953,23 @@ def _apply_dated_prices(
                 )
     if not (np.isfinite(discount) & (discount > 0)).all():
         raise ValueError("The dated discount factors must be positive and finite.")
+    if audit is not None:
+        _record_inflation_audit(
+            audit, ledger, periods, bases, levels, factors, timeline
+        )
+    for column, name in MONETARY_INPUTS.items():
+        if (base := bases.get(name)) is not None and base in factors:
+            ledger[column] *= factors[base]
     ledger["payment_date_ordinal"] = [day.toordinal() for day in dates]
     return discount
 
 
 def _build_ledger(
-    plant: PlantSpec, scenario: Scenario, financial: FinancialAssumptions
+    plant: PlantSpec,
+    scenario: Scenario,
+    financial: FinancialAssumptions,
+    *,
+    audit: list[InflationAuditRow] | None = None,
 ) -> pd.DataFrame:
     inputs = _validate_plant_and_finance(plant, financial)
     start_year, lifetime = inputs.start_year, inputs.lifetime
@@ -936,7 +1013,9 @@ def _build_ledger(
         )
 
     if timeline is not None:
-        discount = _apply_dated_prices(ledger, financial, timeline, inputs.rate)
+        discount = _apply_dated_prices(
+            ledger, financial, timeline, inputs.rate, audit=audit
+        )
     else:
         rate = inputs.rate
         if financial.inflation_rate is not None:
@@ -952,7 +1031,11 @@ def _build_ledger(
 
 
 def calculate_lcoe(
-    plant: PlantSpec, scenario: Scenario, financial: FinancialAssumptions
+    plant: PlantSpec,
+    scenario: Scenario,
+    financial: FinancialAssumptions,
+    *,
+    include_inflation_audit: bool = False,
 ) -> LCOEResult:
     """Calculate levelised costs from annual costs and net generation.
 
@@ -964,6 +1047,9 @@ def calculate_lcoe(
         Operating assumptions and prices for the operating years.
     financial : FinancialAssumptions
         Discounting, inflation and price basis conventions.
+    include_inflation_audit : bool, optional
+        Record each dated CPI factor actually applied to nonzero costs.
+        Requires a dated case; does not change results or the annual ledger.
 
     Returns
     -------
@@ -999,7 +1085,12 @@ def calculate_lcoe(
     80.0
     """
     effective = _source_finance(plant, financial)
-    ledger = _build_ledger(plant, scenario, effective)
+    if include_inflation_audit and effective.dated is None:
+        raise ValueError("Inflation audit requires financial.dated.")
+    audit: list[InflationAuditRow] = []
+    ledger = _build_ledger(
+        plant, scenario, effective, audit=audit if include_inflation_audit else None
+    )
     discount = ledger.discount_factor
     cost_columns = _cost_columns(ledger)
     discounted_costs = ledger[cost_columns].multiply(discount, axis=0).sum()
@@ -1029,6 +1120,7 @@ def calculate_lcoe(
         _annualised_fixed_cost(ledger),
         metadata,
         tariffs,
+        tuple(audit),
     )
 
 

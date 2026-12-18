@@ -266,6 +266,25 @@ The CLI and Python expose provenance through ``pricing_metadata``, and
 cash-flow CSVs include ``payment_date_ordinal`` (Python date ordinal, 1 =
 0001-01-01). Existing undated cases still use the legacy method.
 
+**Audit the CPI uplift by period and cost**
+
+.. code-block:: console
+
+   lconrg run case.json --csv cashflows.csv --inflation-audit-csv inflation-audit.csv
+
+The second CSV is opt-in and requires a dated case. It groups nonzero cost
+lines by period end and effective price base month. It shows the ISO period
+start and payment dates, the two CPI levels and their sources (actual,
+forecast or forecast anchor), the actuals vintage, and the multiplier used.
+Cost-line names match the cash-flow CSV columns. Nominal lines are grouped
+separately with a multiplier of one and no CPI uplift; dated real cases
+without a CPI path identify that no CPI was required. Periods with no costs
+have no audit rows. In a comparison both cases must be dated. The existing
+cash-flow CSV and summary JSON are unchanged.
+
+In Python pass include_inflation_audit=True to calculate_lcoe and read
+result.inflation_audit for the same factors.
+
 **Read both break-even tariffs**
 
 Source-aware cases with an inflation curve return both tariffs from one
