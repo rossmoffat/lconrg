@@ -23,6 +23,8 @@ def price_basis(case: ValidCase) -> str | None:
     finance = case.effective_inputs.financial
     if finance.inflation_rate is not None:
         return "Flat nominal GBP per net MWh"
+    if (metadata := case.result.pricing_metadata) is not None:
+        return f"Real {metadata.reporting_price_base_year} GBP per net MWh"
     if (year := constant_money_year(finance)) is not None:
         return f"Real {year} GBP per net MWh"
     return None
@@ -30,7 +32,18 @@ def price_basis(case: ValidCase) -> str | None:
 
 def nominal_rate(case: ValidCase) -> float:
     """Return the nominal rate where the engine performs basis conversion."""
-    finance = case.effective_inputs.financial
+    if (metadata := case.result.pricing_metadata) is not None:
+        return metadata.applied_discount_rate
+    inputs = case.effective_inputs
+    finance = inputs.financial
+    if inputs.plant.discount_rate is not None and not finance.use_common_discount_rate:
+        rate = inputs.plant.discount_rate
+        if (
+            inputs.plant.discount_rate_basis == "real"
+            and finance.inflation_rate is not None
+        ):
+            return (1 + rate) * (1 + finance.inflation_rate) - 1
+        return rate
     if finance.discount_rate_basis == "real" and finance.inflation_rate is not None:
         return (1 + finance.discount_rate) * (1 + finance.inflation_rate) - 1
     return finance.discount_rate
@@ -44,5 +57,9 @@ def comparable(first: ValidCase, second: ValidCase) -> bool:
         (basis := price_basis(first)) is not None
         and basis == price_basis(second)
         and date_a.base_year == date_b.base_year
-        and date_a.price_base_year == date_b.price_base_year
+        and (
+            date_a.reporting_price_base_year is not None
+            or date_b.reporting_price_base_year is not None
+            or date_a.price_base_year == date_b.price_base_year
+        )
     )

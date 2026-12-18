@@ -163,6 +163,53 @@ using either the real or the nominal (10.16%) rate, but the discounted
 revenue per £1 of tariff differs. Neither lifetime tariff on its own prices
 a shorter contract.
 
+**Keep plant, market and portfolio assumptions separate**
+
+Set ``financial.reporting_price_base_year`` to opt in to source-specific
+pricing. For example, merge these fields into the corresponding sections:
+
+.. code-block:: json
+
+   {
+     "plant": {
+       "price_basis": "real",
+       "price_base_year": 2022,
+       "price_base_year_overrides": {"fixed_opex_gbp": 2023},
+       "discount_rate": 0.08,
+       "discount_rate_basis": "real"
+     },
+     "financial": {
+       "base_year": 2024,
+       "price_base_year": 2021,
+       "reporting_price_base_year": 2024,
+       "discount_rate": 0.06,
+       "discount_rate_basis": "real",
+       "inflation_rate": 0.02
+     }
+   }
+
+If the attached market CSV specifies real 2020 prices, that applies only to
+its supplied price columns. The plant's 2022 prices apply to its costs
+except fixed O&M, which uses 2023. Other inline prices can use the financial
+fallback year (2021 here). Set ``plant.price_basis_overrides`` for individual
+plant costs already in nominal pounds. Do not specify a price year for a
+nominal market curve; its rows are already expressed in their own year's
+pounds.
+
+All cases discount to ``financial.base_year``. The 8% real plant hurdle takes
+precedence unless you explicitly choose a common benchmark, using
+``financial.use_common_discount_rate: true`` with the shared rate and its
+real/nominal convention. A full JSON case with a plant hurdle may omit the
+shared rate if common benchmarking is off.
+
+With inflation off, every contributing cost must already be real in the
+specified reporting year. No rebasing is guessed. With inflation on, each
+real cost is escalated from its own base year and the result is a flat
+nominal tariff, not a price expressed in the reporting year's pounds.
+The CLI's JSON and Python result expose ``pricing_metadata`` in this mode.
+Older case files without source-specific pricing retain their existing
+behaviour, including legacy validation of CSV and case price dates.
+
 **Use the same forecast from Python**
 
 Read the complete case with :func:`~lconrg.load_case`:

@@ -77,6 +77,20 @@ class MarketProfile:
             the forecast, or a common real price base year is ambiguous.
         """
         overrides = _price_basis_overrides(financial)
+        if financial.reporting_price_base_year is not None:
+            years = dict(financial.price_base_year_overrides)
+            for name in self.prices:
+                overrides[name] = self.price_basis
+                if self.price_base_year is None:
+                    years.pop(name, None)
+                else:
+                    years[name] = self.price_base_year
+            return replace(scenario, **self.prices), replace(
+                financial,
+                price_basis_overrides=overrides,
+                price_base_year_overrides=years,
+            )
+
         for field in self.prices:
             if field in overrides and overrides[field] != self.price_basis:
                 raise ValueError(

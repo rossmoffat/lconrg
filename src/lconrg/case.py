@@ -60,8 +60,10 @@ def _plant_from_data(data: dict[str, Any]) -> PlantSpec:
     for field in LIFECYCLE_COSTS:
         if field in data and not isinstance(data[field], dict):
             raise ValueError(f"{field} must be a year-to-amount object.")
-    _year_keys(data)
-    plant = PlantSpec(**data)
+    profile_keys = {"price_basis_overrides", "price_base_year_overrides"}
+    profiles = {name: value for name, value in data.items() if name not in profile_keys}
+    _year_keys(profiles)
+    plant = PlantSpec(**(data | profiles))
     if not isinstance(plant.capital_cost_gbp, dict):
         raise ValueError("capital_cost_gbp must map years to amounts.")
     return plant
@@ -117,7 +119,17 @@ def parse_case(
     plant = _plant_from_data(data["plant"])
     _year_keys(inputs)
     scenario = Scenario(**inputs)
-    financial = FinancialAssumptions(**data["financial"])
+    financial_inputs = data["financial"]
+    if (
+        "discount_rate" not in financial_inputs
+        and plant.discount_rate is not None
+        and not financial_inputs.get("use_common_discount_rate", False)
+    ):
+        financial_inputs = {
+            **financial_inputs,
+            "discount_rate": plant.discount_rate,
+        }
+    financial = FinancialAssumptions(**financial_inputs)
     if reference is not None:
         if read_market is None:
             raise ValueError("market_data_csv requires an explicit market resolver.")
