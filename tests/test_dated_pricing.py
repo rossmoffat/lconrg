@@ -304,9 +304,7 @@ def test_inflation_audit_csv_reconciles_effective_months(tmp_path):
         (0.02, "indexed", "forecast_anchor"),
     ],
 )
-def test_forecast_only_audit_and_no_cpi(
-    forecast, treatment, base_source
-):
+def test_forecast_only_audit_and_no_cpi(forecast, treatment, base_source):
     payload = settings(inflation_forecast=forecast)
     case = parse_case(json.dumps(payload))
     priced = calculate_lcoe(
