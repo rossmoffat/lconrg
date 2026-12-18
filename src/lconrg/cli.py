@@ -339,6 +339,9 @@ def _write_inflation_audit(path: Path, results: dict[str, LCOEResult]) -> None:
                 for row in result.inflation_audit:
                     values = asdict(row)
                     values["cost_lines"] = "; ".join(row.cost_lines)
+                    vintage = row.actuals_vintage
+                    if vintage and vintage.lstrip().startswith(("=", "+", "-", "@")):
+                        values["actuals_vintage"] = "'" + vintage
                     writer.writerow({"case": name, **values})
     except OSError as exc:
         raise click.ClickException(

@@ -332,3 +332,35 @@ def test_inflation_audit_requires_dated_case_and_distinct_paths(tmp_path):
     assert cmd.exit_code != 0
     assert "Use distinct cashflow and inflation audit paths" in cmd.output
     assert not audit.exists()
+
+
+@pytest.mark.parametrize(
+    ("vintage", "expected"),
+    [
+        ("=1+1", "'=1+1"),
+        ("+1+1", "'+1+1"),
+        ("-1+1", "'-1+1"),
+        ("@SUM(A1)", "'@SUM(A1)"),
+        ("  =1+1", "'  =1+1"),
+        ("2024-02-14", "2024-02-14"),
+    ],
+)
+def test_inflation_audit_csv_escapes_formulas(tmp_path, vintage, expected):
+    payload = settings(
+        inflation_actuals={**actuals(), "vintage": vintage},
+        inflation_forecast=0.02,
+    )
+    case_path = tmp_path / "case.json"
+    audit_path = tmp_path / "audit.csv"
+    case_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    result = CliRunner().invoke(
+        main, ["run", str(case_path), "--inflation-audit-csv", str(audit_path)]
+    )
+    assert result.exit_code == 0, result.output
+
+    with audit_path.open(newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+
+    assert rows
+    assert all(row["actuals_vintage"] == expected for row in rows)
