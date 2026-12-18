@@ -171,3 +171,40 @@ def test_selected_metric_controls_table_grid_and_inspection():
     assert not any("SRMC delivery period" in cap.value for cap in app.caption)
     assert app.metric[0].value.endswith("/kW/year")
     assert any("working Annualised fixed cost" in cap.value for cap in app.caption)
+
+
+def test_matrix_can_select_each_tariff_without_ranking_an_unpriced_case():
+    script = _SCRIPT.replace(
+        'if "book" not in st.session_state:',
+        """
+from dataclasses import replace
+from lconrg import Case
+from lconrg_app.portfolio import Portfolio
+
+def with_tariff_pair():
+    base = example_portfolio(include_basis_fixture=True)
+    inputs = {key: base.case_for(key) for key in base.keys()}
+    case = inputs[STARTING_PAIR]
+    inputs[STARTING_PAIR] = Case(
+        case.plant, case.scenario,
+        replace(case.financial, reporting_price_base_year=2024, inflation_rate=0.02),
+    )
+    return Portfolio(inputs)
+
+if "book" not in st.session_state:""",
+    ).replace(
+        "        example_portfolio(include_basis_fixture=True),",
+        "        with_tariff_pair(),",
+    )
+    app = AppTest.from_string(script).run()
+    metric = app.radio(key="studio_matrix_focus_metric")
+    metric.set_value("Inflation-linked tariff").run()
+    assert not app.exception
+    assert app.metric[0].label == "Inflation-linked tariff"
+    indexed = app.metric[0].value
+    assert any("No confirmed pair for this case" in value for value in _text(app))
+    metric = app.radio(key="studio_matrix_focus_metric")
+    metric.set_value("Flat nominal tariff").run()
+    assert not app.exception
+    assert app.metric[0].label == "Flat nominal tariff"
+    assert app.metric[0].value != indexed

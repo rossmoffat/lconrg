@@ -68,6 +68,7 @@ def _evaluate(case: Case, name: str) -> LCOEResult:
 def _summary(result: LCOEResult) -> dict:
     return {
         "lcoe_gbp_per_mwh": result.lcoe_gbp_per_mwh,
+        **({"tariffs": asdict(result.tariffs)} if result.tariffs is not None else {}),
         **(
             {"pricing_metadata": asdict(result.pricing_metadata)}
             if result.pricing_metadata is not None
@@ -225,6 +226,7 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
             style="dim",
         )
         _show_input_prices(console, label, result)
+        _show_tariff_pair(console, label, result)
         if financial.dated is not None:
             console.print(
                 f"{label} valuation date: {_valuation(cases[label])}", style="dim"
@@ -247,6 +249,19 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
                 "and reduce the LCOE.",
                 style="dim",
             )
+
+
+def _show_tariff_pair(console: Console, label: str, result: LCOEResult) -> None:
+    if (tariffs := result.tariffs) is not None:
+        console.print(
+            f"{label} inflation-linked break-even: "
+            f"£{tariffs.inflation_linked_gbp_per_mwh:,.2f}/net MWh "
+            f"({tariffs.reporting_price_date} prices)."
+        )
+        console.print(
+            f"{label} flat nominal break-even: "
+            f"£{tariffs.flat_nominal_gbp_per_mwh:,.2f}/net MWh (no uplift)."
+        )
 
 
 def _show_input_prices(console: Console, label: str, result: LCOEResult) -> None:

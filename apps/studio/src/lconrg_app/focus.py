@@ -663,12 +663,27 @@ def _context(active: ValidCase) -> None:
         else f"{min(loads):.1%}–{max(loads):.1%}"
     )
     end_year = plant.start_year + plant.lifetime_years - 1
+    metadata = active.result.pricing_metadata
+    rate_basis = ""
+    discount_base = str(finance.base_year)
+    if metadata is not None and metadata.valuation_date is not None:
+        rate_basis = f"{metadata.discount_rate_basis} "
+        discount_base = metadata.valuation_date
     st.caption(
         f"{plant.capacity_mw:,.0f} MW net · {plant.efficiency:.1%} HHV · "
         f"{load_label} load · {plant.start_year}–{end_year} · "
-        f"{nominal_rate(active):.2%} discount rate · discount base {finance.base_year} "
+        f"{nominal_rate(active):.2%} {rate_basis}discount rate · "
+        f"discount base {discount_base} "
         f"· {price_basis(active) or 'Monetary basis unconfirmed'}."
     )
+
+    if (pair := active.result.tariffs) is not None:
+        st.caption(
+            "Break-even · flat nominal "
+            f"£{pair.flat_nominal_gbp_per_mwh:,.2f}/net MWh · "
+            f"inflation-linked £{pair.inflation_linked_gbp_per_mwh:,.2f}/net MWh "
+            f"({pair.reporting_price_date} prices)."
+        )
 
 
 def _pin_active(active: CaseEvaluation, revision: int) -> None:
