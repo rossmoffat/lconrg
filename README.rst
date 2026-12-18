@@ -97,9 +97,6 @@ Negative fuel, carbon and CO₂ transport and storage prices are accepted,
 because they occur in some markets, and can give a negative LCOE. The CLI
 shows a note when a case uses one.
 
-The legacy ``Plant`` class is deprecated; see `Legacy Plant API
-(deprecated)`_ for how to migrate.
-
 Development
 -----------
 
@@ -208,64 +205,6 @@ Government sample data
 The repository includes `UK electricity generation cost samples <https://github.com/rossmoffat/lconrg/blob/master/samples/desnz/README.md>`_
 from the 2020, 2023 and 2025 editions, with runnable JSON cases, CSV data
 and source references. Use the sample guide for CLI and Python examples.
-
-Legacy Plant API (deprecated)
------------------------------
-
-``lconrg.lconrg.Plant`` and ``present_value_factor`` are deprecated and emit a
-``DeprecationWarning``. They will be removed in a future major release.
-Existing callers can use ``Plant.calculate_scenario`` to reuse their plant
-inputs while they migrate. To move to the scenario API, convert kGBP inputs
-to GBP and the dates to years:
-
-.. code-block:: python
-
-   # Before
-   plant = Plant(
-       fuel="gas", hhv_eff=0.55, availability=0.91,
-       cod_date=date(2030, 1, 1), lifetime=25, net_capacity_mw=700,
-       capital_cost={date(2028, 1, 1): 200_000, date(2029, 1, 1): 280_000},
-       fixed_opex_kgbp=12_000, variable_opex_gbp_hr=350,
-       cost_base_date=date(2029, 1, 1), discount_rate=0.08,
-       fuel_carbon_intensity=0.185, carbon_capture_rate=0.0,
-   )
-   lcoe = plant.calculate_lcoe(0.60, 24.0, 65.0, 10.0).lcoe_gbp_mwh
-
-   # After
-   result = calculate_lcoe(
-       PlantSpec(
-           capacity_mw=700, efficiency=0.55, start_year=2030,
-           lifetime_years=25, availability=0.91,
-           capital_cost_gbp={2028: 200_000_000, 2029: 280_000_000},
-           fixed_opex_gbp=12_000_000, variable_opex_gbp_per_hour=350,
-           fuel_carbon_intensity_t_per_mwh=0.185,
-       ),
-       Scenario(
-           load_factor=0.60, fuel_price_gbp_per_mwh=24.0,
-           carbon_price_gbp_per_tonne=65.0,
-           co2_transport_storage_gbp_per_tonne=10.0,
-       ),
-       FinancialAssumptions(base_year=2029, discount_rate=0.08),
-   )
-   lcoe = result.lcoe_gbp_per_mwh
-
-The legacy methods share the scenario calculation, as follows:
-
-=======================  ===================================================
-Legacy input or output   Shared calculation behaviour
-=======================  ===================================================
-Scalar assumptions       Applied to every operating year
-Dated NumPy pair         Aligned by year. A dated scalar remains a constant
-pandas price Series      Trimmed to operating years, then aligned by year
-Capital cost mapping     Sparse spend dates retained, with kGBP input
-Cashflow DataFrame       Old column names, dated index, kGBP costs and GWh
-LCOE named tuple         Old fields, with GBP/MWh and GBP/kW-year results
-=======================  ===================================================
-
-Missing or duplicate operating years raise a validation error. All cashflow
-years are discounted, including spend before the discount base year. Custom
-hours affect the whole calculation. Annual LCOE is undefined when there is
-no generation. These corrections can change legacy results.
 
 Price basis and inflation
 -------------------------

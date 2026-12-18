@@ -15,8 +15,6 @@ only when a change to results has been agreed.
 
 import json
 import math
-import warnings
-from datetime import date
 
 import pandas as pd
 import pytest
@@ -24,7 +22,6 @@ from click.testing import CliRunner
 
 from lconrg import FinancialAssumptions, PlantSpec, Scenario, calculate_lcoe
 from lconrg.cli import _example, main
-from lconrg.lconrg import Plant
 
 REL = 1e-9
 ANNUAL_SAMPLE_YEARS = (0, 1, -1)
@@ -132,34 +129,37 @@ def _sparse_capital():
     return plant, scenario, FinancialAssumptions(base_year=2030, discount_rate=0.06)
 
 
+def _gas_with_capture_and_hourly_opex():
+    # Retains the inputs and comparable goldens of the retired adapter.
+    plant = PlantSpec(
+        capacity_mw=700,
+        efficiency=0.55,
+        start_year=2022,
+        lifetime_years=5,
+        availability=0.91,
+        capital_cost_gbp={2020: 100e6, 2021: 100e6},
+        fixed_opex_gbp=5e6,
+        variable_opex_gbp_per_hour=20,
+        fuel_carbon_intensity_t_per_mwh=0.185,
+        carbon_capture_rate=0.95,
+    )
+    scenario = Scenario(
+        load_factor=0.6,
+        fuel_price_gbp_per_mwh=25,
+        carbon_price_gbp_per_tonne=70,
+        co2_transport_storage_gbp_per_tonne=15,
+    )
+    return plant, scenario, FinancialAssumptions(base_year=2022, discount_rate=0.1)
+
+
 SCENARIO_CASES = {
     "cli_example": _cli_example,
     "annual_profiles": _annual_profiles,
     "inflation": _inflation,
     "whole_life": _whole_life,
     "sparse_capital": _sparse_capital,
+    "gas_with_capture_and_hourly_opex": _gas_with_capture_and_hourly_opex,
 }
-
-
-def _legacy_plant():
-    return Plant(
-        fuel="gas",
-        hhv_eff=0.55,
-        availability=0.91,
-        cod_date=date(2022, 1, 1),
-        lifetime=5,
-        net_capacity_mw=700,
-        capital_cost={date(2020, 1, 1): 100000, date(2021, 1, 1): 100000},
-        fixed_opex_kgbp=5000.0,
-        variable_opex_gbp_hr=20.0,
-        cost_base_date=date(2022, 1, 1),
-        discount_rate=0.1,
-        fuel_carbon_intensity=0.185,
-        carbon_capture_rate=0.95,
-    )
-
-
-LEGACY_ARGS = (0.6, 25.0, 70.0, 15.0)
 
 
 def _scenario_values(name):
@@ -178,18 +178,6 @@ def _scenario_values(name):
         values[f"breakdown.{key}"] = value
     for position in ANNUAL_SAMPLE_YEARS:
         values[f"annual.{annual.index[position]}"] = annual.iloc[position]
-    return {key: float(value) for key, value in values.items()}
-
-
-def _legacy_values():
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        plant = _legacy_plant()
-        result = plant.calculate_lcoe(*LEGACY_ARGS)
-        annual = plant.calculate_annual_lcoe(*LEGACY_ARGS).dropna()
-    values = {f"lcoe.{key}": value for key, value in result._asdict().items()}
-    for position in ANNUAL_SAMPLE_YEARS:
-        values[f"annual.{annual.index[position].year}"] = annual.iloc[position]
     return {key: float(value) for key, value in values.items()}
 
 
@@ -282,25 +270,17 @@ EXPECTED = {
         "annual.2033": 147.47742750617553,
         "annual.2043": 147.47742750617553,
     },
-    "legacy_plant": {
-        "lcoe.lcoe_gbp_mwh": 69.49304936300548,
-        "lcoe.srmc_gbp_mwh": 51.45357142857143,
-        "lcoe.lrmc_gbp_mwh": 18.039477934434068,
-        "lcoe.capital_gbp_mwh": 16.546081137710463,
-        "lcoe.fixed_opex_gbp_mwh": 1.4933967967236068,
-        "lcoe.variable_opex_gbp_mwh": 0.028571428571428564,
-        "lcoe.fuel_gbp_mwh": 45.45454545454545,
-        "lcoe.carbon_emissions_gbp_mwh": 1.177272727272728,
-        "lcoe.carbon_storage_gbp_mwh": 4.793181818181817,
-        "lcoe.lcoe_gbp_kw": 332.38247538128076,
-        "lcoe.srmc_gbp_kw": 246.100374,
-        "lcoe.lrmc_gbp_kw": 86.28210138128077,
-        "lcoe.capital_gbp_kw": 79.13924423842363,
-        "lcoe.fixed_opex_gbp_kw": 7.142857142857142,
-        "lcoe.variable_opex_gbp_kw": 0.13665599999999997,
-        "lcoe.fuel_gbp_kw": 217.40727272727273,
-        "lcoe.carbon_emissions_gbp_kw": 5.630848363636367,
-        "lcoe.carbon_storage_gbp_kw": 22.925596909090903,
+    "gas_with_capture_and_hourly_opex": {
+        "lcoe_gbp_per_mwh": 69.49304936300548,
+        "annualised_fixed_cost_gbp_per_kw_year": 86.28210138128077,
+        "discounted_cost_gbp": 970193139.3451128,
+        "discounted_generation_mwh": 13961009.744689569,
+        "breakdown.capital_gbp": 16.546081137710463,
+        "breakdown.fixed_opex_gbp": 1.4933967967236068,
+        "breakdown.variable_opex_gbp": 0.028571428571428564,
+        "breakdown.fuel_gbp": 45.45454545454545,
+        "breakdown.carbon_emissions_gbp": 1.177272727272728,
+        "breakdown.carbon_transport_storage_gbp": 4.793181818181817,
         "annual.2022": 69.4930493630055,
         "annual.2023": 69.4930493630055,
         "annual.2026": 69.4930493630055,
@@ -332,14 +312,6 @@ def test_scenario_results_match_golden_values(name):
         assert actual[key] == pytest.approx(value, rel=REL, abs=1e-12), key
 
 
-def test_legacy_plant_results_match_golden_values():
-    actual = _legacy_values()
-    expected = EXPECTED["legacy_plant"]
-    assert actual.keys() == expected.keys()
-    for key, value in expected.items():
-        assert actual[key] == pytest.approx(value, rel=REL, abs=1e-12), key
-
-
 def test_cli_json_output_matches_golden_values(tmp_path):
     actual = _cli_json(tmp_path)
     expected = EXPECTED["cli_json"]
@@ -362,7 +334,6 @@ def _generate():  # pragma: no cover
     from pathlib import Path
 
     expected = {name: _scenario_values(name) for name in SCENARIO_CASES}
-    expected["legacy_plant"] = _legacy_values()
     with tempfile.TemporaryDirectory() as directory:
         expected["cli_json"] = _cli_json(Path(directory))
     assert all(
@@ -373,6 +344,77 @@ def _generate():  # pragma: no cover
         if isinstance(value, float)
     )
     return expected
+
+
+def test_cashflow_components_with_shaped_load_and_prices():
+    plant = PlantSpec(
+        capacity_mw=700,
+        efficiency=0.55,
+        start_year=2022,
+        lifetime_years=3,
+        availability=0.91,
+        capital_cost_gbp={2020: 100e6, 2021: 100e6},
+        fixed_opex_gbp=5e6,
+        variable_opex_gbp_per_hour=20,
+        fuel_carbon_intensity_t_per_mwh=0.185,
+        carbon_capture_rate=0.95,
+    )
+    scenario = Scenario(
+        load_factor={2022: 0.5, 2023: 0.6, 2024: 0.7},
+        fuel_price_gbp_per_mwh={2022: 20.0, 2023: 22.0, 2024: 24.0},
+        carbon_price_gbp_per_tonne={2022: 10.0, 2023: 12.0, 2024: 14.0},
+        co2_transport_storage_gbp_per_tonne=5.0,
+    )
+    result = calculate_lcoe(plant, scenario, FinancialAssumptions(2022, 0.1))
+    ledger = result.annual_cashflows
+    assert ledger.index.tolist() == [2020, 2021, 2022, 2023, 2024]
+    assert ledger.capital_gbp.tolist() == [100e6, 100e6, 0, 0, 0]
+    assert ledger.loc[2020:2021, "generation_mwh"].tolist() == [0, 0]
+    expected = {
+        "generation_mwh": [2790060, 3348072, 3906084],
+        "fixed_opex_gbp": [5e6, 5e6, 5e6],
+        "variable_opex_gbp": [79716, 95659.2, 111602.4],
+        "fuel_gbp": [101456727.273, 133922880, 170447301.818],
+        "carbon_emissions_gbp": [469237.364, 675701.804, 919705.233],
+        "carbon_transport_storage_gbp": [4457754.955, 5349305.945, 6240856.936],
+    }
+    for column, values in expected.items():
+        assert ledger.loc[2022:, column].tolist() == pytest.approx(values, rel=REL)
+
+
+def test_annualised_capacity_cost_with_pre_operation_capex():
+    plant = PlantSpec(
+        capacity_mw=300,
+        efficiency=0.33,
+        start_year=2024,
+        lifetime_years=25,
+        availability=0.91,
+        capital_cost_gbp={2021: 80e6, 2022: 80e6},
+        fixed_opex_gbp=16e6,
+        variable_opex_gbp_per_hour=750,
+    )
+    result = calculate_lcoe(plant, Scenario(0.5), FinancialAssumptions(2021, 0.08))
+    assert result.annualised_fixed_cost_gbp_per_kw_year == pytest.approx(
+        109.45066913662433, rel=REL
+    )
+
+
+def test_cli_json_still_accepts_hourly_variable_opex(tmp_path):
+    runner = CliRunner()
+    payload = json.loads(runner.invoke(main, ["example"]).stdout)
+    del payload["plant"]["variable_opex_gbp_per_mwh"]
+    payload["plant"]["variable_opex_gbp_per_hour"] = 350
+    case = tmp_path / "hourly-opex.json"
+    case.write_text(json.dumps(payload), encoding="utf-8")
+
+    output = runner.invoke(main, ["run", str(case), "--json"])
+    assert output.exit_code == 0, output.output
+    actual = json.loads(output.stdout)["Base"]
+    expected = EXPECTED["cli_json"]["Base"]
+    assert actual["lcoe_gbp_per_mwh"] == pytest.approx(expected["lcoe_gbp_per_mwh"])
+    assert actual["cost_breakdown_gbp_per_mwh"] == pytest.approx(
+        expected["cost_breakdown_gbp_per_mwh"]
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover
