@@ -1,7 +1,7 @@
 """Calculate levelised costs from a single annual cashflow ledger."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from numbers import Integral, Real
 from typing import NamedTuple
@@ -114,6 +114,14 @@ class PlantSpec:
         Nonnegative residual values in GBP by year. Enter a positive amount
         for a credit; the ledger records it with a negative cost sign.
 
+    price_basis, price_base_year : str or int, optional
+        Defaults for monetary inputs entered on this plant. Use the shared
+        reporting price year to opt in to source-specific pricing.
+    price_basis_overrides, price_base_year_overrides : mapping, optional
+        Plant cost input names mapped to their own basis or base year.
+    discount_rate, discount_rate_basis : float or str, optional
+        Plant hurdle and its real/nominal convention. Supply both together.
+
     Notes
     -----
     See :class:`Scenario` for operating profile rules, which also apply to
@@ -136,6 +144,12 @@ class PlantSpec:
     major_maintenance_gbp: YearMapping = field(default_factory=dict)
     decommissioning_gbp: YearMapping = field(default_factory=dict)
     residual_value_gbp: YearMapping = field(default_factory=dict)
+    price_basis: str | None = None
+    price_base_year: int | None = None
+    price_basis_overrides: Mapping[str, str] = field(default_factory=dict)
+    price_base_year_overrides: Mapping[str, int] = field(default_factory=dict)
+    discount_rate: float | None = None
+    discount_rate_basis: str | None = None
 
 
 @dataclass(frozen=True)
@@ -258,6 +272,15 @@ class FinancialAssumptions:
         converted using ``(1 + real_rate) * (1 + inflation_rate) - 1``.
         A nominal rate is used as supplied.
 
+    reporting_price_base_year : int or None, optional
+        Opt in to source-specific input prices. With inflation off this is
+        the required common purchasing-power year of contributing costs.
+        A flat nominal result has no single output price year.
+    price_base_year_overrides : mapping, optional
+        Per-input base years, including real market price bases from CSV.
+    use_common_discount_rate : bool, optional
+        Use the shared hurdle and convention instead of a plant's hurdle.
+
     Notes
     -----
     With inflation enabled, lifetime LCOE is the constant nominal price in
@@ -273,6 +296,27 @@ class FinancialAssumptions:
     price_basis: str = "real"
     price_basis_overrides: Mapping[str, str] = field(default_factory=dict)
     discount_rate_basis: str = "nominal"
+    reporting_price_base_year: int | None = None
+    price_base_year_overrides: Mapping[str, int] = field(default_factory=dict)
+    use_common_discount_rate: bool = False
+
+
+@dataclass(frozen=True)
+class PricingMetadata:
+    """Effective annual valuation assumptions for a source-aware case.
+
+    Input prices retain their own bases. The reporting year is separate
+    from the valuation year and does not relabel a flat nominal result.
+    """
+
+    valuation_year: int
+    reporting_price_base_year: int
+    tariff_basis: str
+    applied_discount_rate: float
+    discount_rate_basis: str
+    discount_rate_source: str
+    input_price_bases: Mapping[str, str]
+    input_price_base_years: Mapping[str, int | None]
 
 
 @dataclass(frozen=True)
@@ -310,6 +354,7 @@ class LCOEResult:
     annual_cashflows: pd.DataFrame
     annual_lcoe_gbp_per_mwh: pd.Series
     annualised_fixed_cost_gbp_per_kw_year: float
+    pricing_metadata: PricingMetadata | None = None
 
 
 def calendar_year(value: object) -> int:
@@ -526,6 +571,138 @@ def _price_basis_overrides(financial: FinancialAssumptions) -> dict[str, str]:
     return overrides
 
 
+_PLANT_PRICES = set(MONETARY_INPUTS.values()) - set(PRICE_FIELDS)
+_LEGACY_VARIABLE = "variable_opex_gbp_per_hour"
+
+
+def _price_year(value: object, label: str) -> int:
+    if not isinstance(value, Integral) or isinstance(value, bool):
+        raise ValueError(f"{label} must be an integer year.")
+    year = int(value)
+    if not MIN_YEAR <= year <= MAX_YEAR:
+        raise ValueError(f"{label} must be between {MIN_YEAR} and {MAX_YEAR}.")
+    return year
+
+
+def _plant_override(name: str, values: Mapping) -> dict:
+    allowed = _PLANT_PRICES | {_LEGACY_VARIABLE}
+    if not isinstance(values, Mapping) or values.keys() - allowed:
+        raise ValueError(f"plant.{name} must map plant cost inputs only.")
+    resolved = dict(values)
+    if _LEGACY_VARIABLE in resolved:
+        resolved.setdefault("variable_opex_gbp_per_mwh", resolved.pop(_LEGACY_VARIABLE))
+    return resolved
+
+
+def _effective_rate(
+    plant: PlantSpec, financial: FinancialAssumptions
+) -> FinancialAssumptions:
+    if type(financial.use_common_discount_rate) is not bool:
+        raise ValueError("use_common_discount_rate must be true or false.")
+    if plant.discount_rate is None and plant.discount_rate_basis is None:
+        return financial
+    if plant.discount_rate is None or plant.discount_rate_basis not in (
+        "real",
+        "nominal",
+    ):
+        raise ValueError("Supply plant.discount_rate and its real or nominal basis.")
+    if financial.use_common_discount_rate:
+        return financial
+    return replace(
+        financial,
+        discount_rate=plant.discount_rate,
+        discount_rate_basis=plant.discount_rate_basis,
+    )
+
+
+def _source_finance(
+    plant: PlantSpec, financial: FinancialAssumptions
+) -> FinancialAssumptions:
+    finance = _effective_rate(plant, financial)
+    changes_prices = (
+        plant.price_basis is not None
+        or plant.price_base_year is not None
+        or plant.price_basis_overrides
+        or plant.price_base_year_overrides
+        or finance.price_base_year_overrides
+    )
+    if finance.reporting_price_base_year is None:
+        if changes_prices:
+            raise ValueError("Set financial.reporting_price_base_year for input bases.")
+        return finance
+    _price_year(
+        finance.reporting_price_base_year, "financial.reporting_price_base_year"
+    )
+    bases = _price_basis_overrides(finance)
+    years = dict(finance.price_base_year_overrides)
+    if years.keys() - set(MONETARY_INPUTS.values()):
+        raise ValueError("financial.price_base_year_overrides has unknown cost inputs.")
+    if plant.price_basis is not None:
+        bases.update(dict.fromkeys(_PLANT_PRICES, plant.price_basis))
+    if plant.price_base_year is not None:
+        years.update(dict.fromkeys(_PLANT_PRICES, plant.price_base_year))
+    bases.update(_plant_override("price_basis_overrides", plant.price_basis_overrides))
+    years.update(
+        _plant_override("price_base_year_overrides", plant.price_base_year_overrides)
+    )
+    for name, year in years.items():
+        _price_year(year, f"{name} price base year")
+    if finance.price_base_year is not None:
+        _price_year(finance.price_base_year, "financial.price_base_year")
+    updated = replace(
+        finance, price_basis_overrides=bases, price_base_year_overrides=years
+    )
+    _price_basis_overrides(updated)
+    return updated
+
+
+def _source_input_bases(
+    ledger: pd.DataFrame, financial: FinancialAssumptions
+) -> tuple[dict[str, str], dict[str, int | None]]:
+    overrides = financial.price_basis_overrides
+    bases = {}
+    years = {}
+    for column, name in MONETARY_INPUTS.items():
+        if column not in ledger:
+            continue
+        basis = overrides.get(name, financial.price_basis)
+        base = financial.price_base_year_overrides.get(name, financial.price_base_year)
+        if basis == "real" and base is None and ledger[column].ne(0).any():
+            raise ValueError(f"Set a price base year for real input {name}.")
+        bases[name] = basis
+        years[name] = base if basis == "real" else None
+    return bases, years
+
+
+def _check_real_sources(ledger: pd.DataFrame, financial: FinancialAssumptions) -> None:
+    bases, years = _source_input_bases(ledger, financial)
+    if financial.discount_rate_basis != "real":
+        raise ValueError("Source-aware real results require a real discount rate.")
+    for column, name in MONETARY_INPUTS.items():
+        if (
+            name in bases
+            and ledger[column].ne(0).any()
+            and (
+                bases[name] != "real"
+                or years[name] != financial.reporting_price_base_year
+            )
+        ):
+            raise ValueError(
+                f"{name} does not match the real reporting price base year. "
+                "Supply inflation or rebase the input."
+            )
+
+
+def _price_factors(
+    ledger: pd.DataFrame, inflation: float, price_year: int
+) -> np.ndarray:
+    with np.errstate(over="ignore", under="ignore"):
+        escalation = np.power(1 + inflation, ledger.index.to_numpy() - price_year)
+    if not (np.isfinite(escalation) & (escalation > 0)).all():
+        raise ValueError("The inflation rate and years produce invalid price factors.")
+    return escalation
+
+
 def _apply_inflation(
     ledger: pd.DataFrame,
     financial: FinancialAssumptions,
@@ -536,20 +713,24 @@ def _apply_inflation(
     inflation = _number(inflation_rate, "Inflation rate")
     if inflation <= -1:
         raise ValueError("Inflation rate must be greater than -100%.")
-    if financial.price_base_year is None:
-        raise ValueError("Set the price base year when enabling inflation.")
-    price_year = calendar_year(financial.price_base_year)
-    overrides = _price_basis_overrides(financial)
-    with np.errstate(over="ignore", under="ignore"):
-        escalation = np.power(1 + inflation, ledger.index.to_numpy() - price_year)
-    if not (np.isfinite(escalation) & (escalation > 0)).all():
-        raise ValueError("The inflation rate and years produce invalid price factors.")
-    for column, input_name in MONETARY_INPUTS.items():
-        if (
-            column in ledger
-            and overrides.get(input_name, financial.price_basis) == "real"
-        ):
-            ledger[column] = ledger[column] * escalation
+    if financial.reporting_price_base_year is None:
+        if financial.price_base_year is None:
+            raise ValueError("Set the price base year when enabling inflation.")
+        price_year = calendar_year(financial.price_base_year)
+        overrides = _price_basis_overrides(financial)
+        factors = _price_factors(ledger, inflation, price_year)
+        for column, name in MONETARY_INPUTS.items():
+            if (
+                column in ledger
+                and overrides.get(name, financial.price_basis) == "real"
+            ):
+                ledger[column] *= factors
+    else:
+        price_year = financial.reporting_price_base_year
+        bases, years = _source_input_bases(ledger, financial)
+        for column, name in MONETARY_INPUTS.items():
+            if bases.get(name) == "real" and (year := years[name]) is not None:
+                ledger[column] *= _price_factors(ledger, inflation, year)
     if financial.discount_rate_basis == "real":
         rate = (1 + rate) * (1 + inflation) - 1
     ledger["price_basis"] = "nominal"
@@ -603,6 +784,8 @@ def _build_ledger(
     rate = inputs.rate
     if financial.inflation_rate is not None:
         rate = _apply_inflation(ledger, financial, financial.inflation_rate, rate)
+    elif financial.reporting_price_base_year is not None:
+        _check_real_sources(ledger, financial)
     discount = _discount_factors(rate, inputs.base_year, ledger_years)
     ledger["discount_factor"] = discount
     ledger["total_cost_gbp"] = ledger[_cost_columns(ledger)].sum(axis=1)
@@ -658,7 +841,8 @@ def calculate_lcoe(
     >>> calculate_lcoe(plant, scenario, finance).lcoe_gbp_per_mwh
     80.0
     """
-    ledger = _build_ledger(plant, scenario, financial)
+    effective = _source_finance(plant, financial)
+    ledger = _build_ledger(plant, scenario, effective)
     discount = ledger.discount_factor
     cost_columns = _cost_columns(ledger)
     discounted_costs = ledger[cost_columns].multiply(discount, axis=0).sum()
@@ -678,7 +862,37 @@ def calculate_lcoe(
     spread_cost = (discounted_costs["capital_gbp"] + idle_cost) / discounted_generation
     annual = operating.div(ledger.generation_mwh.where(producing)) + spread_cost
     annual = annual.rename("annual_lcoe_gbp_per_mwh")
-    return LCOEResult(lcoe, breakdown, ledger, annual, _annualised_fixed_cost(ledger))
+    metadata = _pricing_metadata(plant, effective, ledger)
+    return LCOEResult(
+        lcoe, breakdown, ledger, annual, _annualised_fixed_cost(ledger), metadata
+    )
+
+
+def _pricing_metadata(
+    plant: PlantSpec, finance: FinancialAssumptions, ledger: pd.DataFrame
+) -> PricingMetadata | None:
+    if finance.reporting_price_base_year is None:
+        return None
+    nominal = finance.inflation_rate is not None
+    bases, years = _source_input_bases(ledger, finance)
+    return PricingMetadata(
+        valuation_year=finance.base_year,
+        reporting_price_base_year=finance.reporting_price_base_year,
+        tariff_basis="flat nominal" if nominal else "inflation-linked",
+        applied_discount_rate=(
+            float(ledger.nominal_discount_rate.iloc[0])
+            if nominal
+            else finance.discount_rate
+        ),
+        discount_rate_basis="nominal" if nominal else "real",
+        discount_rate_source=(
+            "plant"
+            if plant.discount_rate is not None and not finance.use_common_discount_rate
+            else "portfolio"
+        ),
+        input_price_bases=bases,
+        input_price_base_years=years,
+    )
 
 
 def _annualised_fixed_cost(ledger: pd.DataFrame) -> float:

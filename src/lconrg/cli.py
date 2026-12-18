@@ -19,6 +19,7 @@ from .scenario import (
     MAX_YEAR,
     MIN_YEAR,
     MONETARY_INPUTS,
+    _effective_rate,
     _price_basis_overrides,
     calculate_lcoe,
     negative_prices,
@@ -65,6 +66,11 @@ def _summary(result: LCOEResult) -> dict:
     return {
         "lcoe_gbp_per_mwh": result.lcoe_gbp_per_mwh,
         **(
+            {"pricing_metadata": asdict(result.pricing_metadata)}
+            if result.pricing_metadata is not None
+            else {}
+        ),
+        **(
             {
                 "tariff_basis": "flat nominal",
                 "price_base_year": int(result.annual_cashflows.price_base_year.iloc[0]),
@@ -96,6 +102,16 @@ class _Tariff:
 def _describe_tariff(result: LCOEResult, financial: FinancialAssumptions) -> _Tariff:
     """Describe the existing calculation without changing any inputs or maths."""
     ledger = result.annual_cashflows
+    if (
+        metadata := result.pricing_metadata
+    ) and metadata.tariff_basis == "inflation-linked":
+        reporting_year = metadata.reporting_price_base_year
+        return _Tariff(
+            f"Inflation-linked break-even (£/net MWh, {reporting_year} prices)",
+            metadata.applied_discount_rate,
+            metadata.discount_rate_basis,
+            ("inflation-linked", reporting_year),
+        )
     if "price_basis" in ledger:
         return _Tariff(
             "Flat nominal break-even (£/net MWh, no uplift)",
@@ -148,7 +164,9 @@ def _difference(value: float) -> Text:
 def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
     console = Console(highlight=False)
     tariffs = {
-        name: _describe_tariff(result, cases[name].financial)
+        name: _describe_tariff(
+            result, _effective_rate(cases[name].plant, cases[name].financial)
+        )
         for name, result in results.items()
     }
     base_key = tariffs["Base"].comparison_key
@@ -180,7 +198,6 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
             style="yellow",
         )
     for label, result in results.items():
-        ledger = result.annual_cashflows
         tariff = tariffs[label]
         financial = cases[label].financial
         console.print(f"{label} tariff: {tariff.label}", style="dim")
@@ -189,11 +206,7 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
             f"discount base year {financial.base_year}",
             style="dim",
         )
-        if "price_basis" in ledger:
-            console.print(
-                f"{label} input price base year: {ledger.price_base_year.iloc[0]}",
-                style="dim",
-            )
+        _show_input_prices(console, label, result)
     _show_cost_breakdown(console, results, show_change)
     for label, result in results.items():
         ledger = result.annual_cashflows
@@ -212,6 +225,26 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
                 "and reduce the LCOE.",
                 style="dim",
             )
+
+
+def _show_input_prices(console: Console, label: str, result: LCOEResult) -> None:
+    ledger = result.annual_cashflows
+    if (metadata := result.pricing_metadata) is not None:
+        console.print(
+            f"{label} discount rate source: {metadata.discount_rate_source}",
+            style="dim",
+        )
+        for name, basis in metadata.input_price_bases.items():
+            price_year = metadata.input_price_base_years[name]
+            if price_year is not None:
+                console.print(f"  {name}: {basis}, {price_year} prices", style="dim")
+            elif basis == "nominal":
+                console.print(f"  {name}: nominal, as entered", style="dim")
+    elif "price_basis" in ledger:
+        console.print(
+            f"{label} input price base year: {ledger.price_base_year.iloc[0]}",
+            style="dim",
+        )
 
 
 def _show_cost_breakdown(

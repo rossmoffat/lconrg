@@ -14,7 +14,7 @@ from lconrg import Case, load_case
 from lconrg_app.brief import render_brief
 from lconrg_app.evaluation import ValidCase, evaluate_case
 from lconrg_app.portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
-from lconrg_app.revisions import GasEdit, LoadEdit, Workspace
+from lconrg_app.revisions import GasEdit, LoadEdit, Workspace, input_terms
 from lconrg_app.snapshot import (
     MAX_SNAPSHOT_BYTES,
     export_cli_case,
@@ -243,3 +243,31 @@ def test_flat_gas_curve_renders_a_visible_trace_without_duplicate_axis_bounds():
     assert '<polyline points="68.0,56.0 ' in doc
     assert ">26.00</text>" in doc and ">24.00</text>" in doc
     assert "2030: 25.00 · 2054: 25.00" in doc
+
+
+def test_source_pricing_survives_portable_snapshot():
+    base = synthetic_ccgt()
+    source_aware = Case(
+        replace(
+            base.plant,
+            price_base_year=2019,
+            price_base_year_overrides={"fixed_opex_gbp": 2020},
+            discount_rate=0.07,
+            discount_rate_basis="real",
+        ),
+        base.scenario,
+        replace(
+            base.financial,
+            reporting_price_base_year=2024,
+            price_base_year_overrides={"fuel_price_gbp_per_mwh": 2021},
+            price_basis_overrides={"fuel_price_gbp_per_mwh": "real"},
+        ),
+    )
+    assert input_terms(source_aware, "fuel_price_gbp_per_mwh") == ("real", 2021)
+    cell = result(source_aware)
+    assert cell.result.pricing_metadata.discount_rate_source == "plant"
+    snapshot = load_snapshot(freeze_snapshot(cell, revision_number=0, created=NOW).data)
+    replayed = evaluate_case(reopen_snapshot(snapshot), KEY)
+    assert isinstance(replayed, ValidCase)
+    assert replayed.result.pricing_metadata == cell.result.pricing_metadata
+    assert replayed.result.lcoe_gbp_per_mwh == cell.result.lcoe_gbp_per_mwh

@@ -21,6 +21,8 @@ from lconrg import (
     FinancialAssumptions,
     LCOEResult,
     MarketProfile,
+    PlantSpec,
+    Scenario,
     calculate_lcoe,
     calendar_year,
     load_json_without_duplicates,
@@ -107,14 +109,42 @@ def _field_value(value: object, *, financial: bool) -> object:
     return value
 
 
+_NEW_PRICE_INPUTS = {
+    "plant": {
+        "price_basis",
+        "price_base_year",
+        "price_basis_overrides",
+        "price_base_year_overrides",
+        "discount_rate",
+        "discount_rate_basis",
+    },
+    "financial": {
+        "reporting_price_base_year",
+        "price_base_year_overrides",
+        "use_common_discount_rate",
+    },
+}
+
+
+def _input_section(
+    name: str, section: PlantSpec | Scenario | FinancialAssumptions
+) -> dict[str, Any]:
+    result = {}
+    for item in fields(section):
+        value = getattr(section, item.name)
+        if item.name in _NEW_PRICE_INPUTS.get(name, ()):
+            if not value and (value is None or isinstance(value, (bool, Mapping))):
+                # Preserve the canonical form of older portable snapshots.
+                continue
+            result[item.name] = dict(value) if isinstance(value, Mapping) else value
+        else:
+            result[item.name] = _field_value(value, financial=name == "financial")
+    return result
+
+
 def _inputs(case: Case) -> dict[str, Any]:
     return {
-        name: {
-            item.name: _field_value(
-                getattr(section, item.name), financial=(name == "financial")
-            )
-            for item in fields(section)
-        }
+        name: _input_section(name, section)
         for name, section in (
             ("plant", case.plant),
             ("scenario", case.scenario),
@@ -200,6 +230,22 @@ def _freeze_case(
 
 def _compatible(active: dict[str, Any], comparator: dict[str, Any]) -> bool:
     a, b = active["inputs"]["financial"], comparator["inputs"]["financial"]
+    source_a, source_b = (
+        a.get("reporting_price_base_year"),
+        b.get("reporting_price_base_year"),
+    )
+    if source_a is not None or source_b is not None:
+        if a["base_year"] != b["base_year"]:
+            return False
+        nominal_a, nominal_b = (
+            a["inflation_rate"] is not None,
+            b["inflation_rate"] is not None,
+        )
+        if nominal_a or nominal_b:
+            return nominal_a and nominal_b
+        year_a = source_a or constant_money_year(FinancialAssumptions(**a))
+        year_b = source_b or constant_money_year(FinancialAssumptions(**b))
+        return year_a is not None and year_a == year_b
     converted = a["inflation_rate"] is not None and b["inflation_rate"] is not None
     real_year = constant_money_year(FinancialAssumptions(**a))
     same_real = real_year is not None and real_year == constant_money_year(
