@@ -111,14 +111,23 @@ def test_dated_plant_field_year_overrides_default_month(override_month):
             "fixed_opex_gbp": override_month
         }
 
-    priced = result(payload)
+    case = parse_case(json.dumps(payload))
+    priced = calculate_lcoe(
+        case.plant, case.scenario, case.financial, include_inflation_audit=True
+    )
     base_dates = priced.pricing_metadata.input_price_base_dates
     cash = priced.annual_cashflows.loc[2025]
     assert base_dates["capital_cost_gbp"] == "2024-06"
     assert cash.capital_gbp == pytest.approx(100 * 1.02 ** (18 / 12))
     assert base_dates["fixed_opex_gbp"] == (override_month or "2023-12")
     elapsed_months = 24 if override_month is None else 23
-    assert cash.fixed_opex_gbp == pytest.approx(100 * 1.02 ** (elapsed_months / 12))
+    factor = 1.02 ** (elapsed_months / 12)
+    assert cash.fixed_opex_gbp == pytest.approx(100 * factor)
+    audit = next(
+        row for row in priced.inflation_audit if "fixed_opex_gbp" in row.cost_lines
+    )
+    assert audit.price_base_month == base_dates["fixed_opex_gbp"]
+    assert audit.applied_multiplier == pytest.approx(factor)
 
 
 def test_market_date_overrides_financial_price_date_for_market_only(tmp_path):

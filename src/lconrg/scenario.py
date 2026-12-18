@@ -681,14 +681,14 @@ def _dated_finance(
         "price_base_year_overrides", plant.price_base_year_overrides
     )
     for name in _PLANT_PRICES:
-        # A field-specific year wins over the plant's default month. Remove
-        # the month so _base_months resolves December of the effective year.
-        if name in year_overrides:
+        # Suppress a default month when the more specific year applies, so
+        # _base_months resolves December of that year instead.
+        if name in year_overrides or (
+            plant.price_base_date is None and plant.price_base_year is not None
+        ):
             dates.pop(name, None)
         elif plant.price_base_date is not None:
             dates[name] = plant.price_base_date
-        elif plant.price_base_year is not None:
-            dates.pop(name, None)
     dates.update(
         _plant_override("price_base_date_overrides", plant.price_base_date_overrides)
     )
