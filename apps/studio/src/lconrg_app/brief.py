@@ -88,6 +88,13 @@ def _assumption(value: int | float | dict[str, int | float], fmt: str) -> str:
 
 def _basis(line: dict[str, Any]) -> str:
     fin = line["inputs"]["financial"]
+    if (dated := fin.get("dated")) is not None:
+        nominal = (
+            dated.get("inflation_actuals") is not None
+            or dated.get("inflation_forecast") is not None
+        )
+        basis = "Flat nominal" if nominal else f"Real {dated['reporting_price_date']}"
+        return f"{basis} GBP/net MWh · valuation date {dated['valuation_date']}"
     if fin["inflation_rate"] is None:
         if (
             fin["price_basis"] == "real"
@@ -312,6 +319,16 @@ def _pricing(data: dict[str, Any]) -> str:
     )
 
 
+def _tariffs(active: dict[str, Any]) -> str:
+    if (pair := active["result"].get("tariffs")) is None:
+        return ""
+    return (
+        f"<p>Flat nominal: {_money(pair['flat_nominal'])}/net MWh · "
+        f"Inflation-linked: {_money(pair['inflation_linked'])}/net MWh "
+        f"({_s(pair['reporting_price_date'])} prices).</p>"
+    )
+
+
 def render_brief(snapshot: Snapshot) -> str:
     """Build a private-to-the-browser HTML document without external resources."""
     data = snapshot.details()
@@ -333,7 +350,7 @@ def render_brief(snapshot: Snapshot) -> str:
 <h1>{_s(active["label"])}</h1><p>{_s(_basis(active))}.</p></header>
 <section class="grid" aria-label="Decision metrics"><div class="card">
 <h2>Levelised cost</h2><p class="headline">{_money(active["result"]["lcoe"])}</p>
-<p>per net MWh · operating role: {_s(active["role"])}.</p></div>
+<p>per net MWh · operating role: {_s(active["role"])}.</p>{_tariffs(active)}</div>
 {_comparison(active, data["comparator"], data["comparison"])}</section>
 <p class="note" style="margin-top:.52rem">LCOE compares cost, not equivalent
 system services or operating roles.</p>

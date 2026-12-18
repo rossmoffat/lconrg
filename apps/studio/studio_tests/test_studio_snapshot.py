@@ -298,6 +298,8 @@ def test_dated_pricing_round_trips_a_pinned_cpi_curve():
     carried = load_snapshot(
         freeze_snapshot(current, revision_number=0, created=NOW).data
     )
+    assert "tariffs" in carried.details()["active"]["result"]
+    assert "Inflation-linked:" in render_brief(carried)
     replayed = evaluate_case(reopen_snapshot(carried), KEY)
     assert isinstance(replayed, ValidCase)
     assert replayed.result.pricing_metadata == current.result.pricing_metadata

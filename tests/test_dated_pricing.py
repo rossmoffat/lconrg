@@ -138,3 +138,70 @@ def test_uk_cpi_exports_pinned_official_format_without_network(tmp_path):
     command = CliRunner().invoke(main, ["uk-cpi", "--from-file", str(fixture)])
     assert command.exit_code == 0, command.output
     assert json.loads(command.stdout) == actuals() == ons_cpi_snapshot(raw)
+
+
+def test_dated_pair_reconciles_both_tariffs_to_same_cost_pv():
+    payload = settings(
+        year_end="03-31", inflation_actuals=actuals(), inflation_forecast=0.02
+    )
+    payload["plant"]["lifetime_years"] = 2
+    priced = result(payload)
+    assert priced.tariffs is not None
+    pair = priced.tariffs
+    assert pair.reporting_price_date == "2023-12"
+    assert pair.flat_nominal_gbp_per_mwh == priced.lcoe_gbp_per_mwh
+    assert pair.inflation_linked_gbp_per_mwh == pytest.approx(100 / 366)
+    assert pair.flat_nominal_gbp_per_mwh > pair.inflation_linked_gbp_per_mwh
+    assert (
+        pair.flat_nominal_gbp_per_mwh * pair.flat_revenue_weight_mwh
+        == pytest.approx(pair.discounted_cost_gbp)
+    )
+    assert pair.inflation_linked_gbp_per_mwh * pair.indexed_revenue_weight_mwh == (
+        pytest.approx(pair.discounted_cost_gbp)
+    )
+    payload["plant"]["price_basis"] = "nominal"
+    nominal = result(payload)
+    assert nominal.tariffs.flat_nominal_gbp_per_mwh == pytest.approx(100 / 366)
+    assert nominal.tariffs.inflation_linked_gbp_per_mwh < 100 / 366
+
+
+def test_opt_in_annual_pair_matches_two_year_analytical_example(tmp_path):
+    payload = {
+        "plant": {
+            "capacity_mw": 1,
+            "efficiency": 1,
+            "start_year": 2025,
+            "lifetime_years": 2,
+            "fixed_opex_gbp": 100,
+        },
+        "scenario": {"load_factor": 1, "hours_in_year": 1},
+        "financial": {
+            "base_year": 2024,
+            "price_base_year": 2024,
+            "reporting_price_base_year": 2024,
+            "discount_rate": 0.08,
+            "discount_rate_basis": "real",
+            "inflation_rate": 0.02,
+        },
+    }
+    path = tmp_path / "annual.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    command = CliRunner().invoke(main, ["run", str(path), "--json"])
+    assert command.exit_code == 0, command.output
+    priced = json.loads(command.stdout)["Base"]
+    assert priced["lcoe_gbp_per_mwh"] == pytest.approx(102.9706889989)
+    assert priced["tariffs"]["inflation_linked_gbp_per_mwh"] == pytest.approx(100)
+    assert priced["tariffs"]["discounted_cost_gbp"] == pytest.approx(178.33, abs=0.01)
+    del payload["financial"]["reporting_price_base_year"]
+    assert result(payload).tariffs is None
+
+
+def test_real_reporting_month_changes_only_the_indexed_quote():
+    p = settings(year_end="03-31", inflation_actuals=actuals(), inflation_forecast=0)
+    earlier = result(p).tariffs
+    p["financial"]["dated"]["reporting_price_date"] = "2024-01"
+    later = result(p).tariffs
+    assert later.flat_nominal_gbp_per_mwh == earlier.flat_nominal_gbp_per_mwh
+    assert later.inflation_linked_gbp_per_mwh == pytest.approx(
+        earlier.inflation_linked_gbp_per_mwh * 1.02
+    )
