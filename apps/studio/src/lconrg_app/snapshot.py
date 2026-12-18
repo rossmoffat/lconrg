@@ -115,11 +115,15 @@ _NEW_PRICE_INPUTS = {
         "price_base_year",
         "price_basis_overrides",
         "price_base_year_overrides",
+        "price_base_date",
+        "price_base_date_overrides",
         "discount_rate",
         "discount_rate_basis",
     },
     "financial": {
         "reporting_price_base_year",
+        "dated",
+        "price_base_date_overrides",
         "price_base_year_overrides",
         "use_common_discount_rate",
     },
@@ -228,8 +232,24 @@ def _freeze_case(
     }
 
 
+def _dated_key(finance: dict[str, Any]) -> tuple[str, str | None] | None:
+    dated = finance.get("dated")
+    if dated is None:
+        valuation = f"{finance['base_year']:04d}-01-01"
+        if finance["inflation_rate"] is not None:
+            return valuation, None
+        return None
+    nominal = (
+        dated.get("inflation_actuals") is not None
+        or dated.get("inflation_forecast") is not None
+    )
+    return dated["valuation_date"], None if nominal else dated["reporting_price_date"]
+
+
 def _compatible(active: dict[str, Any], comparator: dict[str, Any]) -> bool:
     a, b = active["inputs"]["financial"], comparator["inputs"]["financial"]
+    if a.get("dated") is not None or b.get("dated") is not None:
+        return _dated_key(a) == _dated_key(b) and _dated_key(a) is not None
     source_a, source_b = (
         a.get("reporting_price_base_year"),
         b.get("reporting_price_base_year"),

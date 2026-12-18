@@ -271,3 +271,36 @@ def test_source_pricing_survives_portable_snapshot():
     assert isinstance(replayed, ValidCase)
     assert replayed.result.pricing_metadata == cell.result.pricing_metadata
     assert replayed.result.lcoe_gbp_per_mwh == cell.result.lcoe_gbp_per_mwh
+
+
+def test_dated_pricing_round_trips_a_pinned_cpi_curve():
+    base = synthetic_ccgt()
+    dated = Case(
+        replace(base.plant, price_base_date="2024-12"),
+        base.scenario,
+        replace(
+            base.financial,
+            inflation_rate=None,
+            dated={
+                "valuation_date": f"{base.financial.base_year}-12-31",
+                "reporting_price_date": "2024-12",
+                "year_end": "03-31",
+                "inflation_actuals": {
+                    "source": "uk_cpi",
+                    "vintage": "example",
+                    "months": {"2024-12": 100, "2025-01": 101},
+                },
+                "inflation_forecast": 0.02,
+            },
+        ),
+    )
+    current = result(dated)
+    carried = load_snapshot(
+        freeze_snapshot(current, revision_number=0, created=NOW).data
+    )
+    replayed = evaluate_case(reopen_snapshot(carried), KEY)
+    assert isinstance(replayed, ValidCase)
+    assert replayed.result.pricing_metadata == current.result.pricing_metadata
+    pd.testing.assert_frame_equal(
+        replayed.result.annual_cashflows, current.result.annual_cashflows
+    )

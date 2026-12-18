@@ -272,9 +272,18 @@ def _shift_load(state: _State, pricing: _State, edit: LoadShift) -> dict[CaseKey
     )
 
 
-def input_terms(case: Case, field: str) -> tuple[str, int | None]:
+def input_terms(case: Case, field: str) -> tuple[str, int | str | None]:
     """Return confirmed input terms for a shared exact nominal/real price."""
     finance = case.financial
+    if finance.dated is not None:
+        mode = finance.price_basis_overrides.get(field, finance.price_basis)
+        if mode == "nominal":
+            return mode, None
+        base = finance.price_base_date_overrides.get(field)
+        year = finance.price_base_year_overrides.get(field, finance.price_base_year)
+        if base is not None or year is not None:
+            return mode, base or f"{year}-12"
+        return "unconfirmed", None
     if finance.reporting_price_base_year is not None:
         mode = finance.price_basis_overrides.get(field, finance.price_basis)
         if mode == "nominal":

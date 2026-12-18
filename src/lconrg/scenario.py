@@ -4,10 +4,21 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
 from numbers import Integral, Real
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 import pandas as pd
+
+from .dated import (
+    Timeline,
+    build_timeline,
+    date_month,
+    financial_period,
+    inflation_levels,
+    month,
+    month_text,
+    stub_fraction,
+)
 
 Year = int | date | np.datetime64
 # Mapping keys are invariant, so list each key type that callers use.
@@ -148,6 +159,8 @@ class PlantSpec:
     price_base_year: int | None = None
     price_basis_overrides: Mapping[str, str] = field(default_factory=dict)
     price_base_year_overrides: Mapping[str, int] = field(default_factory=dict)
+    price_base_date: str | None = None
+    price_base_date_overrides: Mapping[str, str] = field(default_factory=dict)
     discount_rate: float | None = None
     discount_rate_basis: str | None = None
 
@@ -298,6 +311,8 @@ class FinancialAssumptions:
     discount_rate_basis: str = "nominal"
     reporting_price_base_year: int | None = None
     price_base_year_overrides: Mapping[str, int] = field(default_factory=dict)
+    dated: Mapping[str, Any] | None = None
+    price_base_date_overrides: Mapping[str, str] = field(default_factory=dict)
     use_common_discount_rate: bool = False
 
 
@@ -317,6 +332,14 @@ class PricingMetadata:
     discount_rate_source: str
     input_price_bases: Mapping[str, str]
     input_price_base_years: Mapping[str, int | None]
+
+    valuation_date: str | None = None
+    reporting_price_date: str | None = None
+    year_end: str | None = None
+    input_price_base_dates: Mapping[str, str | None] | None = None
+    inflation_actuals_vintage: str | None = None
+    last_actual_month: str | None = None
+    inflation_forecast: object = None
 
 
 @dataclass(frozen=True)
@@ -615,10 +638,50 @@ def _effective_rate(
     )
 
 
+def _dated_finance(
+    plant: PlantSpec, finance: FinancialAssumptions
+) -> FinancialAssumptions:
+    uses_dates = (
+        plant.price_base_date
+        or plant.price_base_date_overrides
+        or finance.price_base_date_overrides
+    )
+    if finance.dated is None:
+        if uses_dates:
+            raise ValueError("Set financial.dated to use YYYY-MM price bases.")
+        return finance
+    if finance.inflation_rate is not None:
+        raise ValueError("Use dated.inflation_forecast instead of inflation_rate.")
+    timeline = build_timeline(finance.dated, finance.base_year)
+    report_year = timeline.reporting_month // 12
+    if finance.reporting_price_base_year not in (None, report_year):
+        raise ValueError(
+            "reporting_price_base_year conflicts with the reporting price date."
+        )
+    dates = dict(finance.price_base_date_overrides)
+    if dates.keys() - set(MONETARY_INPUTS.values()):
+        raise ValueError("financial.price_base_date_overrides has unknown cost inputs.")
+    for name in _PLANT_PRICES:
+        if plant.price_base_date is not None:
+            dates[name] = plant.price_base_date
+        elif (
+            plant.price_base_year is not None or name in plant.price_base_year_overrides
+        ):
+            dates.pop(name, None)
+    dates.update(
+        _plant_override("price_base_date_overrides", plant.price_base_date_overrides)
+    )
+    for value in dates.values():
+        month(value)
+    return replace(
+        finance, reporting_price_base_year=report_year, price_base_date_overrides=dates
+    )
+
+
 def _source_finance(
     plant: PlantSpec, financial: FinancialAssumptions
 ) -> FinancialAssumptions:
-    finance = _effective_rate(plant, financial)
+    finance = _dated_finance(plant, _effective_rate(plant, financial))
     changes_prices = (
         plant.price_basis is not None
         or plant.price_base_year is not None
@@ -667,6 +730,9 @@ def _source_input_bases(
             continue
         basis = overrides.get(name, financial.price_basis)
         base = financial.price_base_year_overrides.get(name, financial.price_base_year)
+        date_base = financial.price_base_date_overrides.get(name)
+        if date_base is not None:
+            base = month(date_base) // 12
         if basis == "real" and base is None and ledger[column].ne(0).any():
             raise ValueError(f"Set a price base year for real input {name}.")
         bases[name] = basis
@@ -753,6 +819,65 @@ def _cost_columns(ledger: pd.DataFrame) -> list[str]:
     return [name for name in (*COST_COLUMNS, *LIFECYCLE_COSTS) if name in ledger]
 
 
+def _base_months(
+    ledger: pd.DataFrame, finance: FinancialAssumptions
+) -> dict[str, int | None]:
+    _, years = _source_input_bases(ledger, finance)
+    return {
+        name: (
+            month(finance.price_base_date_overrides[name])
+            if name in finance.price_base_date_overrides
+            else 12 * year + 11
+        )
+        if year is not None
+        else None
+        for name, year in years.items()
+    }
+
+
+def _apply_dated_prices(
+    ledger: pd.DataFrame, finance: FinancialAssumptions, timeline: Timeline, rate: float
+) -> np.ndarray:
+    dates = [financial_period(year, timeline.year_end).end for year in ledger.index]
+    months = [date_month(day) for day in dates]
+    term = np.array([(day - timeline.valuation).days / 365.25 for day in dates])
+    with np.errstate(over="ignore", under="ignore"):
+        discount = np.power(1 + rate, -term)
+    bases = _base_months(ledger, finance)
+    valuation_month = date_month(timeline.valuation)
+    if timeline.indexed:
+        requested = {valuation_month, timeline.reporting_month, *months}
+        requested.update(base for base in bases.values() if base is not None)
+        levels = inflation_levels(
+            requested, actuals=timeline.actuals, forecast=timeline.forecast
+        )
+        price_index = np.array([levels[point] for point in months])
+        for column, name in MONETARY_INPUTS.items():
+            if (base := bases.get(name)) is not None:
+                ledger[column] *= price_index / levels[base]
+        if finance.discount_rate_basis == "real":
+            discount *= levels[valuation_month] / price_index
+        ledger["index_multiplier"] = price_index / levels[timeline.reporting_month]
+    else:
+        if finance.discount_rate_basis != "real":
+            raise ValueError(
+                "A dated case without inflation needs a real discount rate."
+            )
+        for column, name in MONETARY_INPUTS.items():
+            if (
+                name in bases
+                and ledger[column].ne(0).any()
+                and bases[name] != timeline.reporting_month
+            ):
+                raise ValueError(
+                    f"{name} is not in the reporting price month; supply inflation."
+                )
+    if not (np.isfinite(discount) & (discount > 0)).all():
+        raise ValueError("The dated discount factors must be positive and finite.")
+    ledger["payment_date_ordinal"] = [day.toordinal() for day in dates]
+    return discount
+
+
 def _build_ledger(
     plant: PlantSpec, scenario: Scenario, financial: FinancialAssumptions
 ) -> pd.DataFrame:
@@ -765,11 +890,27 @@ def _build_ledger(
         plant, scenario, inputs, operating_years
     )
 
+    timeline = (
+        build_timeline(financial.dated, inputs.base_year)
+        if financial.dated is not None
+        else None
+    )
+    fraction = 1.0
+    if timeline is not None and timeline.first_operating_date is not None:
+        first_period = financial_period(start_year, timeline.year_end)
+        fraction = stub_fraction(first_period, timeline.first_operating_date)
+        production.iloc[0] *= fraction
+        for operating_amounts in operating_costs.values():
+            operating_amounts.iloc[0] *= fraction
+
     ledger = pd.DataFrame(index=ledger_years)
     ledger["capacity_mw"] = pd.Series(inputs.capacity, index=operating_years).reindex(
         ledger_years, fill_value=0
     )
     ledger["generation_mwh"] = production.reindex(ledger_years, fill_value=0)
+    if timeline is not None:
+        ledger["period_fraction"] = 1.0
+        ledger.loc[start_year, "period_fraction"] = fraction
     ledger["capital_gbp"] = pd.Series(capital, dtype=float).reindex(
         ledger_years, fill_value=0
     )
@@ -781,12 +922,15 @@ def _build_ledger(
             pd.Series(amounts, dtype=float).reindex(ledger_years, fill_value=0) * sign
         )
 
-    rate = inputs.rate
-    if financial.inflation_rate is not None:
-        rate = _apply_inflation(ledger, financial, financial.inflation_rate, rate)
-    elif financial.reporting_price_base_year is not None:
-        _check_real_sources(ledger, financial)
-    discount = _discount_factors(rate, inputs.base_year, ledger_years)
+    if timeline is not None:
+        discount = _apply_dated_prices(ledger, financial, timeline, inputs.rate)
+    else:
+        rate = inputs.rate
+        if financial.inflation_rate is not None:
+            rate = _apply_inflation(ledger, financial, financial.inflation_rate, rate)
+        elif financial.reporting_price_base_year is not None:
+            _check_real_sources(ledger, financial)
+        discount = _discount_factors(rate, inputs.base_year, ledger_years)
     ledger["discount_factor"] = discount
     ledger["total_cost_gbp"] = ledger[_cost_columns(ledger)].sum(axis=1)
     ledger["discounted_cost_gbp"] = ledger.total_cost_gbp * discount
@@ -873,6 +1017,10 @@ def _pricing_metadata(
 ) -> PricingMetadata | None:
     if finance.reporting_price_base_year is None:
         return None
+    if finance.dated is not None:
+        return _dated_metadata(
+            plant, finance, ledger, finance.reporting_price_base_year
+        )
     nominal = finance.inflation_rate is not None
     bases, years = _source_input_bases(ledger, finance)
     return PricingMetadata(
@@ -895,11 +1043,48 @@ def _pricing_metadata(
     )
 
 
+def _dated_metadata(
+    plant: PlantSpec,
+    finance: FinancialAssumptions,
+    ledger: pd.DataFrame,
+    report_year: int,
+) -> PricingMetadata:
+    assert finance.dated is not None  # noqa: S101
+    timeline = build_timeline(finance.dated, finance.base_year)
+    bases, years = _source_input_bases(ledger, finance)
+    dates = _base_months(ledger, finance)
+    actuals = timeline.actuals if isinstance(timeline.actuals, Mapping) else {}
+    return PricingMetadata(
+        finance.base_year,
+        report_year,
+        "flat nominal" if timeline.indexed else "inflation-linked",
+        finance.discount_rate,
+        finance.discount_rate_basis,
+        "plant"
+        if plant.discount_rate is not None and not finance.use_common_discount_rate
+        else "portfolio",
+        bases,
+        years,
+        timeline.valuation.isoformat(),
+        month_text(timeline.reporting_month),
+        timeline.year_end,
+        {
+            name: month_text(value) if value is not None else None
+            for name, value in dates.items()
+        },
+        actuals.get("vintage"),
+        max(actuals.get("months", {}), default=None),
+        timeline.forecast,
+    )
+
+
 def _annualised_fixed_cost(ledger: pd.DataFrame) -> float:
     """Return annualised capital and fixed O&M in GBP/kW-year.
 
     Other whole-life and operating costs are excluded.
     """
-    capacity_years = (ledger.capacity_mw * ledger.discount_factor).sum() * 1000
+    capacity_years = (
+        ledger.capacity_mw * ledger.discount_factor * ledger.get("period_fraction", 1.0)
+    ).sum() * 1000
     fixed_cost = (ledger.capital_gbp + ledger.fixed_opex_gbp) * ledger.discount_factor
     return float(fixed_cost.sum() / capacity_years)

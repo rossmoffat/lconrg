@@ -3,6 +3,8 @@
 import json
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
 
 import click
 import numpy as np
@@ -14,6 +16,7 @@ from rich.text import Text
 
 from . import FinancialAssumptions, LCOEResult, PlantSpec, Scenario, __version__
 from .case import Case, load_case
+from .dated import ONS_CPI_URL, ons_cpi_snapshot
 from .scenario import (
     COST_LABELS,
     MAX_YEAR,
@@ -96,22 +99,30 @@ class _Tariff:
     label: str
     rate: float
     rate_basis: str
-    comparison_key: tuple[str, int | None] | None = None
+    comparison_key: tuple[str, str | None] | None = None
 
 
 def _describe_tariff(result: LCOEResult, financial: FinancialAssumptions) -> _Tariff:
     """Describe the existing calculation without changing any inputs or maths."""
     ledger = result.annual_cashflows
-    if (
-        metadata := result.pricing_metadata
-    ) and metadata.tariff_basis == "inflation-linked":
-        reporting_year = metadata.reporting_price_base_year
-        return _Tariff(
-            f"Inflation-linked break-even (£/net MWh, {reporting_year} prices)",
-            metadata.applied_discount_rate,
-            metadata.discount_rate_basis,
-            ("inflation-linked", reporting_year),
-        )
+    if (metadata := result.pricing_metadata) is not None:
+        if metadata.tariff_basis == "inflation-linked":
+            report_date = metadata.reporting_price_date or str(
+                metadata.reporting_price_base_year
+            )
+            return _Tariff(
+                f"Inflation-linked break-even (£/net MWh, {report_date} prices)",
+                metadata.applied_discount_rate,
+                metadata.discount_rate_basis,
+                ("inflation-linked", report_date),
+            )
+        if metadata.valuation_date is not None:
+            return _Tariff(
+                "Flat nominal break-even (£/net MWh, no uplift)",
+                metadata.applied_discount_rate,
+                metadata.discount_rate_basis,
+                ("flat nominal", None),
+            )
     if "price_basis" in ledger:
         return _Tariff(
             "Flat nominal break-even (£/net MWh, no uplift)",
@@ -143,7 +154,7 @@ def _describe_tariff(result: LCOEResult, financial: FinancialAssumptions) -> _Ta
             f"Inflation-linked break-even (£/net MWh, {year} prices)",
             financial.discount_rate,
             "real",
-            ("inflation-linked", year),
+            ("inflation-linked", str(year)),
         )
     return _unspecified_tariff(financial)
 
@@ -161,6 +172,13 @@ def _difference(value: float) -> Text:
     return Text(f"{value:+,.2f}" if round(value, 2) else "0.00", style=style)
 
 
+def _valuation(case: Case) -> str:
+    finance = case.financial
+    if finance.dated is not None:
+        return str(finance.dated["valuation_date"])
+    return f"{finance.base_year:04d}-01-01"
+
+
 def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
     console = Console(highlight=False)
     tariffs = {
@@ -174,7 +192,7 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
         "Comparison" in tariffs
         and base_key is not None
         and base_key == tariffs["Comparison"].comparison_key
-        and cases["Base"].financial.base_year == cases["Comparison"].financial.base_year
+        and _valuation(cases["Base"]) == _valuation(cases["Comparison"])
     )
     headline = Text()
     for label, result in results.items():
@@ -207,6 +225,10 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
             style="dim",
         )
         _show_input_prices(console, label, result)
+        if financial.dated is not None:
+            console.print(
+                f"{label} valuation date: {_valuation(cases[label])}", style="dim"
+            )
     _show_cost_breakdown(console, results, show_change)
     for label, result in results.items():
         ledger = result.annual_cashflows
@@ -234,10 +256,15 @@ def _show_input_prices(console: Console, label: str, result: LCOEResult) -> None
             f"{label} discount rate source: {metadata.discount_rate_source}",
             style="dim",
         )
+        if metadata.year_end is not None:
+            console.print(f"{label} year end: {metadata.year_end}", style="dim")
         for name, basis in metadata.input_price_bases.items():
             price_year = metadata.input_price_base_years[name]
             if price_year is not None:
-                console.print(f"  {name}: {basis}, {price_year} prices", style="dim")
+                price_date = (metadata.input_price_base_dates or {}).get(name)
+                console.print(
+                    f"  {name}: {basis}, {price_date or price_year} prices", style="dim"
+                )
             elif basis == "nominal":
                 console.print(f"  {name}: nominal, as entered", style="dim")
     elif "price_basis" in ledger:
@@ -356,6 +383,24 @@ def demo(fuel_price: float) -> None:
         base, scenario=replace(base.scenario, fuel_price_gbp_per_mwh=fuel_price)
     )
     _report(base, comparison, None, False)
+
+
+@main.command("uk-cpi")
+@click.option("--from-file", type=click.Path(exists=True, path_type=Path))
+def uk_cpi(from_file: Path | None) -> None:
+    """Export a pin-able monthly ONS D7BT snapshot from ONS or a saved response."""
+    try:
+        if from_file is not None:
+            payload = json.loads(from_file.read_bytes())
+        else:
+            with urlopen(ONS_CPI_URL, timeout=15) as response:  # noqa: S310
+                raw = response.read(4 * 1024 * 1024 + 1)
+            if len(raw) > 4 * 1024 * 1024:
+                raise ValueError("Unexpectedly large CPI response.")
+            payload = json.loads(raw)
+        click.echo(json.dumps(ons_cpi_snapshot(payload), indent=2, allow_nan=False))
+    except (OSError, URLError, ValueError) as exc:
+        raise click.ClickException(f"Could not load UK CPI: {exc}") from exc
 
 
 @main.command()
