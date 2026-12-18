@@ -219,6 +219,9 @@ CSV, add the optional ``price_base_date`` column (YYYY-MM). Keep the
 ``price_base_year`` column header, leaving its values blank if the date is
 given. A market date applies only to prices from that CSV. In dated mode a
 year-only real cost input means **December** of its stated price year.
+An individual plant cost's year or month override takes precedence over
+the plant-wide default. If the same cost has both a year and a month
+override, the more precise month takes precedence.
 
 Add a ``dated`` object to the case's financial section:
 
