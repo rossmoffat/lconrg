@@ -1,6 +1,10 @@
 """Share monetary-comparison conventions across Studio views."""
 
-from lconrg import MAX_YEAR, MIN_YEAR, FinancialAssumptions
+from collections.abc import Mapping
+from numbers import Real
+from typing import Any
+
+from lconrg import MAX_YEAR, MIN_YEAR, FinancialAssumptions, PlantSpec
 
 from .evaluation import ValidCase
 
@@ -31,6 +35,50 @@ def price_basis(case: ValidCase) -> str | None:
     if (year := constant_money_year(finance)) is not None:
         return f"Real {year} GBP per net MWh"
     return None
+
+
+def discount_label(plant: PlantSpec, finance: FinancialAssumptions) -> str:
+    """Describe the selected hurdle and, if constant, its nominal equivalent."""
+    rate, basis, source = (
+        finance.discount_rate,
+        finance.discount_rate_basis,
+        "portfolio",
+    )
+    if plant.discount_rate is not None and not finance.use_common_discount_rate:
+        rate = plant.discount_rate
+        basis = plant.discount_rate_basis or basis
+        source = "plant"
+    label = f"{rate:.2%} {basis} · {source}"
+    if basis == "real" and finance.inflation_rate is not None:
+        equivalent = (1 + rate) * (1 + finance.inflation_rate) - 1
+        return f"{label} · {equivalent:.2%} nominal equivalent"
+    return label
+
+
+def inflation_label(finance: FinancialAssumptions) -> str:
+    """Describe the annual rate or the actual/forecast monthly CPI inputs."""
+    dated = finance.dated
+    if dated is None:
+        rate = finance.inflation_rate
+        return "Not applied" if rate is None else f"{rate:.2%} per year"
+    items = []
+    actuals: Mapping[str, Any] | None = dated.get("inflation_actuals")
+    if actuals:
+        cutoff = max(actuals["months"])
+        items.append(f"Monthly UK CPI actuals through {cutoff}")
+    forecast = dated.get("inflation_forecast")
+    if isinstance(forecast, Mapping):
+        items.append("Annual forecast schedule, applied monthly")
+    elif isinstance(forecast, Real):
+        items.append(f"{float(forecast):.2%} annual forecast, applied monthly")
+    return " · ".join(items) if items else "Not applied"
+
+
+def valuation_label(finance: FinancialAssumptions) -> str:
+    """Show the actual valuation date, or the legacy start-of-year convention."""
+    if finance.dated is not None:
+        return str(finance.dated["valuation_date"])
+    return f"Start of {finance.base_year}"
 
 
 def nominal_rate(case: ValidCase) -> float:

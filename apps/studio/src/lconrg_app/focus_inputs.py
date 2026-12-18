@@ -13,7 +13,12 @@ from .evaluation import CaseEvaluation, ValidCase
 from .focus_import import CaseSource
 from .focus_sources import SOURCE_TAGS
 from .revisions import driver_values
-from .studio_finance import nominal_rate, price_basis
+from .studio_finance import (
+    discount_label,
+    inflation_label,
+    price_basis,
+    valuation_label,
+)
 
 
 def _series(value: Profile | None) -> list[float]:
@@ -80,20 +85,15 @@ def _market_rows(case: Case) -> dict[str, str]:
 
 
 def _financial_rows(case: ValidCase) -> dict[str, str]:
-    f = case.effective_inputs.financial
-    rate_label = f"{f.discount_rate:.2%} {f.discount_rate_basis}"
-    if f.discount_rate_basis == "real" and f.inflation_rate is not None:
-        rate_label += f" · {nominal_rate(case):.2%} nominal"
-    return {
-        "Discount rate": rate_label,
-        "Discount base year": f"Start of {f.base_year}",
-        "Input price basis": f.price_basis.title(),
-        "Input price base year": str(f.price_base_year or "Not specified"),
-        "Inflation conversion": (
-            "Not applied"
-            if f.inflation_rate is None
-            else f"{f.inflation_rate:.2%} per year"
-        ),
+    inputs = case.effective_inputs
+    f = inputs.financial
+    metadata = case.result.pricing_metadata
+    rows = {
+        "Discount rate": discount_label(inputs.plant, f),
+        "Valuation date": valuation_label(f),
+        "Default financial input basis": f.price_basis.title(),
+        "Default financial input base year": str(f.price_base_year or "Not specified"),
+        "Inflation conversion": inflation_label(f),
         "Cost-specific input basis": (
             ", ".join(
                 f"{key}: {basis}" for key, basis in f.price_basis_overrides.items()
@@ -102,6 +102,15 @@ def _financial_rows(case: ValidCase) -> dict[str, str]:
         ),
         "Output monetary basis": price_basis(case) or "Not established",
     }
+    if metadata is not None and metadata.valuation_date is not None:
+        rows["Financial year end"] = str(metadata.year_end)
+        rows["Reporting price month"] = str(metadata.reporting_price_date)
+        dates = metadata.input_price_base_dates or {}
+        rows["Effective input price basis by cost"] = ", ".join(
+            f"{name}: {basis} {dates.get(name) or ''}".strip()
+            for name, basis in metadata.input_price_bases.items()
+        )
+    return rows
 
 
 def _rows(

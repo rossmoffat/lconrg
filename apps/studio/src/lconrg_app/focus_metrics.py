@@ -59,7 +59,10 @@ def focus_metrics(cell: ValidCase, year: int | None = None) -> FocusMetrics:
     result = cell.result
     ledger = result.annual_cashflows
     discount = ledger["discount_factor"]
-    capacity_years = float((ledger["capacity_mw"] * discount).sum() * 1000)
+    capacity_years = float(
+        (ledger["capacity_mw"] * discount * ledger.get("period_fraction", 1.0)).sum()
+        * 1000
+    )
     fixed = {
         label: float((ledger[column] * discount).sum() / capacity_years)
         for label, column in (
