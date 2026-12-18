@@ -9,6 +9,7 @@ except PackageNotFoundError:  # pragma: no cover
     __version__ = "unknown"
 
 from .case import Case, load_case, load_json_without_duplicates, parse_case
+from .dated import InflationAuditRow
 from .market import MarketProfile, load_market_profile
 from .scenario import (
     COST_LABELS,
@@ -42,6 +43,7 @@ __all__ = [
     "Case",
     "BreakEvenTariffs",
     "FinancialAssumptions",
+    "InflationAuditRow",
     "LCOEResult",
     "MarketProfile",
     "PlantSpec",

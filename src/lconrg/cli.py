@@ -1,7 +1,8 @@
 """Terminal interface for the LCOE scenario calculator."""
 
+import csv
 import json
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -16,7 +17,7 @@ from rich.text import Text
 
 from . import FinancialAssumptions, LCOEResult, PlantSpec, Scenario, __version__
 from .case import Case, load_case
-from .dated import ONS_CPI_URL, ons_cpi_snapshot
+from .dated import ONS_CPI_URL, InflationAuditRow, ons_cpi_snapshot
 from .scenario import (
     COST_LABELS,
     MAX_YEAR,
@@ -58,9 +59,11 @@ def _example() -> Case:
     )
 
 
-def _evaluate(case: Case, name: str) -> LCOEResult:
+def _evaluate(case: Case, name: str, *, audit: bool = False) -> LCOEResult:
     try:
-        return calculate_lcoe(case.plant, case.scenario, case.financial)
+        return calculate_lcoe(
+            case.plant, case.scenario, case.financial, include_inflation_audit=audit
+        )
     except (ValueError, TypeError, OverflowError) as exc:
         raise click.ClickException(f"{name}: {exc}") from exc
 
@@ -326,14 +329,45 @@ def _show_cost_breakdown(
     console.print(table)
 
 
+def _write_inflation_audit(path: Path, results: dict[str, LCOEResult]) -> None:
+    names = ["case", *(field.name for field in fields(InflationAuditRow))]
+    try:
+        with path.open("x", encoding="utf-8", newline="") as output:
+            writer = csv.DictWriter(output, fieldnames=names)
+            writer.writeheader()
+            for name, result in results.items():
+                for row in result.inflation_audit:
+                    values = asdict(row)
+                    values["cost_lines"] = "; ".join(row.cost_lines)
+                    writer.writerow({"case": name, **values})
+    except OSError as exc:
+        raise click.ClickException(
+            f"Could not write inflation audit to {path}: {exc.strerror}."
+        ) from exc
+
+
 def _report(
-    base: Case, comparison: Case | None, csv_path: Path | None, as_json: bool
+    base: Case,
+    comparison: Case | None,
+    csv_path: Path | None,
+    as_json: bool,
+    *,
+    audit_path: Path | None = None,
 ) -> None:
+    if audit_path is not None and csv_path is not None:
+        if audit_path.resolve() == csv_path.resolve():
+            raise click.ClickException(
+                "Use distinct cashflow and inflation audit paths."
+            )
     cases = {"Base": base}
     if comparison is not None:
         cases["Comparison"] = comparison
     results = {
-        label: _evaluate(case, "Base case" if label == "Base" else label)
+        label: _evaluate(
+            case,
+            "Base case" if label == "Base" else label,
+            audit=audit_path is not None,
+        )
         for label, case in cases.items()
     }
     if csv_path is not None:
@@ -351,6 +385,10 @@ def _report(
             ) from exc
         if not as_json:
             click.echo(f"Cashflows saved to {csv_path}", err=True)
+    if audit_path is not None:
+        _write_inflation_audit(audit_path, results)
+        if not as_json:
+            click.echo(f"Inflation audit saved to {audit_path}", err=True)
     if as_json:
         click.echo(
             json.dumps(
@@ -440,7 +478,19 @@ def example() -> None:
 @click.option(
     "--json", "as_json", is_flag=True, help="Print the results as JSON for scripts."
 )
-def run(case: Path, compare: Path | None, csv_path: Path | None, as_json: bool) -> None:
+@click.option(
+    "--inflation-audit-csv",
+    "audit_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save dated cost-line CPI factors to a new file.",
+)
+def run(
+    case: Path,
+    compare: Path | None,
+    csv_path: Path | None,
+    as_json: bool,
+    audit_path: Path | None,
+) -> None:
     """Calculate LCOE from a saved JSON CASE.
 
     Set scenario.market_data_csv in the case to load a shared forecast.
@@ -451,7 +501,7 @@ def run(case: Path, compare: Path | None, csv_path: Path | None, as_json: bool) 
         comparison = load_case(compare) if compare else None
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
-    _report(base, comparison, csv_path, as_json)
+    _report(base, comparison, csv_path, as_json, audit_path=audit_path)
 
 
 def _capital_schedule(value: str) -> dict[int, float]:
