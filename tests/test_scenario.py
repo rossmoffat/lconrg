@@ -6,13 +6,7 @@ import pandas as pd
 import pytest
 
 from lconrg import FinancialAssumptions, PlantSpec, Scenario, calculate_lcoe
-from lconrg.lconrg import Plant
 from lconrg.scenario import negative_prices
-
-# The legacy Plant API is deprecated; these tests still cover its behaviour.
-pytestmark = pytest.mark.filterwarnings(
-    "ignore:(Plant|present_value_factor) is deprecated:DeprecationWarning"
-)
 
 
 def test_discounted_ledger_matches_hand_calculation():
@@ -72,23 +66,18 @@ def test_invalid_scenarios(load_factor, message):
         )
 
 
-def test_plant_adapter_preserves_units_and_discounts_long_lifetimes():
-    plant = Plant(
-        fuel="gas",
-        hhv_eff=0.5,
-        availability=1.0,
-        cod_date=date(2030, 1, 1),
-        lifetime=51,
-        net_capacity_mw=1,
-        capital_cost={date(2028, 1, 1): 20},
-        fixed_opex_kgbp=1,
-        variable_opex_gbp_hr=0,
-        cost_base_date=date(2030, 1, 1),
-        discount_rate=0.1,
-        fuel_carbon_intensity=0,
-        carbon_capture_rate=0,
+def test_ledger_discounts_long_lifetimes():
+    plant = PlantSpec(
+        capacity_mw=1,
+        efficiency=0.5,
+        start_year=2030,
+        lifetime_years=51,
+        capital_cost_gbp={date(2028, 1, 1): 20_000},
+        fixed_opex_gbp=1_000,
     )
-    ledger = plant.calculate_scenario(Scenario(1, hours_in_year=100)).annual_cashflows
+    ledger = calculate_lcoe(
+        plant, Scenario(1, hours_in_year=100), FinancialAssumptions(2030, 0.1)
+    ).annual_cashflows
     assert ledger.loc[2028, "discounted_cost_gbp"] == pytest.approx(24_200)
     assert ledger.loc[2080, "discounted_generation_mwh"] == pytest.approx(100 / 1.1**50)
     assert ledger.loc[2030, "fixed_opex_gbp"] == 1000
@@ -156,34 +145,36 @@ def test_variable_opex_is_charged_per_generated_mwh():
     assert legacy_result.annual_cashflows.variable_opex_gbp.tolist() == [8000, 0]
 
 
-def test_legacy_ledger_matches_reference_with_shuffled_forecast():
-    plant = Plant(
-        "gas",
-        0.5,
-        1.0,
-        date(2030, 1, 1),
-        2,
+def test_ledger_matches_reference_with_shuffled_forecast():
+    plant = PlantSpec(
         1,
-        {date(2030, 1, 1): 0.01, date(2028, 1, 1): 0.09},
-        0.02,
-        0,
-        date(2029, 1, 1),
-        0.1,
-        0,
-        0,
+        0.5,
+        2030,
+        2,
+        capital_cost_gbp={date(2030, 1, 1): 10, date(2028, 1, 1): 90},
+        fixed_opex_gbp=20,
     )
+    financial = FinancialAssumptions(2029, 0.1)
     load = pd.Series([0, 1], index=[2031, 2030])
-    fuel = pd.Series([9, 2, 2], index=[2040, 2031, 2030])
-    expected = (99 + 430 / 1.1 + 20 / 1.21) / (100 / 1.1)
-    result = plant.calculate_lcoe(load, fuel, 0, 0, 100)
-    assert result.lcoe_gbp_mwh == pytest.approx(expected)
-    assert plant.calculate_annual_lcoe(load, fuel, 0, 0, 100).iloc[-2] == pytest.approx(
-        expected
+    fuel = pd.Series([2, 2], index=[2031, 2030])
+    result = calculate_lcoe(
+        plant,
+        Scenario(load, fuel_price_gbp_per_mwh=fuel, hours_in_year=100),
+        financial,
     )
+    expected = (99 + 430 / 1.1 + 20 / 1.21) / (100 / 1.1)
+    assert result.lcoe_gbp_per_mwh == pytest.approx(expected)
+    assert result.annual_lcoe_gbp_per_mwh.loc[2030] == pytest.approx(expected)
     with pytest.raises(ValueError, match="missing years: 2031"):
-        plant.calculate_lcoe(load, fuel.drop(2031), 0, 0, 100)
+        calculate_lcoe(
+            plant, Scenario(load, fuel_price_gbp_per_mwh=fuel.drop(2031)), financial
+        )
     with pytest.raises(ValueError, match="more than one value for 2030"):
-        plant.calculate_lcoe(load, pd.concat([fuel, fuel.loc[[2030]]]), 0, 0, 100)
+        calculate_lcoe(
+            plant,
+            Scenario(load, fuel_price_gbp_per_mwh=pd.concat([fuel, fuel.loc[[2030]]])),
+            financial,
+        )
 
 
 def test_nominal_lcoe_with_real_and_nominal_inputs():

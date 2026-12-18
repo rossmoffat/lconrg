@@ -7,6 +7,17 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+### Removed
+
+- **Breaking (Python only):** Removed the deprecated `lconrg.lconrg.Plant`
+  and `present_value_factor`. Use `PlantSpec`, `Scenario`, and
+  `FinancialAssumptions` with `lconrg.calculate_lcoe`. Convert kGBP inputs
+  to GBP (×1,000), trim annual profiles to the operating years, and read cost,
+  generation and discount factors from `result.annual_cashflows` (GBP and
+  net MWh). The `result.lcoe_gbp_per_mwh` field replaces `lcoe_gbp_mwh`.
+  Existing case JSON and CLI usage are unchanged, including
+  `variable_opex_gbp_per_hour`.
+
 ## [2026.12.14] - 2026-12-14
 
 ### Added
