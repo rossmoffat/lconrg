@@ -41,6 +41,7 @@ from .reporting import (
     annualised_fixed_cost_breakdown,
     describe_finance,
 )
+from .revenue import calculate_annual_revenue
 from .scenario import (
     COST_LABELS,
     LIFECYCLE_COSTS,
@@ -113,6 +114,7 @@ __all__ = [
     "PricingMetadata",
     "Scenario",
     "calculate_annual_cashflows",
+    "calculate_annual_revenue",
     "calculate_lcoe",
     "load_case",
     "load_market_profile",
