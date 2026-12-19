@@ -10,7 +10,7 @@ from .case import Case, _parse_sections, _year_keys, load_json_without_duplicate
 from .dcf import DCFProject, DCFResult, calculate_dcf
 from .market import MarketProfile, _market_from_bytes
 from .reporting import FinanceDescription, describe_finance
-from .scenario import LCOEResult, PlantSpec, calculate_lcoe
+from .scenario import FinancialAssumptions, LCOEResult, PlantSpec, calculate_lcoe
 
 
 @dataclass(frozen=True)
@@ -24,6 +24,7 @@ class PortfolioEntry:
     financial_sources: Mapping[str, str] | None = None
     scenario_sources: Mapping[str, str] | None = None
     dcf_project: DCFProject | None = None
+    dcf_discount_rate_source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,23 @@ class PortfolioResult:
         if self.finance.rate_source == "plant":
             return "plant"
         return (self.entry.financial_sources or {}).get("discount_rate", "financial")
+
+    @property
+    def dcf_discount_rate_source(self) -> str | None:
+        """Identify the discount-rate source for a basis-checked project."""
+        project = self.entry.dcf_project
+        if self.dcf is None or project is None or project.cash_flow_basis is None:
+            return None
+        source = self.entry.dcf_discount_rate_source
+        if source is not None and source != "dcf":
+            case = self.entry.case
+            finance = _effective_rate(case.plant, case.financial)
+            if (
+                project.discount_rate == finance.discount_rate
+                and project.discount_rate_basis == finance.discount_rate_basis
+            ):
+                return source
+        return "dcf"
 
 
 def _object(value: object, name: str, allowed: set[str] | None = None) -> dict:
@@ -160,28 +178,88 @@ def _resolve(
         },
         read_market,
     )
-    project = _resolve_dcf(entry["dcf"], case) if "dcf" in entry else None
+    project, rate_source = (
+        _resolve_dcf(entry["dcf"], case, financial_sources)
+        if "dcf" in entry
+        else (None, None)
+    )
     return PortfolioEntry(
-        case, source, market, profile, financial_sources, scenario_sources, project
+        case,
+        source,
+        market,
+        profile,
+        financial_sources,
+        scenario_sources,
+        project,
+        rate_source,
     )
 
 
-def _resolve_dcf(raw: object, case: Case) -> DCFProject:
+def _resolve_dcf(
+    raw: object, case: Case, financial_sources: Mapping[str, str]
+) -> tuple[DCFProject, str | None]:
     allowed = {field.name for field in fields(DCFProject)}
-    project = _object(raw, "dcf", allowed)
+    project = _object(raw, "dcf", allowed).copy()
     if "currency" not in project:
         raise ValueError("The dcf section requires a currency.")
-    _year_keys(project, frozenset(allowed - {"currency", "base_year", "discount_rate"}))
+    scalar_fields = {
+        "currency",
+        "base_year",
+        "discount_rate",
+        "cash_flow_basis",
+        "discount_rate_basis",
+    }
+    _year_keys(project, frozenset(allowed - scalar_fields))
     finance = _effective_rate(case.plant, case.financial)
     if finance.dated is not None and "base_year" not in project:
         raise ValueError("The dcf section requires a base_year for a dated case.")
-    return DCFProject(
+    rate_source = None
+    if "cash_flow_basis" in project or "discount_rate_basis" in project:
+        rate_source = _resolve_dcf_basis(
+            project, case.plant, finance, financial_sources
+        )
+    resolved = DCFProject(
         **{
             "base_year": finance.base_year,
             "discount_rate": finance.discount_rate,
             **project,
         }
     )
+    resolved._validate_basis()
+    return resolved, rate_source
+
+
+def _resolve_dcf_basis(
+    project: dict,
+    plant: PlantSpec,
+    finance: FinancialAssumptions,
+    financial_sources: Mapping[str, str],
+) -> str:
+    if project.get("cash_flow_basis") is None:
+        raise ValueError("dcf.cash_flow_basis must be 'real' or 'nominal'.")
+    if "discount_rate" in project:
+        if project.get("discount_rate_basis") is None:
+            raise ValueError(
+                "A dcf.discount_rate override requires discount_rate_basis."
+            )
+        return "dcf"
+    if "discount_rate_basis" in project:
+        raise ValueError("Supply dcf.discount_rate with dcf.discount_rate_basis.")
+    rate_source: str | None
+    if plant.discount_rate is not None and not finance.use_common_discount_rate:
+        rate_source = "plant"
+    else:
+        rate_source = financial_sources.get("discount_rate")
+        if (
+            rate_source is None
+            or financial_sources.get("discount_rate_basis") != rate_source
+        ):
+            raise ValueError(
+                "The inherited DCF hurdle requires discount_rate and "
+                "discount_rate_basis from the same financial layer."
+            )
+    project["discount_rate_basis"] = finance.discount_rate_basis
+    return rate_source
 
 
 def load_portfolio(path: str | Path) -> dict[str, PortfolioEntry]:

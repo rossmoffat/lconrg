@@ -158,8 +158,13 @@ def capture_replay(
 def _resolved_entries(inputs: ReplayInputs) -> dict:
     entries = {label: asdict(entry) for label, entry in inputs.entries.items()}
     for entry in entries.values():
-        if entry["dcf_project"] is None:
+        if entry["dcf_discount_rate_source"] is None:
+            del entry["dcf_discount_rate_source"]
+        project = entry["dcf_project"]
+        if project is None:
             del entry["dcf_project"]
+        elif project["cash_flow_basis"] is None:
+            del project["cash_flow_basis"], project["discount_rate_basis"]
     # JSON year keys must be strings before canonical sorting and checksumming.
     return json.loads(json.dumps(entries, allow_nan=False))
 
