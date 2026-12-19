@@ -81,3 +81,7 @@ The [shared annual cost reference](reference.rst#shared-annual-costs-for-lcoe-an
 for #215 reconciles the same underlying payments and net output through GBP
 LCOE and GBP and EUR project DCF, with separate valuation conventions and
 explicit FX factors.
+
+[M2 metered settlement and reference cases](architecture/metered-settlement.rst)
+for [#155](https://github.com/rossmoffat/lconrg/issues/155) cover GB and Irish
+short and long local days, UTC observations and delayed monthly cash.
