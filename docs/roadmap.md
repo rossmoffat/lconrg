@@ -52,3 +52,7 @@ and portfolios is tracked in [#145](https://github.com/rossmoffat/lconrg/issues/
 and Irish infrastructure costs and USD flows against independently derived totals.
 
 [Annual pre-tax project cash flows](reference.rst#annual-pre-tax-project-cash-flow) for [#149](https://github.com/rossmoffat/lconrg/issues/149) reconcile GBP and EUR examples from annual revenue, operating outlays, investment and residual receipts.
+
+[Project returns and payback](reference.rst#project-returns-and-payback) for
+[#150](https://github.com/rossmoffat/lconrg/issues/150) document periodic and
+dated IRR diagnostics, observed recovery and levelised margin.

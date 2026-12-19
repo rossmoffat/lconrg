@@ -89,6 +89,58 @@ cumulative balances are −1,250, −1,300, −1,300, −1,076 and −948.
 Tests compare discounted amounts using relative and absolute tolerances
 of 1e-12.
 
+Project returns and payback
+---------------------------
+
+.. autofunction:: lconrg.calculate_returns
+
+.. autoclass:: lconrg.ProjectReturns
+
+.. autoclass:: lconrg.IRRResult
+   :members: rate
+
+For annual DCF, pass ``result.annual_cashflows["net_cash"].to_dict()`` with the
+same valuation year and discount rate. For dated cash, pass a mapping from
+``datetime.date`` to signed net cash. Aggregate same-day flows before calling.
+NPV discounts earlier cash forward and later cash back to the valuation.
+Unspecified observations contribute zero cash. Payback is the first observed
+recovery from a deficit, either undiscounted or discounted to the valuation.
+It can precede another deficit. The result gives the observed calendar year
+or date, with no fractional-period estimate or guarantee of lasting recovery.
+Discounted payback treats a balance within eight machine epsilons of the
+cumulative absolute discounted cash as zero. Levelised margin uses project NPV divided by discounted net MWh in the same
+timing and price basis. A zero or absent denominator gives ``None``.
+
+IRR solves zero NPV over effective rates above −100%. For a unique resolved
+root, ``irr.rate`` is the result in annual fractions. ``multiple`` reports the
+resolved rates in ascending order without choosing a rate. ``no_root`` means
+there is no IRR. ``all_rates`` means every cash flow is zero. ``indeterminate``
+covers unresolved stationary cases, unrepresentable rates and schedules
+with more than 32 cash sign changes (ignoring zeros). Any roots listed for
+that status are resolved crossings. ``irr.rate`` is ``None`` for these four
+statuses. The solver isolates crossings in log-rate space and flags
+stationary residuals within ``1e-13`` of total absolute discounted cash.
+Reported float rates must also reprice within that relative residual. A
+grazing or near-double root can be indistinguishable from two close roots
+or no root. A schedule may contain at most 1,000 observations.
+
+For the independent annual reference, GBP −100, +60 and +60 in 2030–2032
+at 10% gives :math:`-100 + 60/1.1 + 60/1.1^2 = 500/121` GBP.
+The IRR follows by solving :math:`100g^2-60g-60=0` for the positive growth
+factor :math:`g=1+r`, giving about 13.0662386292%. Both paybacks occur in
+2032. With 10 MWh in each operating year, PV generation is 2100/121 MWh
+and levelised margin is 5/21 GBP/MWh.
+
+For dated cash of −100 on 1 January 2024 and +121 on 1 July 2025, 547
+elapsed days give :math:`r=1.21^{365/547}-1`, about 13.5640036533%.
+NPV at 10% is about 4.8945791575. Both recoveries occur at the receipt.
+The annual series −100, +230 and −132 factors to
+:math:`-100(g-1.1)(g-1.2)` after multiplying by :math:`g^2`.
+Its 10% and 20% IRRs are both returned. All-negative cash has no IRR
+or payback. Tests compare these values with absolute tolerance
+:math:`10^{-12}` in currency units, fractions or currency per MWh as
+applicable.
+
 Portfolio calculations
 ----------------------
 
