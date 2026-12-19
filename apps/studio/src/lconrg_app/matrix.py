@@ -9,12 +9,20 @@ from typing import TypeVar
 import pandas as pd
 import streamlit as st
 
+from lconrg import ComparisonMeasure, describe_finance
+
 from .evaluation import CaseEvaluation, InvalidCase, ValidCase
 from .focus_attribution import display_delta
 from .focus_metrics import focus_metrics
 from .portfolio import CaseKey, ScenarioId, TechnologyId
 from .revisions import Revision
-from .studio_finance import comparable, nominal_rate, price_basis
+from .studio_finance import (
+    comparable,
+    comparison_decision,
+    nominal_rate,
+    price_basis,
+    result_discount_label,
+)
 
 _MEASURES = ("LCOE", "SRMC", "Annualised fixed cost")
 _INDEXED = "Inflation-linked tariff"
@@ -80,27 +88,23 @@ def _metric(case: ValidCase, measure: str, year: int | None) -> float | None:
     return focus_metrics(case, year).srmc
 
 
-def _measure_basis(case: ValidCase, measure: str) -> tuple[str, str] | None:
-    if measure not in _DUAL or (tariffs := case.result.tariffs) is None:
-        return None
-    inputs = case.effective_inputs.financial
-    valuation = (
-        inputs.dated["valuation_date"] if inputs.dated else f"{inputs.base_year}-01-01"
-    )
-    return valuation, tariffs.reporting_price_date if measure == _INDEXED else "nominal"
+_POLICY_MEASURES = {
+    "LCOE": ComparisonMeasure.LCOE,
+    "Annualised fixed cost": ComparisonMeasure.FIXED_COST,
+    "SRMC": ComparisonMeasure.SRMC,
+    _INDEXED: ComparisonMeasure.INDEXED_TARIFF,
+    _FLAT: ComparisonMeasure.FLAT_TARIFF,
+}
 
 
-def _measure_comparable(first: ValidCase, second: ValidCase, measure: str) -> bool:
-    if measure not in _DUAL:
-        return comparable(first, second)
-    a = _measure_basis(first, measure)
-    return a is not None and a == _measure_basis(second, measure)
+def _measure_comparable(
+    first: ValidCase, second: ValidCase, measure: str, year: int | None = None
+) -> bool:
+    return comparable(first, second, _POLICY_MEASURES[measure], year)
 
 
-def _has_basis(case: ValidCase, measure: str) -> bool:
-    if measure in _DUAL:
-        return _measure_basis(case, measure) is not None
-    return price_basis(case) is not None
+def _has_basis(case: ValidCase, measure: str, year: int | None) -> bool:
+    return _measure_comparable(case, case, measure, year)
 
 
 def _anchor(
@@ -108,8 +112,9 @@ def _anchor(
     revision: Revision,
     scenario: ScenarioId,
     measure: str,
+    year: int | None = None,
 ) -> ValidCase | None:
-    if isinstance(preferred, ValidCase) and _has_basis(preferred, measure):
+    if isinstance(preferred, ValidCase) and _has_basis(preferred, measure, year):
         return preferred
     return next(
         (
@@ -117,7 +122,7 @@ def _anchor(
             for key, cell in revision.cases.items()
             if key.scenario_id == scenario
             and isinstance(cell, ValidCase)
-            and _has_basis(cell, measure)
+            and _has_basis(cell, measure, year)
         ),
         None,
     )
@@ -161,15 +166,20 @@ class _Comparison:
                 else "Not loaded"
             )
             return _Cell(label, None, None, None, None, status)
-        if not _has_basis(current, self.measure):
-            status = (
-                "No confirmed pair for this case"
-                if self.measure in _DUAL
-                else "Basis not established"
-            )
+        own_basis = comparison_decision(
+            current, current, _POLICY_MEASURES[self.measure], self.year
+        )
+        if not own_basis.comparable:
+            status = "Basis not established"
+            if "metric_unavailable" in own_basis.reasons:
+                status = (
+                    "No confirmed pair for this case"
+                    if self.measure in _DUAL
+                    else "No net generation in period"
+                )
             return _Cell(label, None, None, None, None, status)
         if self.anchor is None or not _measure_comparable(
-            self.anchor, current, self.measure
+            self.anchor, current, self.measure, self.year
         ):
             return _Cell(label, None, None, None, None, "Not comparable on this basis")
 
@@ -180,7 +190,7 @@ class _Comparison:
         baseline = (
             _metric(prior, self.measure, self.year)
             if isinstance(prior, ValidCase)
-            and _measure_comparable(prior, current, self.measure)
+            and _measure_comparable(prior, current, self.measure, self.year)
             else None
         )
         change = None if baseline is None else display_delta(value, baseline)
@@ -251,10 +261,12 @@ def _format(value: float | None, *, signed: bool = False) -> str:
 
 def _show_ranked(comparison: _Comparison, cells: Sequence[_Cell]) -> None:
     st.subheader("Selected-scenario comparison")
-    if comparison.anchor is not None:
+    if comparison.anchor is None:
+        st.info(
+            "No available case is eligible for this measure and delivery selection."
+        )
+    elif comparison.measure not in _DUAL:
         st.text(price_basis(comparison.anchor) or "Basis not established")
-    else:
-        st.info("No available case has an established monetary basis.")
     if comparison.measure == "SRMC":
         st.caption(
             f"SRMC delivery period: {comparison.year}."
@@ -265,9 +277,18 @@ def _show_ranked(comparison: _Comparison, cells: Sequence[_Cell]) -> None:
         "Cost ranking only; dispatchability and investment merit are not ranked."
     )
     if comparison.anchor is not None and comparison.measure in _DUAL:
-        basis = _measure_basis(comparison.anchor, comparison.measure)
-        if basis is not None:
-            st.caption(f"Tariff basis: {basis[1]} · valuation date: {basis[0]}.")
+        anchor = comparison.anchor
+        terms = describe_finance(anchor.effective_inputs, anchor.result)
+        pair = anchor.result.tariffs
+        if pair is not None:
+            basis = (
+                pair.reporting_price_date
+                if comparison.measure == _INDEXED
+                else "nominal"
+            )
+            st.caption(
+                f"Tariff basis: {basis} · valuation date: {terms.valuation_date}."
+            )
     if len({round(cell.rate, 10) for cell in cells if cell.rate is not None}) > 1:
         st.caption("Ranked cases use different discount rates.")
     st.html(_COMPACT_CSS)
@@ -345,9 +366,10 @@ def _inspect(
         )
     else:
         st.metric(title, f"£{value:,.2f}{comparison.unit.removeprefix('£')}")
-    finance = result.effective_inputs.financial
+    terms = describe_finance(result.effective_inputs, result.result)
     st.caption(
-        f"Discount base: {finance.base_year} · rate: {nominal_rate(result):.1%}."
+        f"Valuation date {terms.valuation_date} · "
+        f"Discount rate {result_discount_label(result)}."
     )
 
 
@@ -417,7 +439,7 @@ def render_matrix(
     view = _Comparison(
         revision,
         baseline,
-        _anchor(preferred, revision, scenario, measure),
+        _anchor(preferred, revision, scenario, measure, delivery_year),
         measure,
         delivery_year,
         is_desnz,

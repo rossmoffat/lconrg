@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from lconrg import annualised_fixed_cost_breakdown
+
 from .evaluation import ValidCase
 
 _DISPATCH_PARTS = {
@@ -58,17 +60,10 @@ def focus_metrics(cell: ValidCase, year: int | None = None) -> FocusMetrics:
     """Use selected delivery year or PV-net-generation-weighted first six years."""
     result = cell.result
     ledger = result.annual_cashflows
-    discount = ledger["discount_factor"]
-    capacity_years = float(
-        (ledger["capacity_mw"] * discount * ledger.get("period_fraction", 1.0)).sum()
-        * 1000
-    )
+    breakdown = annualised_fixed_cost_breakdown(result)
     fixed = {
-        label: float((ledger[column] * discount).sum() / capacity_years)
-        for label, column in (
-            ("Annualised CAPEX", "capital_gbp"),
-            ("Fixed O&M", "fixed_opex_gbp"),
-        )
+        "Annualised CAPEX": breakdown.capital_gbp_per_kw_year,
+        "Fixed O&M": breakdown.fixed_opex_gbp_per_kw_year,
     }
     dispatch = _dispatch_cost(ledger, operating_years(cell), year)
     return FocusMetrics(

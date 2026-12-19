@@ -1,0 +1,286 @@
+{
+  "ledger": {
+    "columns": [
+      "capacity_mw",
+      "generation_mwh",
+      "period_fraction",
+      "capital_gbp",
+      "fixed_opex_gbp",
+      "variable_opex_gbp",
+      "fuel_gbp",
+      "carbon_emissions_gbp",
+      "carbon_transport_storage_gbp",
+      "decommissioning_gbp",
+      "residual_value_gbp",
+      "index_multiplier",
+      "payment_date_ordinal",
+      "discount_factor",
+      "total_cost_gbp",
+      "discounted_cost_gbp",
+      "discounted_generation_mwh",
+      "annual_lcoe"
+    ],
+    "index": [
+      2023,
+      2024,
+      2025,
+      2026
+    ],
+    "data": [
+      [
+        0.0,
+        0.0,
+        1.0,
+        98.525777605216,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.98525777605216,
+        738610,
+        0.98892966017386,
+        98.525777605216,
+        97.43506376549162,
+        0.0,
+        null
+      ],
+      [
+        2.0,
+        2178.032786885246,
+        0.248633879781421,
+        0.0,
+        3.79455592589452,
+        0.0,
+        -4356.065573770492,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.007417071777733,
+        738976,
+        0.895392763462491,
+        -4352.271017844598,
+        -3896.991974005585,
+        1950.194795961092,
+        -1.990748885567329
+      ],
+      [
+        2.0,
+        14016.0,
+        1.0,
+        0.0,
+        15.64259903008329,
+        0.0,
+        -28032.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.032565399693752,
+        739341,
+        0.808917889245166,
+        -28016.357400969915,
+        -22662.932693130766,
+        11337.793135660246,
+        -1.991375026679579
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        5.279329051166637,
+        -2.111731620466655,
+        1.045462937715604,
+        739706,
+        0.73979686825864,
+        3.167597430699982,
+        2.343378659135963,
+        0.0,
+        null
+      ]
+    ]
+  },
+  "metadata": {
+    "valuation_year": 2023,
+    "reporting_price_base_year": 2023,
+    "tariff_basis": "flat nominal",
+    "applied_discount_rate": 0.08,
+    "discount_rate_basis": "real",
+    "discount_rate_source": "plant",
+    "input_price_bases": {
+      "capital_cost_gbp": "real",
+      "fixed_opex_gbp": "real",
+      "variable_opex_gbp_per_mwh": "real",
+      "fuel_price_gbp_per_mwh": "nominal",
+      "carbon_price_gbp_per_tonne": "real",
+      "co2_transport_storage_gbp_per_tonne": "real",
+      "decommissioning_gbp": "real",
+      "residual_value_gbp": "real"
+    },
+    "input_price_base_years": {
+      "capital_cost_gbp": 2023,
+      "fixed_opex_gbp": 2023,
+      "variable_opex_gbp_per_mwh": 2023,
+      "fuel_price_gbp_per_mwh": null,
+      "carbon_price_gbp_per_tonne": null,
+      "co2_transport_storage_gbp_per_tonne": null,
+      "decommissioning_gbp": 2023,
+      "residual_value_gbp": 2023
+    },
+    "valuation_date": "2023-02-14",
+    "reporting_price_date": "2023-12",
+    "year_end": "03-31",
+    "input_price_base_dates": {
+      "capital_cost_gbp": "2023-12",
+      "fixed_opex_gbp": "2023-06",
+      "variable_opex_gbp_per_mwh": "2023-06",
+      "fuel_price_gbp_per_mwh": null,
+      "carbon_price_gbp_per_tonne": null,
+      "co2_transport_storage_gbp_per_tonne": null,
+      "decommissioning_gbp": "2023-06",
+      "residual_value_gbp": "2023-06"
+    },
+    "inflation_actuals_vintage": null,
+    "last_actual_month": null,
+    "inflation_forecast": {
+      "2023": 0.02,
+      "2024": 0.03,
+      "2025": 0.01,
+      "2026": 0.02
+    }
+  },
+  "audit": [
+    {
+      "period_start": "2022-04-01",
+      "payment_date": "2023-03-31",
+      "price_basis": "real",
+      "price_base_month": "2023-12",
+      "payment_month": "2023-03",
+      "base_cpi": 101.66391026269781,
+      "payment_cpi": 100.16515813019203,
+      "base_cpi_source": "forecast",
+      "payment_cpi_source": "forecast",
+      "applied_multiplier": 0.9852577760521601,
+      "treatment": "indexed",
+      "cost_lines": [
+        "capital_gbp"
+      ],
+      "actuals_vintage": null
+    },
+    {
+      "period_start": "2023-04-01",
+      "payment_date": "2024-03-31",
+      "price_basis": "real",
+      "price_base_month": "2023-06",
+      "payment_month": "2024-03",
+      "base_cpi": 100.66227095601131,
+      "payment_cpi": 102.41795878232126,
+      "base_cpi_source": "forecast",
+      "payment_cpi_source": "forecast",
+      "applied_multiplier": 1.0174413691409483,
+      "treatment": "indexed",
+      "cost_lines": [
+        "fixed_opex_gbp"
+      ],
+      "actuals_vintage": null
+    },
+    {
+      "period_start": "2023-04-01",
+      "payment_date": "2024-03-31",
+      "price_basis": "nominal",
+      "price_base_month": null,
+      "payment_month": "2024-03",
+      "base_cpi": null,
+      "payment_cpi": null,
+      "base_cpi_source": null,
+      "payment_cpi_source": null,
+      "applied_multiplier": 1.0,
+      "treatment": "nominal_no_uplift",
+      "cost_lines": [
+        "fuel_gbp"
+      ],
+      "actuals_vintage": null
+    },
+    {
+      "period_start": "2024-04-01",
+      "payment_date": "2025-03-31",
+      "price_basis": "real",
+      "price_base_month": "2023-06",
+      "payment_month": "2025-03",
+      "base_cpi": 100.66227095601131,
+      "payment_cpi": 104.97463613483225,
+      "base_cpi_source": "forecast",
+      "payment_cpi_source": "forecast",
+      "applied_multiplier": 1.042839935338886,
+      "treatment": "indexed",
+      "cost_lines": [
+        "fixed_opex_gbp"
+      ],
+      "actuals_vintage": null
+    },
+    {
+      "period_start": "2024-04-01",
+      "payment_date": "2025-03-31",
+      "price_basis": "nominal",
+      "price_base_month": null,
+      "payment_month": "2025-03",
+      "base_cpi": null,
+      "payment_cpi": null,
+      "base_cpi_source": null,
+      "payment_cpi_source": null,
+      "applied_multiplier": 1.0,
+      "treatment": "nominal_no_uplift",
+      "cost_lines": [
+        "fuel_gbp"
+      ],
+      "actuals_vintage": null
+    },
+    {
+      "period_start": "2025-04-01",
+      "payment_date": "2026-03-31",
+      "price_basis": "real",
+      "price_base_month": "2023-06",
+      "payment_month": "2026-03",
+      "base_cpi": 100.66227095601131,
+      "payment_cpi": 106.28585028289562,
+      "base_cpi_source": "forecast",
+      "payment_cpi_source": "forecast",
+      "applied_multiplier": 1.0558658102333274,
+      "treatment": "indexed",
+      "cost_lines": [
+        "decommissioning_gbp",
+        "residual_value_gbp"
+      ],
+      "actuals_vintage": null
+    }
+  ],
+  "tariffs": {
+    "flat_nominal_gbp_per_mwh": -1.9912831318686468,
+    "inflation_linked_gbp_per_mwh": -1.9353993710180324,
+    "reporting_price_date": "2023-12",
+    "discounted_cost_gbp": -26460.14622471172,
+    "flat_revenue_weight_mwh": 13287.987931621337,
+    "indexed_revenue_weight_mwh": 13671.672431511392
+  },
+  "lcoe": -1.9912831318686468,
+  "fixed": 0.055008019355048135,
+  "parts": {
+    "capital_gbp": 0.007332567147628577,
+    "fixed_opex_gbp": 0.0012079478239234546,
+    "variable_opex_gbp": 0.0,
+    "fuel_gbp": -2.0,
+    "carbon_emissions_gbp": 0.0,
+    "carbon_transport_storage_gbp": 0.0,
+    "decommissioning_gbp": 0.0002939219330012886,
+    "residual_value_gbp": -0.00011756877320051544
+  }
+}

@@ -47,7 +47,7 @@ TIMING = """
       const initialMetric = surface.querySelector(metricSelector)?.textContent.trim();
       const revisionLabel = new RegExp(
           `^Working revision R?0*${targetRevision}(?:$| ·)`);
-      let ack = null, candidate = null;
+      let ack = null, candidate = null, readyAt = null;
       function frame() {
           if (!observing) return;
           const elapsed = performance.now() - started;
@@ -87,11 +87,13 @@ TIMING = """
               window.__studioQA.result = {
                   ack_ms: ack ?? elapsed,
                   ack_kind: ack === null ? "revision_visible" : "busy_status",
-                  metric_ms: elapsed, metric, revision: targetRevision
+                  metric_ms: elapsed, browser_render_to_paint_ms: elapsed - readyAt,
+                  metric, revision: targetRevision
               };
               return;
           }
           candidate = ready ? metric : null;
+          readyAt = ready ? elapsed : null;
           requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
@@ -461,18 +463,28 @@ def _choose_native(page: Page, key: str, value: str) -> None:
     # Streamlit 1.51 mounts BaseWeb options and current releases mount a RAC
     # listbox. Scope away from <option> elements in the Focus shadow component.
     widget = page.locator(f".st-key-{key}")
-    expect(widget.get_by_role("combobox")).to_be_visible()
+    combobox = widget.get_by_role("combobox")
+    expect(combobox).to_be_enabled()
     baseweb = widget.locator('[data-baseweb="select"]')
-    if baseweb.count():
-        baseweb.click()
-        # BaseWeb renders role=option inside a portal with no listbox role.
-        choices = page.locator('[data-baseweb="popover"]').filter(visible=True)
+    legacy = bool(baseweb.count())
+    (baseweb if legacy else combobox).click()
+    expect(combobox).to_have_attribute("aria-expanded", "true")
+    controls = combobox.get_attribute("aria-controls")
+    if controls and not legacy:
+        choices = page.locator(f'[id="{controls}"]')
+    elif legacy:
+        choices = page.locator('[data-baseweb="popover"]:visible')
     else:
-        widget.get_by_role("combobox").click()
         choices = page.get_by_role("listbox").filter(visible=True)
+    expect(choices).to_have_count(1)
     option = choices.get_by_role("option", name=value, exact=True)
     expect(option).to_have_count(1)
     option.click()
+    expect(choices).to_be_hidden()
+    if legacy:
+        expect(widget).to_contain_text(value)
+    else:
+        expect(combobox).to_have_value(value)
 
 
 def _select_view(page: Page, view: str) -> None:
@@ -900,12 +912,39 @@ def _profile(
         remainder = row["metric_ms"] - row["workspace_apply_ms"]
         assert remainder >= 0
         row["outside_workspace_apply_ms"] = remainder
+        phases = re.compile(
+            rf"^QA phases revision {row['revision']}: callback ([\d.]+) ms, "
+            r"Focus handoff ([\d.]+) ms, rerun ([\d.]+) ms$"
+        )
+        phase_marker = page.get_by_text(phases)
+        expect(phase_marker).to_be_attached()
+        timing = phases.fullmatch(phase_marker.inner_text())
+        assert timing is not None
+        callback, focus_handoff, rerun = map(float, timing.groups())
+        assert row["workspace_apply_ms"] <= callback
+        assert focus_handoff <= rerun
+        row["server_callback_ms"] = callback
+        row["server_rerun_to_focus_ms"] = focus_handoff
+        row["server_rerun_ms"] = rerun
+        # Tail rendering can overlap client work, so account only for the
+        # server time before Focus handoff when computing the residual.
+        row["transport_residual_ms"] = (
+            row["metric_ms"]
+            - callback
+            - focus_handoff
+            - row["browser_render_to_paint_ms"]
+        )
         samples.append(row)
     metrics = (
         ("visible_ack_ms", "ack_ms"),
         ("active_metric_ms", "metric_ms"),
         ("workspace_apply_ms", "workspace_apply_ms"),
         ("outside_workspace_apply_ms", "outside_workspace_apply_ms"),
+        ("server_callback_ms", "server_callback_ms"),
+        ("server_rerun_to_focus_ms", "server_rerun_to_focus_ms"),
+        ("server_rerun_ms", "server_rerun_ms"),
+        ("browser_render_to_paint_ms", "browser_render_to_paint_ms"),
+        ("transport_residual_ms", "transport_residual_ms"),
     )
     return {
         "samples": samples,
@@ -919,6 +958,7 @@ def _percentiles(values: list[float]) -> dict[str, float]:
     return {
         "p50": round(statistics.median(values), 2),
         "p95": round(sorted(values)[ceil(len(values) * 0.95) - 1], 2),
+        "max": round(max(values), 2),
     }
 
 

@@ -12,13 +12,13 @@ from os import PathLike
 from pathlib import Path
 from typing import BinaryIO, TextIO
 
+from ._pricing import _price_basis_overrides
 from .dated import month
 from .scenario import (
     MONETARY_INPUTS,
     PRICE_FIELDS,
     FinancialAssumptions,
     Scenario,
-    _price_basis_overrides,
 )
 
 MarketSource = str | PathLike[str] | TextIO | BinaryIO

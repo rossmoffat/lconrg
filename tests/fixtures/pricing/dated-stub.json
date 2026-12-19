@@ -1,0 +1,19 @@
+{
+  "plant": {
+    "capacity_mw": 2, "efficiency": 0.5, "start_year": 2024, "lifetime_years": 2,
+    "capital_cost_gbp": {"2023": 100}, "fixed_opex_gbp": 15,
+    "price_base_date": "2023-06", "price_base_year_overrides": {"capital_cost_gbp": 2023},
+    "discount_rate": 0.08, "discount_rate_basis": "real",
+    "decommissioning_gbp": {"2026": 5}, "residual_value_gbp": {"2026": 2}
+  },
+  "scenario": {"load_factor": {"2024": 0.5, "2025": 0.8}, "fuel_price_gbp_per_mwh": -1},
+  "financial": {
+    "base_year": 2023, "discount_rate": 0.06,
+    "price_basis_overrides": {"fuel_price_gbp_per_mwh": "nominal"},
+    "dated": {
+      "valuation_date": "2023-02-14", "reporting_price_date": "2023-12",
+      "year_end": "03-31", "first_operating_date": "2024-01-01",
+      "inflation_forecast": {"2023": 0.02, "2024": 0.03, "2025": 0.01, "2026": 0.02}
+    }
+  }
+}

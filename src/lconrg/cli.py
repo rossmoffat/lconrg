@@ -1,30 +1,32 @@
 """Terminal interface for the LCOE scenario calculator."""
 
-import csv
 import json
-from dataclasses import asdict, dataclass, fields, replace
+import os
+import tempfile
+from collections.abc import Callable
+from dataclasses import asdict, replace
 from pathlib import Path
+from typing import IO
 from urllib.error import URLError
 from urllib.request import urlopen
 
 import click
 import numpy as np
-import pandas as pd
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
 from . import FinancialAssumptions, LCOEResult, PlantSpec, Scenario, __version__
+from ._serialization import summary_json, write_cashflows, write_inflation_audit
 from .case import Case, load_case
-from .dated import ONS_CPI_URL, InflationAuditRow, ons_cpi_snapshot
+from .comparison import ComparisonDecision, compare_results
+from .dated import ONS_CPI_URL, ons_cpi_snapshot
+from .reporting import FinanceDescription, describe_finance
 from .scenario import (
     COST_LABELS,
     MAX_YEAR,
     MIN_YEAR,
-    MONETARY_INPUTS,
-    _effective_rate,
-    _price_basis_overrides,
     calculate_lcoe,
     negative_prices,
 )
@@ -68,107 +70,26 @@ def _evaluate(case: Case, name: str, *, audit: bool = False) -> LCOEResult:
         raise click.ClickException(f"{name}: {exc}") from exc
 
 
-def _summary(result: LCOEResult) -> dict:
-    return {
-        "lcoe_gbp_per_mwh": result.lcoe_gbp_per_mwh,
-        **({"tariffs": asdict(result.tariffs)} if result.tariffs is not None else {}),
-        **(
-            {"pricing_metadata": asdict(result.pricing_metadata)}
-            if result.pricing_metadata is not None
-            else {}
-        ),
-        **(
-            {
-                "tariff_basis": "flat nominal",
-                "price_base_year": int(result.annual_cashflows.price_base_year.iloc[0]),
-                "nominal_discount_rate": float(
-                    result.annual_cashflows.nominal_discount_rate.iloc[0]
-                ),
-            }
-            if "price_basis" in result.annual_cashflows
-            else {}
-        ),
-        "discounted_generation_mwh": float(
-            result.annual_cashflows.discounted_generation_mwh.sum()
-        ),
-        "annualised_fixed_cost_gbp_per_kw_year": (
-            result.annualised_fixed_cost_gbp_per_kw_year
-        ),
-        "cost_breakdown_gbp_per_mwh": result.cost_breakdown_gbp_per_mwh.to_dict(),
-    }
-
-
-@dataclass(frozen=True)
-class _Tariff:
-    label: str
-    rate: float
-    rate_basis: str
-    comparison_key: tuple[str, str | None] | None = None
-
-
-def _describe_tariff(result: LCOEResult, financial: FinancialAssumptions) -> _Tariff:
-    """Describe the existing calculation without changing any inputs or maths."""
-    ledger = result.annual_cashflows
-    if (metadata := result.pricing_metadata) is not None:
-        if metadata.tariff_basis == "inflation-linked":
-            report_date = metadata.reporting_price_date or str(
-                metadata.reporting_price_base_year
-            )
-            return _Tariff(
-                f"Inflation-linked break-even (£/net MWh, {report_date} prices)",
-                metadata.applied_discount_rate,
-                metadata.discount_rate_basis,
-                ("inflation-linked", report_date),
-            )
-        if metadata.valuation_date is not None:
-            return _Tariff(
-                "Flat nominal break-even (£/net MWh, no uplift)",
-                metadata.applied_discount_rate,
-                metadata.discount_rate_basis,
-                ("flat nominal", None),
-            )
-    if "price_basis" in ledger:
-        return _Tariff(
-            "Flat nominal break-even (£/net MWh, no uplift)",
-            float(ledger.nominal_discount_rate.iloc[0]),
-            "nominal",
-            ("flat nominal", None),
+def _describe_tariff(finance: FinanceDescription) -> str:
+    if finance.basis == "inflation-linked":
+        return (
+            "Inflation-linked break-even "
+            f"(£/net MWh, {finance.reporting_period} prices)"
         )
-
-    # In the legacy no-inflation path the engine uses prices and rate as
-    # supplied. Only describe a real tariff when all contributing inputs agree.
-    try:
-        overrides = _price_basis_overrides(financial)
-        bases = {
-            overrides.get(name, financial.price_basis)
-            for column, name in MONETARY_INPUTS.items()
-            if column in ledger and ledger[column].ne(0).any()
-        }
-    except (ValueError, TypeError):
-        # The legacy calculation doesn't validate inactive inflation settings.
-        return _unspecified_tariff(financial)
-    year = financial.price_base_year
-    if (
-        type(year) is int
-        and MIN_YEAR <= year <= MAX_YEAR
-        and financial.discount_rate_basis == "real"
-        and bases <= {"real"}
-    ):
-        return _Tariff(
-            f"Inflation-linked break-even (£/net MWh, {year} prices)",
-            financial.discount_rate,
-            "real",
-            ("inflation-linked", str(year)),
-        )
-    return _unspecified_tariff(financial)
+    if finance.basis == "flat nominal":
+        return "Flat nominal break-even (£/net MWh, no uplift)"
+    return "Break-even (£/net MWh, price basis unspecified or inconsistent)"
 
 
-def _unspecified_tariff(financial: FinancialAssumptions) -> _Tariff:
-    return _Tariff(
-        "Break-even (£/net MWh, price basis unspecified or inconsistent)",
-        financial.discount_rate,
-        "as entered; basis unverified",
-    )
+_COMPARISON_MESSAGES = {
+    "unknown_basis": "price basis is unspecified or inconsistent",
+    "tariff_basis_mismatch": "tariff bases differ",
+    "reporting_period_mismatch": "reporting price periods differ",
+    "valuation_date_mismatch": "valuation dates differ",
+    "discount_rate_difference": "discount rates differ",
+    "discount_basis_difference": "discount rate bases differ",
+    "discount_source_difference": "discount rate sources differ",
+}
 
 
 def _difference(value: float) -> Text:
@@ -176,28 +97,31 @@ def _difference(value: float) -> Text:
     return Text(f"{value:+,.2f}" if round(value, 2) else "0.00", style=style)
 
 
-def _valuation(case: Case) -> str:
-    finance = case.financial
-    if finance.dated is not None:
-        return str(finance.dated["valuation_date"])
-    return f"{finance.base_year:04d}-01-01"
+def _show_decision(console: Console, decision: ComparisonDecision) -> None:
+    if decision.common_hurdle:
+        console.print("Common-rate benchmark: matching portfolio hurdles.", style="dim")
+    for prefix, codes in (
+        ("Change not shown", decision.reasons),
+        ("Comparison note", decision.warnings),
+    ):
+        if codes:
+            messages = "; ".join(_COMPARISON_MESSAGES[code] for code in codes)
+            console.print(f"{prefix}: {messages}.", style="yellow")
 
 
 def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
     console = Console(highlight=False)
-    tariffs = {
-        name: _describe_tariff(
-            result, _effective_rate(cases[name].plant, cases[name].financial)
-        )
-        for name, result in results.items()
+    descriptions = {
+        name: describe_finance(cases[name], result) for name, result in results.items()
     }
-    base_key = tariffs["Base"].comparison_key
-    show_change = (
-        "Comparison" in tariffs
-        and base_key is not None
-        and base_key == tariffs["Comparison"].comparison_key
-        and _valuation(cases["Base"]) == _valuation(cases["Comparison"])
+    decision = (
+        compare_results(
+            cases["Base"], results["Base"], cases["Comparison"], results["Comparison"]
+        )
+        if "Comparison" in cases
+        else None
     )
+    show_change = decision is not None and decision.comparable
     headline = Text()
     for label, result in results.items():
         if headline:
@@ -213,27 +137,12 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
         headline.append(" £/net MWh)")
     console.print(Panel(headline, title="LCOE Scenario Lab", border_style="cyan"))
 
-    if "Comparison" in tariffs and not show_change:
-        console.print(
-            "Change not shown: tariff basis, real price year or discount base "
-            "year differs or is unverified.",
-            style="yellow",
-        )
+    if decision is not None:
+        _show_decision(console, decision)
     for label, result in results.items():
-        tariff = tariffs[label]
-        financial = cases[label].financial
-        console.print(f"{label} tariff: {tariff.label}", style="dim")
-        console.print(
-            f"{label} discount: {tariff.rate:.4%} ({tariff.rate_basis}); "
-            f"discount base year {financial.base_year}",
-            style="dim",
+        _show_finance(
+            console, label, result, cases[label].financial, descriptions[label]
         )
-        _show_input_prices(console, label, result)
-        _show_tariff_pair(console, label, result)
-        if financial.dated is not None:
-            console.print(
-                f"{label} valuation date: {_valuation(cases[label])}", style="dim"
-            )
     _show_cost_breakdown(console, results, show_change)
     for label, result in results.items():
         ledger = result.annual_cashflows
@@ -252,6 +161,36 @@ def _show(results: dict[str, LCOEResult], cases: dict[str, Case]) -> None:
                 "and reduce the LCOE.",
                 style="dim",
             )
+
+
+def _show_finance(
+    console: Console,
+    label: str,
+    result: LCOEResult,
+    financial: FinancialAssumptions,
+    finance: FinanceDescription,
+) -> None:
+    rate = finance.rate
+    basis = finance.rate_basis
+    if finance.basis == "flat nominal" and finance.nominal_equivalent is not None:
+        rate, basis = finance.nominal_equivalent, "nominal"
+    elif finance.basis is None:
+        basis = "as entered; basis unverified"
+    console.print(f"{label} tariff: {_describe_tariff(finance)}", style="dim")
+    console.print(
+        f"{label} discount: {rate:.4%} ({basis}); "
+        f"discount base year {financial.base_year}",
+        style="dim",
+    )
+    if finance.nominal_equivalent is not None:
+        console.print(
+            f"{label} supplied hurdle: {finance.rate:.4%} real ({finance.rate_source})",
+            style="dim",
+        )
+    _show_input_prices(console, label, result)
+    _show_tariff_pair(console, label, result)
+    if financial.dated is not None:
+        console.print(f"{label} valuation date: {finance.valuation_date}", style="dim")
 
 
 def _show_tariff_pair(console: Console, label: str, result: LCOEResult) -> None:
@@ -329,24 +268,58 @@ def _show_cost_breakdown(
     console.print(table)
 
 
-def _write_inflation_audit(path: Path, results: dict[str, LCOEResult]) -> None:
-    names = ["case", *(field.name for field in fields(InflationAuditRow))]
+def _publish_exports(
+    exports: dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]],
+    results: dict[str, LCOEResult],
+) -> None:
+    staged: dict[Path, Path] = {}
+    published: list[Path] = []
+    complete = False
     try:
-        with path.open("x", encoding="utf-8", newline="") as output:
-            writer = csv.DictWriter(output, fieldnames=names)
-            writer.writeheader()
-            for name, result in results.items():
-                for row in result.inflation_audit:
-                    values = asdict(row)
-                    values["cost_lines"] = "; ".join(row.cost_lines)
-                    vintage = row.actuals_vintage
-                    if vintage and vintage.lstrip().startswith(("=", "+", "-", "@")):
-                        values["actuals_vintage"] = "'" + vintage
-                    writer.writerow({"case": name, **values})
-    except OSError as exc:
-        raise click.ClickException(
-            f"Could not write inflation audit to {path}: {exc.strerror}."
-        ) from exc
+        for target, write in exports.items():
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                prefix=f".{target.name}.",
+                suffix=".tmp",
+                dir=target.parent,
+                encoding="utf-8",
+                newline="",
+                delete=False,
+            ) as output:
+                staged[target] = Path(output.name)
+                write(output.file, results)
+        for target, temporary in staged.items():
+            os.link(temporary, target)
+            published.append(target)
+        complete = True
+    finally:
+        try:
+            if not complete:
+                for target in published:
+                    if target.exists() and os.path.samestat(
+                        target.lstat(), staged[target].stat()
+                    ):
+                        target.unlink(missing_ok=True)
+        finally:
+            for temporary in staged.values():
+                temporary.unlink(missing_ok=True)
+
+
+def _validate_export_paths(targets: list[Path]) -> None:
+    try:
+        if len({p.resolve() for p in targets}) != len(targets):
+            raise click.ClickException(
+                "Use distinct cashflow and inflation audit paths."
+            )
+        for path in targets:
+            if not path.parent.is_dir():
+                raise click.ClickException(f"Missing output directory: {path.parent}")
+            if path.exists() or path.is_symlink():
+                raise click.ClickException(
+                    f"Output already exists: {path} (File exists)"
+                )
+    except (OSError, RuntimeError) as exc:
+        raise click.ClickException(f"Could not resolve export paths: {exc}") from exc
 
 
 def _report(
@@ -357,11 +330,12 @@ def _report(
     *,
     audit_path: Path | None = None,
 ) -> None:
-    if audit_path is not None and csv_path is not None:
-        if audit_path.resolve() == csv_path.resolve():
-            raise click.ClickException(
-                "Use distinct cashflow and inflation audit paths."
-            )
+    exports: dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]] = {}
+    if csv_path is not None:
+        exports[csv_path] = write_cashflows
+    if audit_path is not None:
+        exports[audit_path] = write_inflation_audit
+    _validate_export_paths([p for p in (csv_path, audit_path) if p is not None])
     cases = {"Base": base}
     if comparison is not None:
         cases["Comparison"] = comparison
@@ -373,33 +347,18 @@ def _report(
         )
         for label, case in cases.items()
     }
-    if csv_path is not None:
-        ledgers = {
-            label: result.annual_cashflows.join(result.annual_lcoe_gbp_per_mwh)
-            for label, result in results.items()
-        }
-        try:
-            with csv_path.open("x", encoding="utf-8", newline="") as output:
-                with np.errstate(invalid="ignore"):
-                    pd.concat(ledgers, names=["case"]).to_csv(output)
-        except OSError as exc:
-            raise click.ClickException(
-                f"Could not write {csv_path}: {exc.strerror}."
-            ) from exc
-        if not as_json:
-            click.echo(f"Cashflows saved to {csv_path}", err=True)
-    if audit_path is not None:
-        _write_inflation_audit(audit_path, results)
-        if not as_json:
-            click.echo(f"Inflation audit saved to {audit_path}", err=True)
-    if as_json:
-        click.echo(
-            json.dumps(
-                {name: _summary(result) for name, result in results.items()},
-                allow_nan=False,
-            )
-        )
+    try:
+        json_output = summary_json(results) if as_json else None
+        _publish_exports(exports, results)
+    except (OSError, ValueError, TypeError) as exc:
+        raise click.ClickException(f"Could not publish exports: {exc}") from exc
+    if json_output is not None:
+        click.echo(json_output)
     else:
+        if csv_path is not None:
+            click.echo(f"Cashflows saved to {csv_path}", err=True)
+        if audit_path is not None:
+            click.echo(f"Inflation audit saved to {audit_path}", err=True)
         _show(results, cases)
 
 

@@ -11,8 +11,9 @@ import pandas as pd
 import pytest
 
 from lconrg import Case, load_case
-from lconrg_app.brief import render_brief
+from lconrg_app.brief import frozen_cost_table, render_brief
 from lconrg_app.evaluation import ValidCase, evaluate_case
+from lconrg_app.historical import load_historical_snapshot
 from lconrg_app.portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 from lconrg_app.revisions import GasEdit, LoadEdit, Workspace, input_terms
 from lconrg_app.snapshot import (
@@ -299,6 +300,12 @@ def test_dated_pricing_round_trips_a_pinned_cpi_curve():
         freeze_snapshot(current, revision_number=0, created=NOW).data
     )
     assert "tariffs" in carried.details()["active"]["result"]
+    assert load_historical_snapshot(carried.data).data == carried.data
+    old = json.loads(carried.data)
+    del old["payload"]["active"]["result"]["tariffs"]
+    old_data = with_digest(old)
+    assert load_snapshot(old_data).data == old_data
+    assert load_historical_snapshot(old_data).data == old_data
     assert "Inflation-linked:" in render_brief(carried)
     replayed = evaluate_case(reopen_snapshot(carried), KEY)
     assert isinstance(replayed, ValidCase)
@@ -306,3 +313,115 @@ def test_dated_pricing_round_trips_a_pinned_cpi_curve():
     pd.testing.assert_frame_equal(
         replayed.result.annual_cashflows, current.result.annual_cashflows
     )
+
+
+def test_historical_snapshot_preserves_original_bytes_and_skips_engine(monkeypatch):
+    active = result()
+    frozen = freeze_snapshot(
+        active,
+        revision_number=2,
+        pricing_baseline=active,
+        pricing_revision=1,
+        comparator=active,
+        delivery_year=2030,
+        created=NOW,
+    )
+    envelope = json.loads(frozen.data)
+    envelope["payload"]["engine"]["version"] = "0.0.1"
+    with_digest(envelope)
+    original = json.dumps(envelope, indent=2).encode()
+
+    def fail_on_evaluation(*args, **kwargs):
+        pytest.fail("Opening history evaluated an engine case.")
+
+    monkeypatch.setattr("lconrg_app.snapshot.calculate_lcoe", fail_on_evaluation)
+    restored = load_historical_snapshot(original)
+    assert restored.data == original
+    assert restored.content_hash == envelope["sha256"]
+    assert restored.details()["engine"]["version"] == "0.0.1"
+    assert (
+        restored.details()["active"]["result"] == frozen.details()["active"]["result"]
+    )
+    draft = reopen_snapshot(restored)
+    assert draft.keys() == (KEY,)
+    assert draft.case_for(KEY) == active.effective_inputs
+    with pytest.raises(ValueError, match="engine version"):
+        load_snapshot(original)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda payload: payload.update(schema=999), "schema"),
+        (lambda payload: payload.update(units={}), "units"),
+        (lambda payload: payload.update(comparison="comparable"), "comparison"),
+        (
+            lambda payload: payload["active"]["result"]["ledger"]["columns"].append(
+                "generation_mwh"
+            ),
+            "ledger columns",
+        ),
+        (
+            lambda payload: payload["active"]["result"]["ledger"]["rows"][0].pop(),
+            "ledger row",
+        ),
+        (lambda payload: payload["active"]["result"].update(lcoe=0), "reconcile"),
+    ],
+)
+def test_historical_snapshot_rejects_invalid_record_with_matching_hash(change, message):
+    envelope = json.loads(
+        freeze_snapshot(result(), revision_number=0, created=NOW).data
+    )
+    change(envelope["payload"])
+    with pytest.raises(ValueError, match=message):
+        load_historical_snapshot(with_digest(envelope))
+
+
+def test_frozen_cost_table_uses_each_measures_comparison_guard():
+    case = synthetic_ccgt()
+    active = result(case)
+    baseline = result(replace(case, financial=replace(case.financial, base_year=2028)))
+    snapshot = freeze_snapshot(
+        active,
+        revision_number=1,
+        pricing_baseline=baseline,
+        pricing_revision=0,
+        delivery_year=2030,
+        created=NOW,
+    )
+    _description, rows = frozen_cost_table(snapshot.details())
+    assert [row[3] for row in rows] == ["Withheld", "Unchanged", "Withheld"]
+
+
+def _archive_view():
+    import streamlit as st
+
+    from lconrg_app.brief_view import _reopen
+
+    def new_draft(portfolio):
+        st.session_state.draft_test = portfolio
+
+    _reopen(new_draft)
+
+
+def test_archive_view_requires_explicit_action_to_reopen():
+    from streamlit.testing.v1 import AppTest
+
+    envelope = json.loads(
+        freeze_snapshot(result(), revision_number=0, created=NOW).data
+    )
+    envelope["payload"]["engine"]["version"] = "0.0.1"
+    raw = with_digest(envelope)
+    app = AppTest.from_function(_archive_view).run()
+    app.file_uploader(key="studio_brief_upload").set_value(
+        [("prior.json", raw, "application/json")]
+    ).run()
+    app.button(key="studio_brief_history_open").click().run()
+    assert not app.exception
+    assert "draft_test" not in app.session_state
+    assert "studio_brief_frozen" not in app.session_state
+    assert any("engine 0.0.1" in caption.value for caption in app.caption)
+    app.button(key="studio_brief_open_draft").click().run()
+    assert not app.exception
+    assert app.session_state["draft_test"].keys() == (KEY,)
+    assert app.session_state["studio_brief_historical"].data == raw

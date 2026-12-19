@@ -9,7 +9,7 @@ from lconrg_app.evaluation import ValidCase, evaluate_case
 from lconrg_app.focus_examples import STARTING_PAIR, example_portfolio
 from lconrg_app.portfolio import Portfolio
 from lconrg_app.snapshot import load_snapshot
-from lconrg_app.studio_finance import comparable, discount_label, price_basis
+from lconrg_app.studio_finance import comparable, price_basis, result_discount_label
 from studio_tests.studio_visual_helpers import focus_data
 
 pytest.importorskip("streamlit")
@@ -141,9 +141,16 @@ def test_discount_label_uses_shared_hurdle_when_requested():
         inflation_rate=0.02,
         use_common_discount_rate=True,
     )
-    assert discount_label(plant, finance) == (
+
+    def applied_label(terms):
+        effective = replace(case, plant=plant, financial=terms)
+        cell = evaluate_case(Portfolio({STARTING_PAIR: effective}), STARTING_PAIR)
+        assert isinstance(cell, ValidCase)
+        return result_discount_label(cell)
+
+    assert applied_label(finance) == (
         "6.00% real · portfolio · 8.12% nominal equivalent"
     )
-    assert discount_label(plant, replace(finance, use_common_discount_rate=False)) == (
+    assert applied_label(replace(finance, use_common_discount_rate=False)) == (
         "8.00% real · plant · 10.16% nominal equivalent"
     )

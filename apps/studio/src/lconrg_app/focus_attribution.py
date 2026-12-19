@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from lconrg import calculate_lcoe
+from lconrg import ComparisonMeasure, calculate_lcoe
 
 from .evaluation import ValidCase
 from .focus_metrics import FocusMetrics, focus_metrics, operating_years
@@ -58,9 +58,14 @@ def display_delta(working: float, baseline: float) -> float:
     return (_pennies(working) - _pennies(baseline)) / 100
 
 
-def pricing_comparable(pricing: ValidCase, working: ValidCase) -> bool:
+def pricing_comparable(
+    pricing: ValidCase,
+    working: ValidCase,
+    measure: ComparisonMeasure = ComparisonMeasure.LCOE,
+    year: int | None = None,
+) -> bool:
     """Require the same case and monetary terms for a pricing-baseline delta."""
-    return pricing.key == working.key and comparable(pricing, working)
+    return pricing.key == working.key and comparable(pricing, working, measure, year)
 
 
 def _driver_steps(
@@ -126,12 +131,22 @@ def cost_attribution(
     selection as the KPI, so changing annual load may alter the multi-year
     weights, but not a single generating year's marginal cost by itself.
     """
-    if not pricing_comparable(pricing, working):
+    eligible = {
+        metric: pricing_comparable(pricing, working, measure, year)
+        for metric, measure in (
+            ("lcoe", ComparisonMeasure.LCOE),
+            ("srmc", ComparisonMeasure.SRMC),
+            ("fixed", ComparisonMeasure.FIXED_COST),
+        )
+    }
+    if not any(eligible.values()):
         return None
     base, current = focus_metrics(pricing, year), focus_metrics(working, year)
     steps, complete = _driver_steps(pricing, working, year)
-    return CostAttribution(
-        _metric_bridge("lcoe", base, current, steps, complete=complete),
-        _metric_bridge("srmc", base, current, steps, complete=complete),
-        _metric_bridge("fixed", base, current, steps, complete=complete),
-    )
+
+    def bridge(metric: _Metric) -> MetricAttribution | None:
+        if not eligible[metric]:
+            return None
+        return _metric_bridge(metric, base, current, steps, complete=complete)
+
+    return CostAttribution(bridge("lcoe"), bridge("srmc"), bridge("fixed"))

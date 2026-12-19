@@ -137,7 +137,7 @@ def test_other_effective_changes_are_not_misattributed_to_known_drivers():
         cost_attribution(pricing, replace(result, key=CaseKey(WIND, REFERENCE))) is None
     )
     incompatible = replace(
-        changed, financial=replace(changed.financial, price_base_year=2030)
+        changed, financial=replace(changed.financial, base_year=2030)
     )
     other_basis = evaluate_case(Portfolio({STARTING_PAIR: incompatible}), STARTING_PAIR)
     assert cost_attribution(pricing, other_basis) is None

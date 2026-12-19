@@ -1,0 +1,5 @@
+{
+  "plant": {"capacity_mw": 1, "efficiency": 1, "start_year": 2024, "lifetime_years": 2, "capital_cost_gbp": {"2024": 100}, "fixed_opex_gbp": 10, "discount_rate": 0.08, "discount_rate_basis": "real"},
+  "scenario": {"load_factor": 1, "hours_in_year": 1},
+  "financial": {"base_year": 2024, "price_base_year": 2024, "inflation_rate": 0.02}
+}

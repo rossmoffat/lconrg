@@ -5,3 +5,6 @@ The original remediation plan is complete. Its
 is retained in Git history. For current work, see the
 [Studio workspace split](https://github.com/rossmoffat/lconrg/issues/102) and
 [Studio rollout tracker](https://github.com/rossmoffat/lconrg/issues/67).
+
+The [refactoring verification report](refactoring-verification.md) records
+the later calculation, comparison, Studio and packaging work.

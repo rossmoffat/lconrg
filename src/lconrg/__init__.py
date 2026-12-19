@@ -9,8 +9,15 @@ except PackageNotFoundError:  # pragma: no cover
     __version__ = "unknown"
 
 from .case import Case, load_case, load_json_without_duplicates, parse_case
+from .comparison import ComparisonDecision, ComparisonMeasure, compare_results
 from .dated import InflationAuditRow
 from .market import MarketProfile, load_market_profile
+from .reporting import (
+    AnnualisedFixedCostBreakdown,
+    FinanceDescription,
+    annualised_fixed_cost_breakdown,
+    describe_finance,
+)
 from .scenario import (
     COST_LABELS,
     LIFECYCLE_COSTS,
@@ -30,6 +37,13 @@ from .scenario import (
 )
 
 __all__ = [
+    "ComparisonDecision",
+    "ComparisonMeasure",
+    "compare_results",
+    "AnnualisedFixedCostBreakdown",
+    "FinanceDescription",
+    "annualised_fixed_cost_breakdown",
+    "describe_finance",
     "COST_LABELS",
     "LIFECYCLE_COSTS",
     "MAX_YEAR",
