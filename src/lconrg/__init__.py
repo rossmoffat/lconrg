@@ -10,7 +10,13 @@ except PackageNotFoundError:  # pragma: no cover
 
 from .case import Case, load_case, load_json_without_duplicates, parse_case
 from .cash import CashAccount, CashBalance, CashPosting, reconcile_cash
-from .comparison import ComparisonDecision, ComparisonMeasure, compare_results
+from .comparison import (
+    ComparisonDecision,
+    ComparisonMeasure,
+    DCFComparisonBasis,
+    DCFComparisonDecision,
+    compare_results,
+)
 from .curves import (
     DiscountCurve,
     DiscountedPayment,
@@ -68,6 +74,12 @@ from .scenario import (
     calculate_lcoe,
     calendar_year,
 )
+from .sensitivity import (
+    DCFSensitivityAxis,
+    DCFSensitivityPoint,
+    calculate_dcf_sensitivity,
+    calculate_dcf_switching_value,
+)
 
 __all__ = [
     "PortfolioEntry",
@@ -107,6 +119,10 @@ __all__ = [
     "InflationCurve",
     "DiscountCurve",
     "DCFBreakEvenTariffs",
+    "DCFComparisonBasis",
+    "DCFComparisonDecision",
+    "DCFSensitivityAxis",
+    "DCFSensitivityPoint",
     "DCFProject",
     "DCFResult",
     "IRRResult",
@@ -130,6 +146,8 @@ __all__ = [
     "calculate_annual_revenue",
     "calculate_dcf",
     "calculate_dcf_break_even_tariffs",
+    "calculate_dcf_sensitivity",
+    "calculate_dcf_switching_value",
     "calculate_returns",
     "calculate_lcoe",
     "load_case",
