@@ -43,3 +43,96 @@ the JSON; paths are relative to the file in which they are declared.
    :maxdepth: 2
 
    usage
+
+.. _named-capacity-measures:
+
+Value a project or quote a named capacity contract
+--------------------------------------------------
+
+Install from a checkout containing this example. The named measure commands
+and manifest block require that checkout. They are unavailable in
+v2026.12.19 and v2026.12.19.1.
+
+.. code-block:: sh
+
+   pip install .
+   lconrg portfolio samples/portfolio/named-capacity.json --measure project-npv --json
+   lconrg portfolio samples/portfolio/named-capacity.json --measure capacity-break-even \
+     --target capacity-contract --start-year 2030 --term-years 15 --json
+
+.. code-block:: python
+
+   from lconrg import calculate_measure, load_portfolio
+
+   entries = load_portfolio("samples/portfolio/named-capacity.json")
+   result = calculate_measure(
+       entries, measure="capacity-break-even", target="capacity-contract",
+       start_year=2030, term_years=15,
+   )
+   print(result.npv, result.quote.rate_per_kw_year, result.quote.repriced_npv)
+
+Pass the manifest path or the entries returned by ``load_portfolio``.
+Use ``--case`` or ``case=`` when the manifest contains multiple members.
+``--target`` or ``target=`` can be omitted when exactly one capacity stream
+exists. The start and positive term are required. The start year is inclusive.
+Use ``to_dict()`` to get the Python equivalent of CLI JSON. The JSON reports
+the unrounded quote and each input stream's forecast cash by payment year.
+Measure mode reports to the terminal. Use ``portfolio --dcf`` for existing
+DCF CSV and input replay workflows with a complete forecast.
+
+Add ``annual_receipts`` to a portfolio member with a ``dcf`` section. Set
+``schema_version`` to 1 and declare the project ``currency`` and
+``cash_flow_basis``. Use one currency (GBP, EUR or USD) across the DCF.
+For real cash supply the common purchasing-power ``price_base_year`` in
+the receipts block. For nominal cash omit that field. For shared real costs,
+this year must match ``shared_annual_costs.dcf_real_price_base_year``.
+The real price year and the discount valuation year can differ.
+
+Use a stable identifier for each stream and supply its ``kind`` and
+nonblank ``source``.
+
+* An ``energy`` stream takes annual ``cash`` in project currency or
+  ``achieved_price_per_mwh`` applied to shared-cost net MWh. A scalar price
+  repeats across the plant's operating years. A schedule must cover each
+  operating year. Use one energy stream, so the model applies net output once.
+* An ``ancillary`` or ``other`` stream takes signed annual ``cash``. Use
+  payment years, including when they differ from the accrual years.
+* A ``capacity`` stream takes an explicit ``billed_kw`` schedule after
+  eligibility and contract proration, and an optional scalar or annual
+  ``price_per_kw_year`` in project currency. Provide billed kW for every
+  year in the requested term, using zero for an unpaid year. Generation
+  does not affect billed kW. Use an explicit zero price for no forecast
+  receipt in a billed year. An omitted forecast in the replacement window
+  leaves base NPV unavailable while allowing the quote. Supply a forecast
+  for billed years outside that window and for all other contracts.
+
+For a legacy case, reconcile the proposed separate receipts to the old total
+in each payment year before removing ``dcf.revenue``. The manifest rejects
+combining the total with named streams. A capacity quote needs the named
+capacity quantities and receipts. This example quotes a flat rate on the
+project cash-flow basis. The standalone Python capacity solver also supports
+indexed rates. Indexed named quotes, calculated eligibility and proration,
+and capture of the measure request in a replay are outside this example's scope.
+
+Arithmetic check
+~~~~~~~~~~~~~~~~
+
+The CCGT produces 3,348,072 net MWh each operating year from 700 MW,
+8,760 hours, 91% availability and 60% load. At £85/MWh, energy receipts
+are £284,586,120. The 630,000 billed kW earn £15,750,000 at £25 per
+kW-year, for £300,336,120 total annual receipts. Fuel, carbon and O&M
+cost £241,342,932 a year. Discount the annual net operating cash and
+the dated capex, maintenance and decommissioning payments at 8% real
+to 2029. The base NPV is £122,518,603.98 in real 2026 GBP. Replacing
+the 2030–2044 capacity receipts gives £2.27969405 per billed kW-year.
+Replacing 2030–2054 gives £6.78191551. The shorter term keeps the £25
+forecast for 2045–2054.
+
+The separate synthetic control sets annual operating costs equal to the
+£300,336,120 forecast receipts and adds £9,218,000 of 2029 capex. Its
+base NPV is −£9,218,000. The 2030–2054 discounted weight is
+6,725,108.998811 billed kW-years. At £25 the revised rate is
+£25 + £9,218,000 / 6,725,108.998811 = £26.37068410 per billed kW-year.
+For both cases, the solver reinserts the unrounded annual replacement
+receipts and checks the resulting NPV. The reference tests allow £0.01
+of absolute NPV error and £0.000000001 per kW-year of rate error.

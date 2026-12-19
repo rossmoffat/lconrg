@@ -2,15 +2,16 @@
 
 from collections.abc import Callable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from typing import Literal
 
 import pandas as pd
 
 from ._pricing import _effective_rate, resolve_pricing
+from ._receipts import _ReceiptStream, _streams, _total_receipts
 from .case import Case, _parse_sections, _year_keys, load_json_without_duplicates
-from .dcf import _DCF_COSTS, DCFProject, DCFResult, _calculate_dcf, calculate_dcf
+from .dcf import _DCF_COSTS, DCFProject, DCFResult, _calculate_dcf
 from .market import MarketProfile, _market_from_bytes
 from .reporting import FinanceDescription, describe_finance
 from .scenario import (
@@ -54,6 +55,8 @@ class PortfolioEntry:
     shared_annual_costs : SharedAnnualCosts or None, optional
         Opt in to resolve one annual cost schedule for LCOE and DCF. This
         requires both a plant case and a DCF project.
+    annual_receipts : mapping or None, optional
+        Named receipts on the DCF basis. See the project-measure JSON schema.
     """
 
     case: Case | None = None
@@ -65,6 +68,7 @@ class PortfolioEntry:
     dcf_project: DCFProject | None = None
     dcf_discount_rate_source: str | None = None
     shared_annual_costs: SharedAnnualCosts | None = None
+    annual_receipts: Mapping | None = None
 
 
 @dataclass(frozen=True)
@@ -120,19 +124,23 @@ class PortfolioResult:
     @property
     def dcf_discount_rate_source(self) -> str | None:
         """Identify the discount-rate source for a basis-checked project."""
-        project = self.entry.dcf_project
-        if self.dcf is None or project is None or project.cash_flow_basis is None:
-            return None
-        source = self.entry.dcf_discount_rate_source
-        case = self.entry.case
-        if source is not None and source != "dcf" and case is not None:
-            finance = _effective_rate(case.plant, case.financial)
-            if (
-                project.discount_rate == finance.discount_rate
-                and project.discount_rate_basis == finance.discount_rate_basis
-            ):
-                return source
-        return "dcf"
+        return _dcf_hurdle_source(self.entry) if self.dcf is not None else None
+
+
+def _dcf_hurdle_source(entry: PortfolioEntry) -> str | None:
+    project = entry.dcf_project
+    if project is None or project.cash_flow_basis is None:
+        return None
+    source = entry.dcf_discount_rate_source
+    case = entry.case
+    if source is not None and source != "dcf" and case is not None:
+        finance = _effective_rate(case.plant, case.financial)
+        if (
+            project.discount_rate == finance.discount_rate
+            and project.discount_rate_basis == finance.discount_rate_basis
+        ):
+            return source
+    return "dcf"
 
 
 def _object(value: object, name: str, allowed: set[str] | None = None) -> dict:
@@ -206,6 +214,7 @@ def _resolve(
             "market",
             "dcf",
             "shared_annual_costs",
+            "annual_receipts",
         },
     )
     if "plant" not in entry and "case_file" not in entry:
@@ -286,16 +295,33 @@ def _resolve(
         project,
         rate_source,
         cost_inputs,
+        _receipt_block(entry),
     )
 
 
 def _resolve_dcf_only(entry: dict) -> PortfolioEntry:
     if "dcf" not in entry:
         raise ValueError("Expected plant or case_file, or a DCF-only member.")
-    if entry.keys() != {"dcf"}:
-        raise ValueError("A DCF-only member accepts only the dcf section.")
+    if entry.keys() - {"dcf", "annual_receipts"}:
+        raise ValueError(
+            "A DCF-only member accepts only the dcf section and named receipts."
+        )
     project, rate_source = _resolve_dcf(entry["dcf"], None, {})
-    return PortfolioEntry(dcf_project=project, dcf_discount_rate_source=rate_source)
+    return PortfolioEntry(
+        dcf_project=project,
+        dcf_discount_rate_source=rate_source,
+        annual_receipts=_receipt_block(entry),
+    )
+
+
+def _receipt_block(entry: dict) -> dict | None:
+    if "annual_receipts" not in entry:
+        return None
+    if "dcf" not in entry:
+        raise ValueError("annual_receipts requires a dcf section.")
+    if "revenue" in entry["dcf"]:
+        raise ValueError("annual_receipts conflicts with aggregate dcf.revenue.")
+    return _object(entry["annual_receipts"], "annual_receipts")
 
 
 def _resolve_shared_inputs(
@@ -565,7 +591,7 @@ def _calculate_member(
     if case is None:
         if project is None or shared is not None:
             raise ValueError("A DCF-only member requires a DCFProject and DCF enabled.")
-        return PortfolioResult(entry, None, None, calculate_dcf(project))
+        return PortfolioResult(entry, None, None, _value_project(entry, project, None))
     if not isinstance(case, Case):
         raise ValueError("Expected a Case for LCOE.")
 
@@ -598,8 +624,40 @@ def _calculate_member(
         entry,
         result,
         describe_finance(case, result) if result is not None else None,
-        _calculate_dcf(project, dcf_ledger)
+        _value_project(entry, project, dcf_ledger)
         if include_dcf and project is not None
         else None,
         annual,
     )
+
+
+def _named_receipts(
+    entry: PortfolioEntry, project: DCFProject, ledger: pd.DataFrame | None
+) -> dict[str, _ReceiptStream]:
+    if entry.annual_receipts is None:
+        return {}
+    if (isinstance(project.revenue, pd.Series) and not project.revenue.empty) or (
+        not isinstance(project.revenue, pd.Series) and project.revenue
+    ):
+        raise ValueError("Named receipts conflict with aggregate dcf.revenue.")
+    shared = entry.shared_annual_costs
+    generation = None
+    if ledger is not None and entry.case is not None:
+        plant = entry.case.plant
+        generation = ledger["generation_mwh"].loc[
+            plant.start_year : plant.start_year + plant.lifetime_years - 1
+        ]
+    return _streams(
+        entry.annual_receipts,
+        project,
+        shared.dcf_real_price_base_year if shared else None,
+        generation,
+    )
+
+
+def _value_project(
+    entry: PortfolioEntry, project: DCFProject, ledger: pd.DataFrame | None
+) -> DCFResult:
+    if streams := _named_receipts(entry, project, ledger):
+        project = replace(project, revenue=_total_receipts(streams))
+    return _calculate_dcf(project, ledger)

@@ -1,0 +1,91 @@
+{
+  "financial": {
+    "base_year": 2029,
+    "discount_rate": 0.08,
+    "discount_rate_basis": "real",
+    "price_base_year": 2026,
+    "reporting_price_base_year": 2026
+  },
+  "cases": {
+    "ccgt": {
+      "plant": {
+        "capacity_mw": 700,
+        "efficiency": 0.55,
+        "start_year": 2030,
+        "lifetime_years": 25,
+        "availability": 0.91,
+        "capital_cost_gbp": {
+          "2028": 200000000,
+          "2029": 280000000
+        },
+        "fuel_carbon_intensity_t_per_mwh": 0.185,
+        "fixed_opex_gbp": 12000000,
+        "variable_opex_gbp_per_mwh": 3,
+        "major_maintenance_gbp": {
+          "2042": 25000000
+        },
+        "decommissioning_gbp": {
+          "2055": 15000000
+        }
+      },
+      "scenario": {
+        "hours_in_year": 8760,
+        "load_factor": 0.6,
+        "fuel_price_gbp_per_mwh": 24,
+        "carbon_price_gbp_per_tonne": 65
+      },
+      "dcf": {
+        "currency": "GBP",
+        "cash_flow_basis": "real"
+      },
+      "shared_annual_costs": {
+        "dcf_real_price_base_year": 2026
+      },
+      "annual_receipts": {
+        "schema_version": 1,
+        "currency": "GBP",
+        "cash_flow_basis": "real",
+        "price_base_year": 2026,
+        "streams": {
+          "market": {
+            "kind": "energy",
+            "source": "Illustrative sales forecast",
+            "achieved_price_per_mwh": 85
+          },
+          "capacity-contract": {
+            "kind": "capacity",
+            "source": "Illustrative 700 MW at 90% eligibility",
+            "billed_kw": {
+              "2030": 630000,
+              "2031": 630000,
+              "2032": 630000,
+              "2033": 630000,
+              "2034": 630000,
+              "2035": 630000,
+              "2036": 630000,
+              "2037": 630000,
+              "2038": 630000,
+              "2039": 630000,
+              "2040": 630000,
+              "2041": 630000,
+              "2042": 630000,
+              "2043": 630000,
+              "2044": 630000,
+              "2045": 630000,
+              "2046": 630000,
+              "2047": 630000,
+              "2048": 630000,
+              "2049": 630000,
+              "2050": 630000,
+              "2051": 630000,
+              "2052": 630000,
+              "2053": 630000,
+              "2054": 630000
+            },
+            "price_per_kw_year": 25
+          }
+        }
+      }
+    }
+  }
+}
