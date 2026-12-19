@@ -131,6 +131,50 @@ portfolio, add ``--inflation-audit-csv audit.csv`` or use
 ``include_inflation_audit=True`` in Python. Use distinct new output paths.
 An invalid member stops the batch before any export is published.
 
+Add project DCFs to a portfolio
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Add a ``dcf`` object to each member that needs an annual pre-tax project
+valuation. Supply its ``currency`` and explicit year-to-amount schedules in
+that currency's major units. The accepted schedules are ``revenue``,
+``operating_costs``, ``capex``, ``major_maintenance``, ``decommissioning``
+and ``residual_value``. Omitted schedules contribute zero. Members without
+a project keep their LCOE results and have no DCF summary or ledger rows.
+
+The project can supply its own ``base_year`` and ``discount_rate``. Otherwise,
+the resolved case's annual base year and effective hurdle apply, including
+the plant override where applicable. For member cases with dated finance,
+provide an explicit annual DCF base year. The rate is used as supplied.
+Match real rates with cash flows in a common real price base and nominal
+rates with nominal cash flows. Supply project costs and receipts directly.
+The batch applies no LCOE cost or forecast conversion, CPI conversion, FX
+conversion, tax, financing or cross-project aggregation to DCF amounts.
+
+.. code-block:: console
+
+   $ lconrg portfolio samples/portfolio/project-dcf.json --dcf --json --dcf-csv dcf.csv
+
+``--dcf`` adds a ``dcf`` object with currency, base year, rate and NPV to
+the JSON for each participating member. ``--dcf-csv`` also enables DCF and
+writes the annual project ledger with case and currency columns. It accepts
+a distinct new path and can run alongside ``--csv``, which writes the LCOE
+ledger. When ``--replay-manifest`` captures a run with DCF enabled, ``replay``
+recalculates those same project results and accepts ``--dcf-csv`` for export.
+
+.. code-block:: python
+
+   from lconrg import calculate_portfolio
+
+   results = calculate_portfolio("samples/portfolio/project-dcf.json", include_dcf=True)
+   project = results["gb-wind"].dcf
+   assert project is not None
+   print(project.currency, project.npv)
+   print(project.annual_cashflows)
+
+The example uses synthetic cash flows. The GBP project discounts
+:math:`-100 + 66/1.1 + 60.5/1.1^2 = 10`. The EUR member overrides the
+shared discount rate with zero, giving :math:`-80 + 100 - 15 = 5`.
+
 .. _shared-market-forecast:
 
 Share an annual market forecast

@@ -1,0 +1,25 @@
+{
+  "financial": {"base_year": 2030, "discount_rate": 0.1},
+  "cases": {
+    "gb-wind": {
+      "plant": {"capacity_mw": 1, "efficiency": 1, "start_year": 2031, "lifetime_years": 2},
+      "scenario": {"load_factor": 0.3},
+      "dcf": {
+        "currency": "GBP",
+        "capex": {"2030": 100},
+        "revenue": {"2031": 66, "2032": 60.5}
+      }
+    },
+    "ie-wind": {
+      "plant": {"capacity_mw": 1, "efficiency": 1, "start_year": 2031, "lifetime_years": 1},
+      "scenario": {"load_factor": 0.3},
+      "financial": {"discount_rate": 0},
+      "dcf": {
+        "currency": "EUR",
+        "capex": {"2030": 80},
+        "operating_costs": {"2031": 15},
+        "revenue": {"2031": 100}
+      }
+    }
+  }
+}
