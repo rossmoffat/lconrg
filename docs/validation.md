@@ -28,3 +28,7 @@ weight separately from economic defaults. Compare benchmarks on matched hardware
 Document discrepancies, resolution and exclusions. Require external specialist
 review of applicable legal and tax interpretations and independent validation
 before any lender suitability claim. Agent review alone is insufficient.
+
+The [M0 international reference cases](international-reference-cases.rst) exercise
+annual LCOE, dated FX and CPI, discounting, GBP/EUR/USD cash reconciliation and
+GB annual replay. The examples document the independent arithmetic and tolerances.
