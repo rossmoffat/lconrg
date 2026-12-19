@@ -25,6 +25,7 @@ from .dated import (
     act_365f,
     monthly_periods,
 )
+from .dcf import DCFProject, DCFResult, calculate_dcf
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
 from .market import MarketProfile, load_market_profile
 from .portfolio import (
@@ -98,6 +99,8 @@ __all__ = [
     "InflationAuditRow",
     "InflationCurve",
     "DiscountCurve",
+    "DCFProject",
+    "DCFResult",
     "DiscountedPayment",
     "PaymentAmount",
     "discount_payment",
@@ -115,6 +118,7 @@ __all__ = [
     "Scenario",
     "calculate_annual_cashflows",
     "calculate_annual_revenue",
+    "calculate_dcf",
     "calculate_lcoe",
     "load_case",
     "load_market_profile",

@@ -50,6 +50,45 @@ payments of 1,000 and 900 EUR, 125 EUR ancillary income each year and
 a −25 EUR other adjustment each year, the totals are 29,900 and 34,560 EUR.
 These synthetic cases reconcile exactly to the amounts in the regression tests.
 
+Annual pre-tax project cash flow
+--------------------------------
+
+.. autofunction:: lconrg.calculate_dcf
+
+.. autoclass:: lconrg.DCFProject
+
+.. autoclass:: lconrg.DCFResult
+
+Pass amounts in GBP, EUR or USD for one project and one price basis. Use the
+``total_revenue`` Series from :func:`lconrg.calculate_annual_revenue` and
+supply the operating costs and investment schedules on the same basis.
+Annual schedules can be sparse. Date-like schedule keys contribute to
+their calendar year, and there may be only one amount per year in each
+schedule. Supply separately timed or already translated amounts when
+constructing the schedules. Depreciation, tax, financing, FX, CPI and
+within-year settlement are outside this calculation.
+
+An outlay of GBP 100 in the base year and GBP 110 of revenue one year later
+at 10% reconcile to an NPV of zero::
+
+    from lconrg import DCFProject, calculate_dcf
+
+    result = calculate_dcf(DCFProject(
+        currency="GBP", base_year=2030, discount_rate=0.10,
+        revenue={2031: 110}, capex={2030: 100},
+    ))
+
+For the independent EUR reference at 25% with base year 2030, 1,000 of
+capex in 2029 compounds forward to a present cost of 1,250. Revenue of
+−20 and operating costs of 30 give 2030 cash of −50. There is no cash in
+2031. In 2032, EBITDA is 440 − 40 = 400 and cash after major maintenance
+of 50 is 350. The 2033 residual receipt of 400 less decommissioning
+of 150 leaves 250. The present values are −1,250, −50, 0,
+350 × 0.64 = 224 and 250 × 0.512 = 128. Starting from zero, the
+cumulative balances are −1,250, −1,300, −1,300, −1,076 and −948.
+Tests compare discounted amounts using relative and absolute tolerances
+of 1e-12.
+
 Portfolio calculations
 ----------------------
 
