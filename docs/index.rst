@@ -10,6 +10,7 @@ The LCONRG Project
    ledger-conventions
    architecture/project-case
    architecture/monthly-cash-periods
+   architecture/dated-fx
    reference
    license
 

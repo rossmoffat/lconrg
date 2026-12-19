@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 
 from .case import Case, _parse_sections, load_json_without_duplicates
 from .dated import exact_date, financial_period, month, stub_fraction
+from .fx import _CURRENCIES
 
 _UNITS = MappingProxyType(
     {
@@ -20,7 +21,6 @@ _UNITS = MappingProxyType(
         "rates": "fraction",
     }
 )
-_CURRENCIES = ("GBP", "EUR", "USD")
 _DATE_KEYS = (
     "valuation_date",
     "first_operating_date",
