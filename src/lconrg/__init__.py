@@ -18,6 +18,7 @@ from .portfolio import (
     calculate_portfolio,
     load_portfolio,
 )
+from .project import ProjectCase, load_project
 from .reporting import (
     AnnualisedFixedCostBreakdown,
     FinanceDescription,
@@ -65,6 +66,7 @@ __all__ = [
     "load_json_without_duplicates",
     "parse_case",
     "Case",
+    "ProjectCase",
     "BreakEvenTariffs",
     "FinancialAssumptions",
     "InflationAuditRow",
@@ -76,4 +78,5 @@ __all__ = [
     "calculate_lcoe",
     "load_case",
     "load_market_profile",
+    "load_project",
 ]

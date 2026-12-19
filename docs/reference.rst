@@ -57,6 +57,17 @@ Studio and other integrations may use the exported ``Profile`` and
 .. autoclass:: lconrg.MarketProfile
    :members: apply
 
+Versioned project files
+-----------------------
+
+See :doc:`architecture/project-case` for the project format, compatibility
+adapter and migration procedure.
+
+.. autofunction:: lconrg.load_project
+
+.. autoclass:: lconrg.ProjectCase
+   :members: to_case, to_json
+
 Financial reporting and comparisons
 ------------------------------------
 
