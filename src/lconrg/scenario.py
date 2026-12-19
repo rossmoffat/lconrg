@@ -390,12 +390,12 @@ class LCOEResult:
 def calendar_year(value: object) -> int:
     """Normalize an integer or date-like value to its calendar year.
 
-    Accepts integer years (excluding booleans), dates and non-NaT NumPy
-    datetimes. This does not check the application year bounds.
+    Accepts integer years (excluding booleans), dates and NumPy datetimes,
+    excluding NaT. This does not check the application year bounds.
     """
     if isinstance(value, Integral) and not isinstance(value, bool):
         return int(value)
-    if isinstance(value, date):
+    if isinstance(value, date) and value is not pd.NaT:
         return value.year
     if isinstance(value, np.datetime64) and not np.isnat(value):
         return int(value.astype("datetime64[Y]").astype(int)) + 1970

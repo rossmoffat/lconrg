@@ -20,6 +20,36 @@ Scenario API
 
 .. autoclass:: lconrg.LCOEResult
 
+Annual operating revenue
+------------------------
+
+.. autofunction:: lconrg.calculate_annual_revenue
+
+Pass net generation in MWh for each operating year. To use the cost and
+generation ledger from :func:`lconrg.calculate_annual_cashflows`, select its
+operating years before passing the ``generation_mwh`` column. Include zero
+generation for operating years with no dispatch. This keeps annual capacity
+and availability payments independent of dispatch. Billable volume can differ
+from net generation.
+
+Run one calculation per currency. Values use the price basis supplied for
+that year. The calculation applies no FX, inflation, payment timing,
+discounting or contract eligibility adjustments. Supply any annual proration
+or eligibility in the inputs. Use distinct payments for each component to avoid
+double counting. The result is annual operating revenue for use in subsequent
+cash-flow modelling.
+
+For a zero-dispatch year, 250 MW eligible at GBP 35/kW-year pays
+250 × 1,000 × 35 = GBP 8,750,000.
+
+For a two-year EUR case, 120 and 80 net MWh at −12.50 and 42.25 EUR/MWh
+produce −1,500 and 3,380 EUR in power revenue. In both years, capacity pays
+2 MW × 0.75 × 1,000 × 20 EUR/kW-year = 30,000 EUR. Billable volumes of
+100 and 60 MWh at 3 EUR/MWh pay 300 and 180 EUR. With availability
+payments of 1,000 and 900 EUR, 125 EUR ancillary income each year and
+a −25 EUR other adjustment each year, the totals are 29,900 and 34,560 EUR.
+These synthetic cases reconcile exactly to the amounts in the regression tests.
+
 Portfolio calculations
 ----------------------
 

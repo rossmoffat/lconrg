@@ -1,7 +1,7 @@
 """Construct the annual physical and discounted cashflow ledger."""
 
 from collections.abc import Mapping
-from numbers import Integral, Real
+from numbers import Integral
 from typing import NamedTuple
 
 import numpy as np
@@ -24,6 +24,7 @@ from .dated import (
     month_text,
     stub_fraction,
 )
+from .fx import _finite
 from .scenario import (
     _MAX_LEDGER_YEARS,
     COST_COLUMNS,
@@ -38,12 +39,6 @@ from .scenario import (
 )
 
 
-def _number(value: float, label: str) -> float:
-    if not isinstance(value, Real) or isinstance(value, bool) or not np.isfinite(value):
-        raise ValueError(f"{label} must be a finite number.")
-    return float(value)
-
-
 def _dated_values(profile: YearMapping | pd.Series, label: str) -> dict[int, float]:
     if not isinstance(profile, (Mapping, pd.Series)):
         raise ValueError(f"{label} must be a year-to-amount object.")
@@ -52,7 +47,7 @@ def _dated_values(profile: YearMapping | pd.Series, label: str) -> dict[int, flo
         year = calendar_year(key)
         if year in values:
             raise ValueError(f"{label} has more than one value for {year}.")
-        values[year] = _number(value, f"{label} for {year}")
+        values[year] = _finite(value, f"{label} for {year}")
     return values
 
 
@@ -69,7 +64,7 @@ def _profile(profile: Profile, years: pd.Index, label: str) -> pd.Series:
                 details.append(f"outside operating years: {', '.join(map(str, extra))}")
             raise ValueError(f"{label} has {'; '.join(details)}.")
         return pd.Series(values, dtype=float).reindex(years)
-    return pd.Series(_number(profile, label), index=years, dtype=float)
+    return pd.Series(_finite(profile, label), index=years, dtype=float)
 
 
 def _fraction(values: pd.Series, label: str) -> pd.Series:
@@ -93,11 +88,11 @@ class _PlantInputs(NamedTuple):
 def _validate_plant_and_finance(
     plant: PlantSpec, financial: FinancialAssumptions
 ) -> _PlantInputs:
-    capacity = _number(plant.capacity_mw, "Capacity")
-    efficiency = _number(plant.efficiency, "Efficiency")
-    intensity = _number(plant.fuel_carbon_intensity_t_per_mwh, "Fuel carbon intensity")
-    capture = _number(plant.carbon_capture_rate, "Carbon capture rate")
-    rate = _number(financial.discount_rate, "Discount rate")
+    capacity = _finite(plant.capacity_mw, "Capacity")
+    efficiency = _finite(plant.efficiency, "Efficiency")
+    intensity = _finite(plant.fuel_carbon_intensity_t_per_mwh, "Fuel carbon intensity")
+    capture = _finite(plant.carbon_capture_rate, "Carbon capture rate")
+    rate = _finite(financial.discount_rate, "Discount rate")
     start_year = calendar_year(plant.start_year)
     base_year = calendar_year(financial.base_year)
     lifetime = plant.lifetime_years
@@ -250,7 +245,7 @@ def _apply_inflation(
     rate: float,
 ) -> float:
     """Escalate real inputs to nominal in place; return the nominal discount rate."""
-    inflation = _number(inflation_rate, "Inflation rate")
+    inflation = _finite(inflation_rate, "Inflation rate")
     if inflation <= -1:
         raise ValueError("Inflation rate must be greater than -100%.")
     if financial.reporting_price_base_year is None:
