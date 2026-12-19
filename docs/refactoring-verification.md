@@ -50,7 +50,10 @@ build, strict Sphinx passed. The repository keeps its normal online checks.
 The Playwright CDN denied the pinned Chromium download. Local testing used
 system Chromium 156.0.8078.79 on both Streamlit 1.51.0 and 1.68.0. Smoke and
 polish passed on each, including both sparse Matrix selection orders.
-The ten-run pinned-browser check, advisory WebKit, manual screen reader and
+
+[PR checks on eb53a15](https://github.com/rossmoffat/lconrg/actions/runs/50415113644)
+passed the networked documentation build, both pinned Chromium lanes, the
+400% extension test and advisory WebKit. The ten-run stability check, manual screen reader and
 physical iPhone Safari checks remain outstanding. Keep Classic as default.
 
 ## Local verification
@@ -61,13 +64,12 @@ physical iPhone Safari checks remain outstanding. Keep Classic as default.
 | Studio | 186 tests passed in an isolated run with 88.07% coverage. |
 | Static checks | Ruff lint and format, mypy, lockfile verification and Git whitespace checks passed. |
 | Packaging | Both distributions passed strict Twine checks. A fresh environment installed the wheel and ran the verification script outside the checkout with isolated Python. |
-| Zoom | Chromium's extension worker failed to start locally. A fresh profile with native browser zoom changed the viewport from 1280 to 320 CSS pixels and the pixel ratio from 1 to 4. The page fit horizontally and the focused gas field remained fully visible. CI still needs to run the extension test. |
+| Zoom | Chromium's extension worker failed to start locally. A fresh profile with native browser zoom changed the viewport from 1280 to 320 CSS pixels and the pixel ratio from 1 to 4. The page fit horizontally and the focused gas field remained fully visible. The extension test subsequently passed in CI. |
 | Focus performance | All 200 measured edits displayed the expected revision and values. Warmed p95 acknowledgement was below 13 ms for both scopes. The updated headline took 357 ms for case edits and 309 ms for shared edits at p95, exceeding the 250 ms target. |
 
 ## Remaining work in order
 
-1. **CI agent** — Run the normal test, packaging and networked docs
-   checks in CI. Follow the [browser procedure](../apps/studio/docs/assurance.md)
+1. **CI agent** — Follow the [browser procedure](../apps/studio/docs/assurance.md)
    with ten consecutive passes on each mandatory lane. Record the CI run,
    browser versions, zoom result and WebKit findings. Keep the first failing
    trace if any lane stops.
