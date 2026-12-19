@@ -42,6 +42,13 @@ from .dcf import (
 )
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
 from .market import MarketProfile, load_market_profile
+from .metered import (
+    IntervalSettlement,
+    MeteredInterval,
+    MeteredSettlement,
+    MonthlyMeteredCash,
+    settle_metered_intervals,
+)
 from .portfolio import (
     PortfolioEntry,
     PortfolioResult,
@@ -144,6 +151,11 @@ __all__ = [
     "monthly_periods",
     "LCOEResult",
     "MarketProfile",
+    "IntervalSettlement",
+    "MeteredInterval",
+    "MeteredSettlement",
+    "MonthlyMeteredCash",
+    "settle_metered_intervals",
     "PlantSpec",
     "PricingMetadata",
     "Scenario",

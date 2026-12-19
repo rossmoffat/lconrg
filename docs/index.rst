@@ -16,7 +16,7 @@ LCONRG helps analysts **compare generation costs, value projects and check
 investment cash flows**. Start with JSON and the command line for a repeatable
 valuation, or use the Python API for scripts and notebooks.
 
-**Documentation version:** |release|.
+**Package version:** |release|. The development docs also cover upcoming Python APIs.
 
 * :doc:`quick-start` runs a first LCOE with the pinned v2026.12.19 baseline.
   Run the annual LCOE and project NPV example with v2026.12.19.1 or from
