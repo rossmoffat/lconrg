@@ -17,13 +17,39 @@ from .scenario import _LEDGER_MONETARY_INPUTS, YearMapping
 
 @dataclass(frozen=True, kw_only=True)
 class SharedAnnualCosts:
-    """Opt into sharing a case's annual GBP cost and generation inputs.
+    """Use one undiscounted annual plant cost schedule for LCOE and DCF.
 
-    Development is a separate schedule of positive GBP outlays. The DCF must
-    declare its cash-flow basis. For a real DCF, declare the common purchasing
-    power year of its costs and revenues. For non-GBP DCF, supply positive
-    target-currency units per GBP for each cost-bearing year and name their
-    source. These factors must preserve the declared basis and year.
+    Attach this to a ``PortfolioEntry`` with a plant case and DCF project.
+    Keep revenue separate and leave the DCF's independent capex, O&M and
+    lifecycle schedules empty. The portfolio resolves costs once, then
+    values them under each measure's own assumptions.
+
+    Use integer years and an explicit LCOE reporting price basis compatible
+    with the DCF. Set ``financial.reporting_price_base_year`` and omit dated
+    LCOE settings.
+
+    Parameters
+    ----------
+    development_cost_gbp : mapping, optional
+        Nonnegative development cash outlays by integer payment year, in GBP.
+        Defaults to an empty schedule. Values use the financial section's
+        default price basis and reference year.
+    dcf_real_price_base_year : int or None, optional
+        Purchasing-power year of the real DCF, for example 2026 for costs
+        and revenues in real 2026 GBP. Required for a real project; omit for
+        a nominal project. It is independent of the discount valuation year.
+    dcf_currency_per_gbp : mapping, optional
+        DCF currency units per GBP, by integer year. Required for each year
+        with non-zero costs when DCF currency is not GBP. Rates must be
+        positive and consistent with the project cash-flow basis and reference
+        year. Omit for a GBP project. LCOE still uses GBP.
+    fx_source : str or None, optional
+        Nonblank source label for the supplied conversion factors when the
+        DCF is not GBP. Omit for a GBP project.
+
+    See Also
+    --------
+    calculate_portfolio : Run a shared-cost case, with a working example.
     """
 
     development_cost_gbp: YearMapping = field(default_factory=dict)

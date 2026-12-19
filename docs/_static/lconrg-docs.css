@@ -1,0 +1,53 @@
+/* Colour roles mirror Studio Focus. Keep page layout in PyData. */
+html[data-theme="light"] {
+  --pst-color-primary: #13654f;
+  --pst-color-secondary: #13654f;
+  --pst-color-text-base: #152c26;
+  --pst-color-text-muted: #4f635b;
+  --pst-color-background: #ffffff;
+  --pst-color-surface: #f5f3eb;
+  --pst-color-border: #cbd6cd;
+  --pst-color-warning: #873b25;
+  --pst-color-link: #13654f;
+  --pst-color-inline-code: #152c26;
+}
+
+html[data-theme="dark"] {
+  --pst-color-primary: #91d3b7;
+  --pst-color-secondary: #91d3b7;
+  --pst-color-text-base: #e5eee8;
+  --pst-color-text-muted: #b9c9bf;
+  --pst-color-background: #172822;
+  --pst-color-surface: #20352c;
+  --pst-color-border: #496357;
+  --pst-color-warning: #f1b29d;
+  --pst-color-link: #91d3b7;
+  --pst-color-inline-code: #e5eee8;
+}
+
+html[data-theme] {
+  --pst-font-family-base-system: Inter, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --pst-font-family-heading: var(--pst-font-family-base-system);
+}
+
+.bd-header {
+  border-bottom: 1px solid var(--pst-color-border);
+}
+
+.bd-article a:not(.headerlink) {
+  text-underline-offset: 0.15em;
+}
+
+.bd-article :is(pre, code) {
+  font-variant-numeric: tabular-nums;
+}
+
+.bd-article div.highlight pre {
+  overflow-x: auto;
+}
+
+.bd-article :focus-visible {
+  outline: 2px solid var(--pst-color-primary);
+  outline-offset: 2px;
+}
