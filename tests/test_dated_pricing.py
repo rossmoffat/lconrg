@@ -87,6 +87,12 @@ def test_march_close_and_leap_year_stub_match_hand_calculation():
     )
 
 
+def test_march_close_rejects_first_operating_date_after_period_end():
+    payload = settings(year_end="03-31", first_operating_date="2024-04-01")
+    with pytest.raises(ValueError, match="first_operating_date must fall within"):
+        result(payload)
+
+
 def test_calendar_year_uses_dated_valuation_without_enabling_inflation():
     priced = result(settings())
     cash = priced.annual_cashflows.loc[2024]
