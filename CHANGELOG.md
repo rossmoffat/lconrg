@@ -7,6 +7,35 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+## [2026.12.19.1] - 2026-12-19
+
+### Added
+
+- Evaluate annual, single-currency, pre-tax and unlevered project cash flows
+  with supplied operating receipts and costs. Inspect NPV, returns, payback
+  and the corresponding diagnostics in Python. Compare compatible scenarios
+  with sensitivity and switching-value calculations.
+- Opt into annual project DCF in Python and CLI portfolio batches. Use one
+  annual cost schedule for LCOE and project DCF in shared-cost cases, including
+  lifecycle costs and signed residual value. A valid DCF-only case can report
+  NPV with no LCOE. The portfolio status distinguishes that result, unavailable
+  LCOE and a calculated zero.
+- In Python, solve flat and indexed break-even energy prices per net MWh or
+  capacity prices per eligible billed kW-year while retaining the other
+  receipt streams. Annual DCF validates compatible real and nominal bases
+  when declared.
+- Capture and replay supported LCOE and annual portfolio DCF calculations
+  offline. Standalone dated cash-flow tools reconcile payments by account
+  and currency and use supplied CPI and FX curves where applicable. Annual
+  project DCF uses its supplied cash flows and hurdle. Debt, tax, equity
+  returns and within-year settlement are outside its scope.
+
+### Fixed
+
+- Reject break-even energy quotes that cannot reprice the combined annual
+  cash flows to zero NPV within tolerance, including when rounding absorbs
+  the energy receipt.
+
 ## [2026.12.19] - 2026-12-19
 
 ### Added
@@ -175,6 +204,7 @@ command is still `lconrg`. Releases up to 2024.5.26 remain on PyPI as
   It previously rejected values such as `20.5` as not an integer.
 - The Read the Docs badge in the README now points to the `lconrg` project.
 
+[2026.12.19.1]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.19.1
 [2026.12.19]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.19
 [2026.12.18]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.18
 [2026.12.11]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.11

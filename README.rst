@@ -20,7 +20,7 @@ inputs. It provides a Python API and the ``lconrg`` command-line tool.
 Quick start
 -----------
 
-With uv and Python 3.11–3.13 available, run the published example from an
+With uv and Python 3.11–3.13 available, run the immutable v2026.12.19 LCOE example from an
 empty directory:
 
 .. code-block:: sh
@@ -30,8 +30,9 @@ empty directory:
 
 Expect **£83.46/net MWh**. The
 `quick start <docs/quick-start.rst>`_
-also shows how to run annual LCOE and project NPV together from a checkout
-of ``master``. That shared-cost workflow postdates this published wheel.
+also shows how to run annual LCOE and project NPV together with
+``lconrg-uk==2026.12.19.1`` or with the source and locked dependencies
+in your checkout.
 The `analyst guide <docs/analyst-guide.rst>`_
 explains the measures and works through the annual example.
 

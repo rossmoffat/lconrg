@@ -2,9 +2,9 @@ Analyst guide
 =============
 
 Start with the :doc:`quick-start` for a working command. The annual project
-DCF examples and controls below use the repository's ``master`` branch
-after v2026.12.19. The published wheel supports the LCOE workflow, including
-the plant cost breakdown and tariff outputs on compatible inputs.
+DCF examples and shared-cost controls are available from v2026.12.19.1.
+The pinned v2026.12.19 baseline in the quick start covers the LCOE workflow,
+including the plant cost breakdown and tariff outputs on compatible inputs.
 
 Choose the measure for the decision
 ------------------------------------

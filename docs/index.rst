@@ -24,8 +24,9 @@ LCONRG calculates the levelised cost of energy (LCOE) of a power plant:
 the price per MWh that recovers discounted lifetime costs from discounted
 lifetime generation. It provides a command-line tool and a Python API.
 
-* :doc:`quick-start` runs a first LCOE with the published package and an
-  annual LCOE and project NPV example from the repository checkout.
+* :doc:`quick-start` runs a first LCOE with the pinned v2026.12.19 baseline.
+  Run the annual LCOE and project NPV example with v2026.12.19.1 or from
+  a repository checkout that includes the sample.
 * :doc:`analyst-guide` explains which measure to use, how price and
   discounting conventions affect it, and how to check the annual example.
 

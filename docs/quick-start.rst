@@ -1,14 +1,14 @@
 Quick start
 ===========
 
-Choose the published package for a first levelised cost of energy (LCOE)
-calculation. Use the repository checkout for the annual shared-cost example
-that calculates LCOE and project net present value (NPV) together. Both
-paths use uv and Python 3.11–3.13. The commands below select Python 3.12
-and assume a POSIX shell and internet access for the first install.
+Start with a levelised cost of energy (LCOE) calculation from the immutable
+v2026.12.19 baseline. Version 2026.12.19.1 adds the annual shared-cost workflow
+for calculating LCOE and project net present value (NPV) together. The commands
+below select Python 3.12 and assume uv, a POSIX shell and internet access for
+the first install.
 
-First LCOE from the published package
--------------------------------------
+First LCOE from the v2026.12.19 baseline
+----------------------------------------
 
 From an empty directory, run:
 
@@ -27,22 +27,23 @@ Use it to learn the workflow, then declare a common price basis before
 comparing cases. Edit ``plant.json`` to try different assumptions. Add
 ``--json`` to the run command for the result at full precision.
 
-Annual LCOE and project NPV from master
----------------------------------------
+Annual LCOE and project NPV
+---------------------------
 
-Install Git as well as uv. In a fresh checkout (or from the root of an
-up-to-date checkout of ``master``), run:
+Install Git as well as uv to obtain the example inputs. Use the pinned release
+for the calculation:
 
 .. code-block:: sh
 
-   git clone --branch master https://github.com/rossmoffat/lconrg.git
-   cd lconrg
-   uv run --locked --python 3.12 lconrg portfolio samples/portfolio/annual-metric-status.json --dcf
+   git clone --branch v2026.12.19.1 https://github.com/rossmoffat/lconrg.git
+   uvx --python 3.12 --from 'lconrg-uk==2026.12.19.1' lconrg portfolio lconrg/samples/portfolio/annual-metric-status.json --dcf
 
-This runs the local source with locked dependencies. The shared-cost
-workflow and metric statuses below are available on ``master``. The
-published 2026.12.19 wheel predates them, even though the checkout still
-reports that package version.
+From the root of an existing checkout that includes the sample, use the
+following command to run that checkout's source and locked dependencies:
+
+.. code-block:: sh
+
+   uv run --locked --python 3.12 lconrg portfolio samples/portfolio/annual-metric-status.json --dcf
 
 The ``shared-costs`` case reports **£2.40/net MWh** and **GBP 19.09 NPV**.
 The ``dcf-only`` and ``zero-dispatch`` cases report **GBP 20.00 NPV** with
