@@ -35,6 +35,30 @@ See `operating costs and units`_, `signed posting and discounting`_ and
 nominal fuel price, capital before operation and a residual credit after
 operation.
 
+Annual cashflows without LCOE
+-----------------------------
+
+Pass the same plant, scenario and financial assumptions to
+:func:`~lconrg.calculate_annual_cashflows` to obtain the GBP cost and
+generation ledger even when the plant produces zero net MWh over its
+lifetime. It uses the existing annual and dated valuation paths. The
+output contains annual cost and generation data, with no tariff, annual
+LCOE or inflation audit report. Monthly payments, FX and revenue require
+later roadmap work.
+
+For the independently derived reference in
+`#140 <https://github.com/rossmoffat/lconrg/issues/140>`_, assume one
+operating year in 2030, 2 net MW, 100 hours, full availability, 50%
+efficiency, £100 fixed O&M, £5 per net MWh of variable O&M and £3 per
+fuel MWh. Pay £1,000 capital in 2029, then £330 decommissioning and take
+a £110 residual credit in 2031. With integer-year discounting to 2030
+at 10%, the 2029 cost compounds to £1,100 and the 2031 net cost of £220
+discounts to £200. At zero load the 2030 cost is £100, for a cost PV
+of £1,400, and LCOE is undefined. At 50% load the plant produces 100
+net MWh and uses 200 fuel MWh. The 2030 cost is £100 + £500 + £600,
+giving £2,500 cost PV and £25 per net MWh. The tests check both cases
+with relative and absolute tolerances of 1e-12.
+
 Which input supplies the price
 ------------------------------
 

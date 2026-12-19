@@ -69,7 +69,8 @@ The project supplies the reporting price year through its reporting month.
 ``financial.inflation_rate`` are excluded from the annual block.
 
 Call :meth:`lconrg.ProjectCase.to_case` to construct a separate
-:class:`lconrg.Case` for :func:`lconrg.calculate_lcoe`. The first operating
+:class:`lconrg.Case` for :func:`lconrg.calculate_lcoe` or
+:func:`lconrg.calculate_annual_cashflows`. The first operating
 date must fall in the fiscal period ending in ``plant.start_year``.
 Structural validation occurs on load and the existing calculator still
 validates the financial and physical inputs. A project without the annual
