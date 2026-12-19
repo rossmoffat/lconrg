@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from math import exp, expm1, fsum, isfinite, log, log1p, ulp
-from typing import Literal
+from typing import Literal, TypeGuard
 
 from .dated import act_365f
 from .fx import _finite
@@ -57,7 +57,7 @@ def _years(start: CashTime, end: CashTime) -> float:
     raise ValueError("Use either calendar years or dates throughout.")
 
 
-def _valid_time(value: object) -> bool:
+def _valid_time(value: object) -> TypeGuard[CashTime]:
     return type(value) is date or (type(value) is int and 1 <= value <= 9999)
 
 
