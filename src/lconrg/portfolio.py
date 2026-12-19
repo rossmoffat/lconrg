@@ -307,38 +307,36 @@ def _resolve_dcf(
         "discount_rate_basis",
     }
     _year_keys(project, frozenset(allowed - scalar_fields))
+    defaults = {}
+    plant = None
+    finance = None
     if case is None:
         if not {"base_year", "discount_rate"} <= project.keys():
             raise ValueError(
                 "A DCF-only member requires dcf.base_year and discount_rate."
             )
-        resolved = DCFProject(**project)
-        resolved._validate_basis()
-        return resolved, "dcf" if resolved.cash_flow_basis is not None else None
-
-    finance = _effective_rate(case.plant, case.financial)
-    if finance.dated is not None and "base_year" not in project:
-        raise ValueError("The dcf section requires a base_year for a dated case.")
-    rate_source = None
-    if "cash_flow_basis" in project or "discount_rate_basis" in project:
-        rate_source = _resolve_dcf_basis(
-            project, case.plant, finance, financial_sources
-        )
-    resolved = DCFProject(
-        **{
+    else:
+        plant = case.plant
+        finance = _effective_rate(plant, case.financial)
+        if finance.dated is not None and "base_year" not in project:
+            raise ValueError("The dcf section requires a base_year for a dated case.")
+        defaults = {
             "base_year": finance.base_year,
             "discount_rate": finance.discount_rate,
-            **project,
         }
-    )
+
+    rate_source = None
+    if "cash_flow_basis" in project or "discount_rate_basis" in project:
+        rate_source = _resolve_dcf_basis(project, plant, finance, financial_sources)
+    resolved = DCFProject(**{**defaults, **project})
     resolved._validate_basis()
     return resolved, rate_source
 
 
 def _resolve_dcf_basis(
     project: dict,
-    plant: PlantSpec,
-    finance: FinancialAssumptions,
+    plant: PlantSpec | None,
+    finance: FinancialAssumptions | None,
     financial_sources: Mapping[str, str],
 ) -> str:
     if project.get("cash_flow_basis") is None:
@@ -351,6 +349,8 @@ def _resolve_dcf_basis(
         return "dcf"
     if "discount_rate_basis" in project:
         raise ValueError("Supply dcf.discount_rate with dcf.discount_rate_basis.")
+    if plant is None or finance is None:
+        raise ValueError("An inherited DCF hurdle requires a plant-backed case.")
     rate_source: str | None
     if plant.discount_rate is not None and not finance.use_common_discount_rate:
         rate_source = "plant"

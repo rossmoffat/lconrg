@@ -134,6 +134,100 @@ def test_cli_and_offline_replay_preserve_lcoe_status(tmp_path):
     assert replay_human.output == human.output
 
 
+@pytest.mark.parametrize("case_name", ["dcf-only", "zero-dispatch"])
+@pytest.mark.parametrize(
+    ("basis_fields", "message"),
+    [
+        ({"cash_flow_basis": None}, "cash_flow_basis must be"),
+        ({"discount_rate_basis": None}, "cash_flow_basis must be"),
+        (
+            {"cash_flow_basis": None, "discount_rate_basis": None},
+            "cash_flow_basis must be",
+        ),
+        (
+            {"cash_flow_basis": "real", "discount_rate_basis": None},
+            "override requires discount_rate_basis",
+        ),
+        (
+            {"cash_flow_basis": None, "discount_rate_basis": "real"},
+            "cash_flow_basis must be",
+        ),
+        (
+            {"cash_flow_basis": "real", "discount_rate_basis": "nominal"},
+            "does not match",
+        ),
+        (
+            {"cash_flow_basis": "nominal", "discount_rate_basis": "real"},
+            "does not match",
+        ),
+    ],
+)
+def test_portfolio_explicit_invalid_basis(tmp_path, case_name, basis_fields, message):
+    data = json.loads(SAMPLE.read_text())
+    member = data["cases"][case_name]
+    project = member["dcf"]
+    project.pop("cash_flow_basis")
+    project.pop("discount_rate_basis", None)
+    project.update(base_year=2030, discount_rate=0.1, **basis_fields)
+    data["cases"] = {case_name: member}
+    path = tmp_path / "portfolio.json"
+    path.write_text(json.dumps(data))
+
+    with pytest.raises(ValueError, match=message):
+        calculate_portfolio(path, include_dcf=True)
+    replay = tmp_path / "replay.json"
+    output = CliRunner().invoke(
+        main,
+        ["portfolio", str(path), "--dcf", "--json", "--replay-manifest", str(replay)],
+    )
+    assert output.exit_code == 1, output.output
+    assert message in output.output
+    assert not output.stdout
+    assert not replay.exists()
+
+
+@pytest.mark.parametrize("basis", [None, "real", "nominal"])
+def test_plantless_basis_omission_and_paired_declarations(tmp_path, basis):
+    data = json.loads(SAMPLE.read_text())
+    member = data["cases"]["dcf-only"]
+    project = member["dcf"]
+    if basis is None:
+        del project["cash_flow_basis"], project["discount_rate_basis"]
+    else:
+        project.update(cash_flow_basis=basis, discount_rate_basis=basis)
+    data["cases"] = {"dcf-only": member}
+    path = tmp_path / "portfolio.json"
+    path.write_text(json.dumps(data))
+
+    result = calculate_portfolio(path, include_dcf=True)["dcf-only"]
+    assert result.dcf.npv == pytest.approx(-100 + 132 / 1.1, **TOL)
+    expected_source = None if basis is None else "dcf"
+    assert result.dcf_discount_rate_source == expected_source
+
+    replay = tmp_path / "replay.json"
+    runner = CliRunner()
+    output = runner.invoke(
+        main,
+        ["portfolio", str(path), "--dcf", "--json", "--replay-manifest", str(replay)],
+    )
+    assert output.exit_code == 0, output.output
+    dcf = json.loads(output.stdout)["dcf-only"]["dcf"]
+    assert dcf["npv"] == result.dcf.npv
+    if basis is None:
+        assert {
+            "cash_flow_basis",
+            "discount_rate_basis",
+            "discount_rate_source",
+        }.isdisjoint(dcf)
+    else:
+        assert dcf["cash_flow_basis"] == dcf["discount_rate_basis"] == basis
+        assert dcf["discount_rate_source"] == expected_source
+    path.unlink()
+    replayed = runner.invoke(main, ["replay", str(replay), "--json"])
+    assert replayed.exit_code == 0, replayed.output
+    assert replayed.stdout == output.stdout
+
+
 def test_dcf_only_csv_has_no_lcoe_rows(tmp_path):
     data = json.loads(SAMPLE.read_text())
     data["cases"] = {"dcf-only": data["cases"]["dcf-only"]}
