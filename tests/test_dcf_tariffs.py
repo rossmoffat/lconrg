@@ -95,6 +95,8 @@ def test_reproduces_legacy_tariffs_on_compatible_annual_nominal_basis():
         currency="GBP",
         base_year=2024,
         discount_rate=nominal_rate,
+        cash_flow_basis="nominal",
+        discount_rate_basis="nominal",
         operating_costs={year: 100 * factor for year, factor in multipliers.items()},
     )
     tariffs = calculate_dcf_break_even_tariffs(
@@ -169,3 +171,98 @@ def test_rejects_tariff_with_unrepresentable_annual_receipts():
         calculate_dcf_break_even_tariffs(
             project, {2031: 1, 2032: 1e-310}, index_multiplier={2031: 1, 2032: 1e308}
         )
+
+
+@pytest.mark.parametrize("operating_cost", [-32, 0, 32])
+def test_large_gross_cash_flows_still_allow_representable_tariffs(operating_cost):
+    project = DCFProject(
+        currency="GBP",
+        base_year=2030,
+        discount_rate=0,
+        cash_flow_basis="real",
+        discount_rate_basis="real",
+        revenue={2030: 1e17},
+        capex={2030: 1e17},
+        operating_costs={2030: operating_cost},
+    )
+    generation = {2030: 2}
+    index = 2
+    tariffs = calculate_dcf_break_even_tariffs(
+        project, generation, index_multiplier=index
+    )
+
+    assert tariffs.residual_cost_pv == operating_cost
+    assert tariffs.flat_price_per_mwh == operating_cost / 2
+    assert tariffs.indexed_price_per_mwh == operating_cost / 4
+    for price in (tariffs.flat_price_per_mwh, tariffs.indexed_price_per_mwh * index):
+        combined_revenue = 1e17 + price * generation[2030]
+        assert (
+            calculate_dcf(replace(project, revenue={2030: combined_revenue})).npv == 0
+        )
+
+
+@pytest.mark.parametrize("operating_cost", [-10, -1, 1, 10])
+def test_rejects_tariff_when_combined_revenue_rounds(operating_cost):
+    project = DCFProject(
+        currency="GBP",
+        base_year=2030,
+        discount_rate=0,
+        revenue={2030: 1e17},
+        capex={2030: 1e17},
+        operating_costs={2030: operating_cost},
+    )
+    assert calculate_dcf(project).npv == -operating_cost
+    with pytest.raises(
+        ValueError, match="tariff produces unrepresentable project cash"
+    ):
+        calculate_dcf_break_even_tariffs(project, {2030: 1})
+
+
+@pytest.mark.parametrize("multipliers", [{2030: 1, 2031: 3}, {2030: 3, 2031: 5}])
+def test_rejects_indexed_repricing_when_flat_tariff_would_reconcile(multipliers):
+    project = DCFProject(
+        currency="GBP",
+        base_year=2030,
+        discount_rate=0.25,
+        revenue={2030: 1e17},
+        capex={2030: 1e17},
+        operating_costs={2030: 32},
+    )
+    generation = {2030: 4, 2031: 5}
+    assert calculate_dcf_break_even_tariffs(project, generation).flat_price_per_mwh == 4
+    with pytest.raises(
+        ValueError, match="tariff produces unrepresentable project cash"
+    ):
+        calculate_dcf_break_even_tariffs(
+            project, generation, index_multiplier=multipliers
+        )
+
+
+def test_rejects_lost_receipt_even_within_npv_tolerance():
+    project = DCFProject(
+        currency="GBP",
+        base_year=2030,
+        discount_rate=0,
+        revenue={2030: 1e17},
+        capex={2030: 1e17},
+        operating_costs={2030: 1},
+    )
+    with pytest.raises(
+        ValueError, match="tariff produces unrepresentable project cash"
+    ):
+        calculate_dcf_break_even_tariffs(project, {2030: 1e-10, 2031: 1})
+
+
+def test_rejects_tariff_when_combined_revenue_overflows():
+    project = DCFProject(
+        currency="GBP",
+        base_year=2030,
+        discount_rate=0,
+        revenue={2030: 1e308},
+        capex={2030: 1e308, 2031: 1e308},
+    )
+    assert calculate_dcf(project).npv == -1e308
+    with pytest.raises(
+        ValueError, match="tariff produces unrepresentable project cash"
+    ):
+        calculate_dcf_break_even_tariffs(project, {2030: 1})

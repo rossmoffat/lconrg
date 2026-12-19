@@ -228,6 +228,8 @@ def calculate_dcf_break_even_tariffs(
     multiplier to price that year's energy receipts in the project cash-flow
     basis. The multipliers do not change other receipts, costs or discounting.
     Either price may be negative if other receipts exceed net costs.
+    Raises ValueError if either tariff produces unrepresentable project cash
+    flows or leaves a material NPV after repricing.
     """
     generation = _dated_values(generation_mwh, "Net generation in MWh")
     if any(volume < 0 for volume in generation.values()):
@@ -243,7 +245,8 @@ def calculate_dcf_break_even_tariffs(
     # Include generation-only years in the same valuation calendar as cash.
     revenue = dict.fromkeys(generation, 0.0)
     revenue.update(_dated_values(project.revenue, "Revenue"))
-    result = calculate_dcf(replace(project, revenue=revenue))
+    project = replace(project, revenue=revenue)
+    result = calculate_dcf(project)
     discount = result.annual_cashflows.loc[years, "discount_factor"].to_numpy()
     volume = pd.Series(generation, dtype=float).reindex(years).to_numpy()
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
@@ -256,16 +259,20 @@ def calculate_dcf_break_even_tariffs(
     )
     residual_cost = -result.npv
     producing = volume > 0
-    flat_price, _ = _break_even_price(
+    flat_price, flat_receipts = _break_even_price(
         residual_cost, flat_weight, volume[producing], 1.0, "tariff"
     )
-    indexed_price, _ = _break_even_price(
+    indexed_price, indexed_receipts = _break_even_price(
         residual_cost,
         indexed_weight,
         volume[producing],
         multipliers[producing],
         "tariff",
     )
+    for receipts in (flat_receipts, indexed_receipts):
+        _check_break_even_repricing(
+            project, revenue, years[producing], receipts, result.npv, "tariff"
+        )
     return DCFBreakEvenTariffs(
         result.currency,
         flat_price,
@@ -364,8 +371,8 @@ def calculate_dcf_break_even_capacity_rates(
         "capacity rate",
     )
     for receipts in (flat_receipts, indexed_receipts):
-        _check_capacity_repricing(
-            project, revenue, years[eligible], receipts, result.npv
+        _check_break_even_repricing(
+            project, revenue, years[eligible], receipts, result.npv, "capacity rate"
         )
     return DCFBreakEvenCapacityRates(
         result.currency,
@@ -377,16 +384,17 @@ def calculate_dcf_break_even_capacity_rates(
     )
 
 
-def _check_capacity_repricing(
+def _check_break_even_repricing(
     project: DCFProject,
     revenue: dict[int, float],
     years: pd.Index,
     receipts: np.ndarray,
     baseline_npv: float,
+    label: str,
 ) -> None:
     if baseline_npv == 0:
         return
-    range_error = "The capacity rate produces unrepresentable project cash flows."
+    range_error = f"The {label} produces unrepresentable project cash flows."
     combined_revenue = revenue.copy()
     for year, receipt in zip(years, receipts, strict=True):
         existing = revenue[year]
