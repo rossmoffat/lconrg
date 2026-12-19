@@ -43,3 +43,6 @@ and payment-date valuation are tracked in [#143](https://github.com/rossmoffat/l
 
 [Dated cash reconciliation](architecture/cash-reconciliation.rst) by entity,
 account and currency is tracked in [#144](https://github.com/rossmoffat/lconrg/issues/144).
+
+[Offline calculation replay](architecture/calculation-replay.rst) of saved LCOE cases
+and portfolios is tracked in [#145](https://github.com/rossmoffat/lconrg/issues/145).

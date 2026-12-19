@@ -34,6 +34,17 @@ See :ref:`portfolio-batch` for manifest syntax and input precedence.
 .. autoclass:: lconrg.PortfolioResult
    :members: hurdle_source
 
+Calculation replay
+------------------
+
+See :doc:`architecture/calculation-replay` for a capture and offline replay.
+
+.. autofunction:: lconrg.capture_replay
+
+.. autofunction:: lconrg.load_replay
+
+.. autoclass:: lconrg.ReplayInputs
+
 Case and market forecast files
 ------------------------------
 

@@ -18,6 +18,7 @@ from .scenario import (
     MONETARY_INPUTS,
     PRICE_FIELDS,
     FinancialAssumptions,
+    PlantSpec,
     Scenario,
 )
 
@@ -330,3 +331,11 @@ def load_market_profile(
         except UnicodeDecodeError as exc:
             raise ValueError(f"{name}: expected UTF-8 CSV data: {exc}") from exc
     return _parse(io.StringIO(contents, newline=""), years, name)
+
+
+def _market_from_bytes(data: bytes, path: Path, plant: PlantSpec) -> MarketProfile:
+    stream = io.BytesIO(data)
+    stream.name = str(path)
+    return load_market_profile(
+        stream, start_year=plant.start_year, lifetime_years=plant.lifetime_years
+    )

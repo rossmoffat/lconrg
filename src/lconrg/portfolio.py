@@ -1,13 +1,12 @@
 """Resolve named portfolio inputs and run each through the single-case engine."""
 
-import io
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 
 from .case import Case, _parse_sections, load_json_without_duplicates
-from .market import MarketProfile, load_market_profile
+from .market import MarketProfile, _market_from_bytes
 from .reporting import FinanceDescription, describe_finance
 from .scenario import LCOEResult, PlantSpec, calculate_lcoe
 
@@ -66,16 +65,20 @@ def _path(value: object) -> str:
     return value
 
 
-def _read(path: Path) -> dict:
+def _read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def _read(path: Path, read_text: Callable[[Path], str]) -> dict:
     try:
-        return _object(
-            load_json_without_duplicates(path.read_text(encoding="utf-8")), str(path)
-        )
+        return _object(load_json_without_duplicates(read_text(path)), str(path))
     except (OSError, ValueError) as exc:
         raise ValueError(f"{path}: {exc}") from exc
 
 
-def _base_case(entry: dict, root: Path) -> tuple[dict, Path | None]:
+def _base_case(
+    entry: dict, root: Path, read_text: Callable[[Path], str]
+) -> tuple[dict, Path | None]:
     if "case_file" not in entry:
         if "plant" not in entry:
             raise ValueError("Expected plant or case_file.")
@@ -83,7 +86,7 @@ def _base_case(entry: dict, root: Path) -> tuple[dict, Path | None]:
     if "plant" in entry:
         raise ValueError("Choose either plant or case_file.")
     path = root / _path(entry["case_file"])
-    base = _read(path)
+    base = _read(path, read_text)
     if set(base) != {"plant", "scenario", "financial"}:
         raise ValueError(f"{path}: expected plant, scenario and financial sections.")
     return base, path
@@ -95,11 +98,13 @@ def _resolve(
     shared: dict,
     markets: dict,
     curves: dict[Path, bytes],
+    read: Callable[[Path], bytes],
+    read_text: Callable[[Path], str],
 ) -> PortfolioEntry:
     entry = _object(
         raw, "case", {"plant", "case_file", "scenario", "financial", "market"}
     )
-    base, path = _base_case(entry, root)
+    base, path = _base_case(entry, root, read_text)
     source = str(path) if path else None
     market_root = path.parent if path else root
     original = _object(base.get("scenario", {}), "scenario")
@@ -137,12 +142,8 @@ def _resolve(
         nonlocal profile
         csv_path = market_root / reference
         if csv_path not in curves:
-            curves[csv_path] = csv_path.read_bytes()
-        stream = io.BytesIO(curves[csv_path])
-        stream.name = str(csv_path)
-        profile = load_market_profile(
-            stream, start_year=plant.start_year, lifetime_years=plant.lifetime_years
-        )
+            curves[csv_path] = read(csv_path)
+        profile = _market_from_bytes(curves[csv_path], csv_path, plant)
         scenario_sources.pop("market_data_csv", None)
         scenario_sources.update(dict.fromkeys(profile.prices, "market"))
         return profile
@@ -166,8 +167,15 @@ def load_portfolio(path: str | Path) -> dict[str, PortfolioEntry]:
     Shared financial fields replace case-file fields. Per-member fields win
     over both. Each named CSV is read once and sliced to each plant's years.
     """
-    path = Path(path)
-    data = _object(_read(path), "manifest", {"financial", "markets", "cases"})
+    return _load_portfolio(Path(path), Path.read_bytes, _read_text)
+
+
+def _load_portfolio(
+    path: Path, read: Callable[[Path], bytes], read_text: Callable[[Path], str]
+) -> dict[str, PortfolioEntry]:
+    data = _object(
+        _read(path, read_text), "manifest", {"financial", "markets", "cases"}
+    )
     shared = _object(data.get("financial", {}), "financial")
     markets = {
         _name(k): _path(v)
@@ -181,7 +189,9 @@ def load_portfolio(path: str | Path) -> dict[str, PortfolioEntry]:
     for name, raw in cases.items():
         try:
             _name(name)
-            entries[name] = _resolve(raw, path.parent, shared, markets, curves)
+            entries[name] = _resolve(
+                raw, path.parent, shared, markets, curves, read, read_text
+            )
         except (OSError, TypeError, ValueError, OverflowError) as exc:
             raise ValueError(f"{path}, case {name!r}: {exc}") from exc
     return entries
