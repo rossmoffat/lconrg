@@ -535,3 +535,19 @@ which gives annual revenue of £110 and NPV of zero.
 The sweeps match the reference within £1e-12 and the switching calculation
 requires a residual within £1e-10 here. Switches are schedule multipliers.
 All other schedules, annual timing and the discount rate stay fixed.
+
+Metered generation and monthly cash
+-----------------------------------
+
+See :doc:`architecture/metered-settlement` for calendars, units and reference
+cases.
+
+.. autoclass:: lconrg.MeteredInterval
+
+.. autoclass:: lconrg.IntervalSettlement
+
+.. autoclass:: lconrg.MonthlyMeteredCash
+
+.. autoclass:: lconrg.MeteredSettlement
+
+.. autofunction:: lconrg.settle_metered_intervals

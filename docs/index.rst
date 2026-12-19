@@ -12,6 +12,7 @@ The LCONRG Project
    ledger-conventions
    architecture/project-case
    architecture/monthly-cash-periods
+   architecture/metered-settlement
    architecture/dated-fx
    architecture/currency-curves
    architecture/cash-reconciliation
