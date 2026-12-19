@@ -118,6 +118,21 @@ and the real and nominal payment reconciliation.
 
 .. autofunction:: lconrg.discount_payment
 
+Dated cash reconciliation
+-------------------------
+
+See :doc:`architecture/cash-reconciliation` for the cash posting conventions
+and a worked multi-currency roll-forward.
+
+.. autoclass:: lconrg.CashAccount
+
+.. autoclass:: lconrg.CashPosting
+
+.. autoclass:: lconrg.CashBalance
+   :members: closing_minor
+
+.. autofunction:: lconrg.reconcile_cash
+
 Financial reporting and comparisons
 ------------------------------------
 

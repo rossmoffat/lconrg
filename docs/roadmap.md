@@ -40,3 +40,6 @@ in [#142](https://github.com/rossmoffat/lconrg/issues/142).
 
 [Currency-specific CPI and hurdle curves](architecture/currency-curves.rst)
 and payment-date valuation are tracked in [#143](https://github.com/rossmoffat/lconrg/issues/143).
+
+[Dated cash reconciliation](architecture/cash-reconciliation.rst) by entity,
+account and currency is tracked in [#144](https://github.com/rossmoffat/lconrg/issues/144).

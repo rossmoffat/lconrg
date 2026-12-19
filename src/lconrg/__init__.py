@@ -9,6 +9,7 @@ except PackageNotFoundError:  # pragma: no cover
     __version__ = "unknown"
 
 from .case import Case, load_case, load_json_without_duplicates, parse_case
+from .cash import CashAccount, CashBalance, CashPosting, reconcile_cash
 from .comparison import ComparisonDecision, ComparisonMeasure, compare_results
 from .curves import (
     DiscountCurve,
@@ -85,6 +86,10 @@ __all__ = [
     "BreakEvenTariffs",
     "FinancialAssumptions",
     "CashflowDates",
+    "CashAccount",
+    "CashBalance",
+    "CashPosting",
+    "reconcile_cash",
     "InflationAuditRow",
     "InflationCurve",
     "DiscountCurve",
