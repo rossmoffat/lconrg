@@ -199,6 +199,28 @@ existing case with ``variable_opex_gbp_per_hour`` is converted by dividing
 the hourly rate by rated net capacity in MW.
 
 
+Portfolio batches
+-----------------
+
+Use a manifest to share finance and market forecasts across named cases.
+Each member keeps its own plant and operating profile. From the repository
+root, run the illustrative ten-technology example:
+
+.. code-block:: console
+
+   uv run --locked lconrg portfolio samples/portfolio/ten-technologies.json --json --csv annual.csv
+
+.. code-block:: python
+
+   from lconrg import calculate_portfolio
+
+   results = calculate_portfolio("samples/portfolio/ten-technologies.json")
+   print(results["solar"].result.lcoe_gbp_per_mwh)
+
+See the `portfolio guide <https://lconrg.readthedocs.io/en/latest/usage.html#portfolio-batch>`_
+for saved cases, override order and output provenance.
+
+
 Government sample data
 ----------------------
 

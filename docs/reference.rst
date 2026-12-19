@@ -18,6 +18,20 @@ Scenario API
 
 .. autoclass:: lconrg.LCOEResult
 
+Portfolio calculations
+----------------------
+
+See :ref:`portfolio-batch` for manifest syntax and input precedence.
+
+.. autofunction:: lconrg.load_portfolio
+
+.. autofunction:: lconrg.calculate_portfolio
+
+.. autoclass:: lconrg.PortfolioEntry
+
+.. autoclass:: lconrg.PortfolioResult
+   :members: hurdle_source
+
 Case and market forecast files
 ------------------------------
 

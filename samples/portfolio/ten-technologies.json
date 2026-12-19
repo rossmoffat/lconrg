@@ -1,0 +1,57 @@
+{
+  "financial": {
+    "base_year": 2024,
+    "price_base_year": 2024,
+    "discount_rate": 0.06,
+    "discount_rate_basis": "real"
+  },
+  "markets": {
+    "gas": "../desnz/2025/2030-portfolio/gas-and-traded-carbon-2024-gbp.csv"
+  },
+  "cases": {
+    "combined-cycle": {
+      "market": "gas",
+      "plant": {"capacity_mw": 500, "efficiency": 0.55, "start_year": 2030, "lifetime_years": 20, "capital_cost_gbp": {"2029": 400000000}, "fuel_carbon_intensity_t_per_mwh": 0.183},
+      "scenario": {"load_factor": 0.55}
+    },
+    "open-cycle": {
+      "market": "gas",
+      "plant": {"capacity_mw": 200, "efficiency": 0.36, "start_year": 2031, "lifetime_years": 15, "capital_cost_gbp": {"2030": 110000000}, "fuel_carbon_intensity_t_per_mwh": 0.183},
+      "scenario": {"load_factor": 0.08}
+    },
+    "gas-engine": {
+      "market": "gas",
+      "plant": {"capacity_mw": 50, "efficiency": 0.42, "start_year": 2030, "lifetime_years": 3, "capital_cost_gbp": {"2029": 35000000}, "fuel_carbon_intensity_t_per_mwh": 0.183},
+      "scenario": {"load_factor": {"2030": 0.12, "2031": 0.16, "2032": 0.2}}
+    },
+    "solar": {
+      "plant": {"capacity_mw": 20, "efficiency": 1, "start_year": 2030, "lifetime_years": 30, "capital_cost_gbp": {"2029": 14000000}},
+      "scenario": {"load_factor": 0.11}
+    },
+    "onshore-wind": {
+      "plant": {"capacity_mw": 100, "efficiency": 1, "start_year": 2030, "lifetime_years": 25, "capital_cost_gbp": {"2029": 140000000}},
+      "scenario": {"load_factor": 0.32}
+    },
+    "offshore-wind": {
+      "plant": {"capacity_mw": 800, "efficiency": 1, "start_year": 2030, "lifetime_years": 25, "capital_cost_gbp": {"2029": 2400000000}, "discount_rate": 0.08, "discount_rate_basis": "real"},
+      "scenario": {"load_factor": 0.48}
+    },
+    "hydro": {
+      "plant": {"capacity_mw": 10, "efficiency": 1, "start_year": 2030, "lifetime_years": 50, "capital_cost_gbp": {"2029": 30000000}},
+      "scenario": {"load_factor": 0.41}
+    },
+    "tidal": {
+      "plant": {"capacity_mw": 5, "efficiency": 1, "start_year": 2030, "lifetime_years": 20, "capital_cost_gbp": {"2029": 20000000}},
+      "scenario": {"load_factor": 0.35}
+    },
+    "nuclear": {
+      "plant": {"capacity_mw": 1200, "efficiency": 0.33, "start_year": 2030, "lifetime_years": 60, "capital_cost_gbp": {"2029": 9000000000}},
+      "scenario": {"load_factor": 0.9, "fuel_price_gbp_per_mwh": 2}
+    },
+    "biomass": {
+      "plant": {"capacity_mw": 75, "efficiency": 0.38, "start_year": 2030, "lifetime_years": 20, "capital_cost_gbp": {"2029": 225000000}},
+      "scenario": {"load_factor": 0.74, "fuel_price_gbp_per_mwh": 25},
+      "financial": {"discount_rate": 0.07}
+    }
+  }
+}

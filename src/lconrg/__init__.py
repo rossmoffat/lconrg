@@ -12,6 +12,12 @@ from .case import Case, load_case, load_json_without_duplicates, parse_case
 from .comparison import ComparisonDecision, ComparisonMeasure, compare_results
 from .dated import InflationAuditRow
 from .market import MarketProfile, load_market_profile
+from .portfolio import (
+    PortfolioEntry,
+    PortfolioResult,
+    calculate_portfolio,
+    load_portfolio,
+)
 from .reporting import (
     AnnualisedFixedCostBreakdown,
     FinanceDescription,
@@ -37,6 +43,10 @@ from .scenario import (
 )
 
 __all__ = [
+    "PortfolioEntry",
+    "PortfolioResult",
+    "calculate_portfolio",
+    "load_portfolio",
     "ComparisonDecision",
     "ComparisonMeasure",
     "compare_results",

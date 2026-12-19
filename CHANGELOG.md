@@ -7,6 +7,12 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+### Added
+
+- Run named cases with shared financial assumptions and market curves using
+  `lconrg portfolio` or `calculate_portfolio`. Inspect effective hurdle and
+  input sources, and export combined annual ledgers and dated CPI audits.
+
 ## [2026.12.18] - 2026-12-18
 
 ### Added
