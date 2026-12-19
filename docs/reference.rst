@@ -160,24 +160,10 @@ regression checks use absolute tolerances of 1e-12 in the reported units.
 Annual LCOE availability example
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The synthetic ``samples/portfolio/annual-metric-status.json`` values annual
-cash flows at 10% real with base year 2030.
-
-* ``dcf-only`` and ``zero-dispatch`` pay GBP 100 of capex in 2030 and
-  receive GBP 132 for capacity in 2031. A 1 MW contract de-rated to 80%
-  at GBP 0.165 per kW-year pays :math:`1000 \times 0.8 \times 0.165 = 132`,
-  even with no metered generation. Both projects have
-  :math:`-100 + 132/1.10 = 20` GBP NPV. The plantless member has unrequested
-  LCOE and the plant with zero dispatch has unavailable LCOE.
-* ``zero-lcoe`` generates 60 net MWh in 2031 with zero costs. Its LCOE is
-  GBP 0 per MWh.
-* ``shared-costs`` pays GBP 120 of capex in 2030 and GBP 12 of fixed O&M
-  in 2031 for 60 net MWh. At 10%, the shared GBP cost PV is
-  :math:`120 + 12/1.10` and discounted MWh is :math:`60/1.10`, giving
-  GBP 2.40 per MWh. With GBP 165 of receipts in 2031, project
-  NPV is :math:`-120 + (165 - 12)/1.10`, or approximately GBP 19.09090909.
-  The integration checks use an absolute tolerance of 1e-12 in the
-  reported units.
+See :ref:`annual-sample-arithmetic` for the inputs, expected results and
+independent arithmetic of ``samples/portfolio/annual-metric-status.json``.
+The integration checks use an absolute tolerance of 1e-12 in the reported
+units.
 
 Annual project break-even tariffs
 ---------------------------------

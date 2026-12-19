@@ -17,6 +17,24 @@ Levelised Cost of eNeRGy Calculator
 LCONRG calculates the levelised cost of energy (LCOE) from power-plant
 inputs. It provides a Python API and the ``lconrg`` command-line tool.
 
+Quick start
+-----------
+
+With uv and Python 3.11–3.13 available, run the published example from an
+empty directory:
+
+.. code-block:: sh
+
+   uvx --python 3.12 --from 'lconrg-uk==2026.12.19' lconrg example > plant.json
+   uvx --python 3.12 --from 'lconrg-uk==2026.12.19' lconrg run plant.json
+
+Expect **£83.46/net MWh**. The
+`quick start <docs/quick-start.rst>`_
+also shows how to run annual LCOE and project NPV together from a checkout
+of ``master``. That shared-cost workflow postdates this published wheel.
+The `analyst guide <docs/analyst-guide.rst>`_
+explains the measures and works through the annual example.
+
 Installation
 ------------
 
