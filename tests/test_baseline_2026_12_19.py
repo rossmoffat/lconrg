@@ -36,7 +36,12 @@ def _check(actual, expected, location):
 @pytest.mark.parametrize("name", CAPTURES)
 def test_release_baseline(name, tmp_path):
     expected = json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
-    _check(CAPTURES[name](ROOT, tmp_path), expected, name)
+    # Capture the entire tag, but allow additional cases in newer checkouts.
+    options = {}
+    if name == "desnz":
+        assert len(expected) == 30
+        options["cases"] = expected.keys()
+    _check(CAPTURES[name](ROOT, tmp_path, **options), expected, name)
 
 
 def _audit_rows(source):

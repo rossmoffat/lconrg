@@ -45,7 +45,9 @@ def _summary(result):
     }
 
 
-def desnz(inputs, _work):
+def desnz(inputs, _work, *, cases=None):
+    if cases is not None:
+        return {name: _summary(_result(inputs / DESNZ / name)) for name in cases}
     return {
         path.relative_to(inputs / DESNZ).as_posix(): _summary(_result(path))
         for path in sorted((inputs / DESNZ).rglob("*.json"))
