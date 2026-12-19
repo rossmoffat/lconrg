@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from numbers import Integral
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -12,6 +12,9 @@ import pandas as pd
 from .dated import (
     InflationAuditRow,
 )
+
+if TYPE_CHECKING:
+    from ._pricing import ResolvedPricing
 
 Year = int | date | np.datetime64
 # Mapping keys are invariant, so list each key type that callers use.
@@ -52,6 +55,7 @@ MONETARY_INPUTS = dict(
 LIFECYCLE_COSTS = ("major_maintenance_gbp", "decommissioning_gbp", "residual_value_gbp")
 COST_LABELS = {
     "capital_gbp": "Capital",
+    "development_cost_gbp": "Development",
     "fixed_opex_gbp": "Fixed O&M",
     "variable_opex_gbp": "Variable O&M",
     "fuel_gbp": "Fuel",
@@ -66,6 +70,10 @@ MIN_YEAR = 1800
 MAX_YEAR = 2400
 _MAX_LEDGER_YEARS = 1000
 MONETARY_INPUTS.update({name: name for name in LIFECYCLE_COSTS})
+_LEDGER_MONETARY_INPUTS = {
+    **MONETARY_INPUTS,
+    "development_cost_gbp": "development_cost_gbp",
+}
 
 
 @dataclass(frozen=True)
@@ -485,17 +493,31 @@ def calculate_lcoe(
     >>> calculate_lcoe(plant, scenario, finance).lcoe_gbp_per_mwh
     80.0
     """
-    from ._ledger import _build_ledger, _cost_columns
-    from ._pricing import _pricing_metadata, resolve_pricing
-    from ._tariffs import _break_even_tariffs
+    from ._ledger import _resolve_annual_ledger
+    from ._pricing import resolve_pricing
 
     pricing = resolve_pricing(plant, financial)
+    annual = _resolve_annual_ledger(plant, scenario, pricing)
+    return _value_lcoe(pricing, annual, include_inflation_audit=include_inflation_audit)
+
+
+def _value_lcoe(
+    pricing: "ResolvedPricing",
+    annual_ledger: pd.DataFrame,
+    *,
+    include_inflation_audit: bool,
+) -> LCOEResult:
+    """Value a resolved annual ledger owned by the caller."""
+    from ._ledger import _cost_columns, _value_annual_ledger
+    from ._pricing import _pricing_metadata
+    from ._tariffs import _break_even_tariffs
+
     effective = pricing.financial
     if include_inflation_audit and effective.dated is None:
         raise ValueError("Inflation audit requires financial.dated.")
     audit: list[InflationAuditRow] = []
-    ledger, costs = _build_ledger(
-        plant, scenario, pricing, audit=audit if include_inflation_audit else None
+    ledger, costs = _value_annual_ledger(
+        annual_ledger, pricing, audit=audit if include_inflation_audit else None
     )
     discount = ledger.discount_factor
     cost_columns = _cost_columns(ledger)

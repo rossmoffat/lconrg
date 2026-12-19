@@ -8,7 +8,13 @@ import pandas as pd
 
 from ._ledger import _dated_values, _discount_factors, _profile
 from .fx import _finite, _require_currency
-from .scenario import _MAX_LEDGER_YEARS, Profile, YearMapping, calendar_year
+from .scenario import (
+    _MAX_LEDGER_YEARS,
+    COST_COLUMNS,
+    Profile,
+    YearMapping,
+    calendar_year,
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -76,6 +82,55 @@ def calculate_dcf(project: DCFProject) -> DCFResult:
     cumulative discounted balance. Years before the base compound forward.
     No within-year timing, FX, inflation, tax or financing is calculated.
     """
+    return _calculate_dcf(project)
+
+
+_DCF_COSTS = {
+    "operating_costs": tuple(
+        column.removesuffix("_gbp") for column in COST_COLUMNS[1:]
+    ),
+    "capex": ("capital",),
+    "major_maintenance": ("major_maintenance",),
+    "decommissioning": ("decommissioning",),
+    "residual_value": ("residual_value",),
+    "development": ("development_cost",),
+}
+
+
+def _dcf_schedules(
+    project: DCFProject, shared_ledger: pd.DataFrame | None
+) -> dict[str, dict[int, float]]:
+    schedules = {"revenue": _dated_values(project.revenue, "Revenue")}
+    if shared_ledger is not None:
+        mapped = {column for columns in _DCF_COSTS.values() for column in columns}
+        if unmapped := set(shared_ledger.columns) - mapped - {"generation_mwh"}:
+            raise ValueError(f"Unmapped shared cost components: {sorted(unmapped)}.")
+    for name, columns in _DCF_COSTS.items():
+        if shared_ledger is not None:
+            amounts_by_column = shared_ledger.reindex(columns=columns, fill_value=0.0)
+            sign = -1 if name == "residual_value" else 1
+            schedules[name] = {
+                year: sign * fsum(row)
+                for year, row in zip(
+                    amounts_by_column.index,
+                    amounts_by_column.itertuples(index=False, name=None),
+                    strict=True,
+                )
+            }
+            continue
+        if name == "development":
+            continue
+        label = name.replace("_", " ").capitalize()
+        amounts = _dated_values(getattr(project, name), label)
+        if name != "operating_costs" and any(amount < 0 for amount in amounts.values()):
+            raise ValueError(f"{label} must be nonnegative.")
+        schedules[name] = amounts
+    return schedules
+
+
+def _calculate_dcf(
+    project: DCFProject, shared_ledger: pd.DataFrame | None = None
+) -> DCFResult:
     project._validate_basis()
     _require_currency(project.currency)
     base_year = calendar_year(project.base_year)
@@ -83,23 +138,7 @@ def calculate_dcf(project: DCFProject) -> DCFResult:
     if rate <= -1:
         raise ValueError("Discount rate must be greater than -100%.")
 
-    schedules = {}
-    for name, schedule in (
-        ("revenue", project.revenue),
-        ("operating_costs", project.operating_costs),
-        ("capex", project.capex),
-        ("major_maintenance", project.major_maintenance),
-        ("decommissioning", project.decommissioning),
-        ("residual_value", project.residual_value),
-    ):
-        label = name.replace("_", " ").capitalize()
-        amounts = _dated_values(schedule, label)
-        if name not in {"revenue", "operating_costs"} and any(
-            amount < 0 for amount in amounts.values()
-        ):
-            raise ValueError(f"{label} must be nonnegative.")
-        schedules[name] = amounts
-
+    schedules = _dcf_schedules(project, shared_ledger)
     scheduled_years = {year for schedule in schedules.values() for year in schedule}
     if not scheduled_years:
         raise ValueError("A project must define at least one cash-flow year.")
@@ -125,11 +164,13 @@ def calculate_dcf(project: DCFProject) -> DCFResult:
             ledger["lifecycle_costs"] = (
                 ledger["major_maintenance"] + ledger["decommissioning"]
             )
+            cash = ledger[list(schedules)].copy()
+            outlays = [
+                name for name in _DCF_COSTS if name in cash and name != "residual_value"
+            ]
+            cash[outlays] = -cash[outlays]
             ledger["net_cash"] = [
-                fsum((revenue, -opex, -capex, -maintenance, -decommissioning, residual))
-                for revenue, opex, capex, maintenance, decommissioning, residual in (
-                    ledger[list(schedules)].itertuples(index=False, name=None)
-                )
+                fsum(row) for row in cash.itertuples(index=False, name=None)
             ]
             ledger["discounted_net_cash"] = (
                 ledger["net_cash"] * ledger["discount_factor"]
@@ -144,6 +185,10 @@ def calculate_dcf(project: DCFProject) -> DCFResult:
         raise ValueError(range_error) from exc
 
     ledger["cumulative_discounted_cash"] = cumulative
+    if shared_ledger is not None:
+        ledger["generation_mwh"] = shared_ledger.generation_mwh.reindex(
+            years, fill_value=0.0
+        )
     return DCFResult(project.currency, ledger, cumulative[-1])
 
 

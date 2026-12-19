@@ -15,6 +15,7 @@ from .dated import (
     month_text,
 )
 from .scenario import (
+    _LEDGER_MONETARY_INPUTS,
     MAX_YEAR,
     MIN_YEAR,
     MONETARY_INPUTS,
@@ -46,7 +47,7 @@ class ResolvedPricing:
     def active(self, ledger: pd.DataFrame) -> dict[str, ResolvedCostPrice]:
         """Validate real bases only for nonzero costs present in this ledger."""
         active = {}
-        for column, name in MONETARY_INPUTS.items():
+        for column, name in _LEDGER_MONETARY_INPUTS.items():
             if column not in ledger:
                 continue
             cost = self.costs[name]
@@ -219,7 +220,7 @@ def resolve_pricing(
     )
     costs = {}
     if finance.reporting_price_base_year is not None:
-        for name in MONETARY_INPUTS.values():
+        for name in _LEDGER_MONETARY_INPUTS.values():
             basis = finance.price_basis_overrides.get(name, finance.price_basis)
             year = finance.price_base_year_overrides.get(name, finance.price_base_year)
             explicit = finance.price_base_date_overrides.get(name)

@@ -82,10 +82,12 @@ from .sensitivity import (
     calculate_dcf_sensitivity,
     calculate_dcf_switching_value,
 )
+from .shared_costs import SharedAnnualCosts
 
 __all__ = [
     "PortfolioEntry",
     "PortfolioResult",
+    "SharedAnnualCosts",
     "calculate_portfolio",
     "load_portfolio",
     "ComparisonDecision",

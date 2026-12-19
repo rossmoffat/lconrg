@@ -5,12 +5,21 @@ from copy import deepcopy
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from ._pricing import _effective_rate
+import pandas as pd
+
+from ._pricing import _effective_rate, resolve_pricing
 from .case import Case, _parse_sections, _year_keys, load_json_without_duplicates
-from .dcf import DCFProject, DCFResult, calculate_dcf
+from .dcf import _DCF_COSTS, DCFProject, DCFResult, _calculate_dcf, calculate_dcf
 from .market import MarketProfile, _market_from_bytes
 from .reporting import FinanceDescription, describe_finance
-from .scenario import FinancialAssumptions, LCOEResult, PlantSpec, calculate_lcoe
+from .scenario import (
+    FinancialAssumptions,
+    LCOEResult,
+    PlantSpec,
+    _value_lcoe,
+    calculate_lcoe,
+)
+from .shared_costs import SharedAnnualCosts, _resolve_shared_costs
 
 
 @dataclass(frozen=True)
@@ -25,6 +34,7 @@ class PortfolioEntry:
     scenario_sources: Mapping[str, str] | None = None
     dcf_project: DCFProject | None = None
     dcf_discount_rate_source: str | None = None
+    shared_annual_costs: SharedAnnualCosts | None = None
 
 
 @dataclass(frozen=True)
@@ -35,6 +45,7 @@ class PortfolioResult:
     result: LCOEResult
     finance: FinanceDescription
     dcf: DCFResult | None = None
+    annual_project_costs: pd.DataFrame | None = None
 
     @property
     def hurdle_source(self) -> str:
@@ -124,7 +135,17 @@ def _resolve(
     read_text: Callable[[Path], str],
 ) -> PortfolioEntry:
     entry = _object(
-        raw, "case", {"plant", "case_file", "scenario", "financial", "market", "dcf"}
+        raw,
+        "case",
+        {
+            "plant",
+            "case_file",
+            "scenario",
+            "financial",
+            "market",
+            "dcf",
+            "shared_annual_costs",
+        },
     )
     base, path = _base_case(entry, root, read_text)
     source = str(path) if path else None
@@ -159,6 +180,12 @@ def _resolve(
         financial_sources.update(dict.fromkeys(assumptions, label))
 
     profile = None
+    plant_inputs = entry.get("plant", base.get("plant"))
+    cost_inputs = (
+        _resolve_shared_inputs(entry, _object(plant_inputs, "plant"), financial)
+        if "shared_annual_costs" in entry
+        else None
+    )
 
     def read_market(reference: str, plant: PlantSpec) -> MarketProfile:
         nonlocal profile
@@ -166,13 +193,15 @@ def _resolve(
         if csv_path not in curves:
             curves[csv_path] = read(csv_path)
         profile = _market_from_bytes(curves[csv_path], csv_path, plant)
+        if cost_inputs is not None:
+            _validate_shared_market(profile, financial)
         scenario_sources.pop("market_data_csv", None)
         scenario_sources.update(dict.fromkeys(profile.prices, "market"))
         return profile
 
     case = _parse_sections(
         {
-            "plant": entry.get("plant", base.get("plant")),
+            "plant": plant_inputs,
             "scenario": scenario,
             "financial": financial,
         },
@@ -192,7 +221,54 @@ def _resolve(
         scenario_sources,
         project,
         rate_source,
+        cost_inputs,
     )
+
+
+def _resolve_shared_inputs(
+    entry: dict, plant: dict, financial: dict
+) -> SharedAnnualCosts:
+    if "dcf" not in entry:
+        raise ValueError("Shared annual costs require a dcf section.")
+    dcf = _object(entry["dcf"], "dcf")
+    if overlap := dcf.keys() & _DCF_COSTS.keys():
+        fields_in_conflict = ", ".join(sorted(overlap))
+        raise ValueError(
+            f"DCF inputs conflict with shared annual costs: {fields_in_conflict}."
+        )
+    if (
+        plant.get("variable_opex_gbp_per_mwh") is not None
+        and "variable_opex_gbp_per_hour" in plant
+    ):
+        raise ValueError("Choose one variable O&M unit with shared annual costs.")
+    basis = _object(financial.get("price_basis_overrides", {}), "price_basis_overrides")
+    if {"variable_opex_gbp_per_hour", "variable_opex_gbp_per_mwh"} <= basis.keys():
+        raise ValueError(
+            "Choose one set of variable O&M price overrides with shared costs."
+        )
+    data = _object(
+        entry["shared_annual_costs"],
+        "shared_annual_costs",
+        {field.name for field in fields(SharedAnnualCosts)},
+    ).copy()
+    _year_keys(data, frozenset({"development_cost_gbp", "dcf_currency_per_gbp"}))
+    return SharedAnnualCosts(**data)
+
+
+def _validate_shared_market(profile: MarketProfile, financial: dict) -> None:
+    """Reject conflicting case overrides before applying a market's metadata."""
+    for key, expected in (
+        ("price_basis_overrides", profile.price_basis),
+        ("price_base_year_overrides", profile.price_base_year),
+        ("price_base_date_overrides", profile.price_base_date),
+    ):
+        overrides = _object(financial.get(key, {}), key)
+        for name in profile.prices.keys() & overrides.keys():
+            if overrides[name] != expected:
+                raise ValueError(
+                    f"{profile.source_name}: {key} for {name} conflicts with "
+                    "the market."
+                )
 
 
 def _resolve_dcf(
@@ -310,6 +386,8 @@ def calculate_portfolio(
     its identifier. Requesting the inflation audit requires all cases to be dated.
     Set ``include_dcf`` to calculate each supplied DCF project alongside LCOE.
     At least one member must supply a project when DCF is requested.
+    Members configured with ``shared_annual_costs`` use the same resolved,
+    unvalued annual GBP costs and net generation for both calculations.
     """
     entries = (
         load_portfolio(portfolio) if isinstance(portfolio, str | Path) else portfolio
@@ -325,19 +403,39 @@ def calculate_portfolio(
         if not isinstance(entry, PortfolioEntry) or not isinstance(entry.case, Case):
             raise ValueError(f"Case {name!r}: expected Case or PortfolioEntry.")
         case = entry.case
-        project = entry.dcf_project if include_dcf else None
+        shared = entry.shared_annual_costs
+        project = entry.dcf_project if include_dcf or shared is not None else None
         if project is not None and not isinstance(project, DCFProject):
             raise ValueError(f"Case {name!r}: expected a DCFProject.")
         try:
-            result = calculate_lcoe(
-                case.plant,
-                case.scenario,
-                case.financial,
-                include_inflation_audit=include_inflation_audit,
-            )
-            project_result = calculate_dcf(project) if project is not None else None
+            annual = None
+            if shared is None:
+                result = calculate_lcoe(
+                    case.plant,
+                    case.scenario,
+                    case.financial,
+                    include_inflation_audit=include_inflation_audit,
+                )
+                project_result = calculate_dcf(project) if project is not None else None
+            else:
+                if not isinstance(shared, SharedAnnualCosts) or project is None:
+                    raise ValueError(
+                        "Provide SharedAnnualCosts and a DCFProject to share costs."
+                    )
+                pricing = resolve_pricing(case.plant, case.financial)
+                annual, dcf_ledger = _resolve_shared_costs(
+                    case, project, shared, pricing
+                )
+                result = _value_lcoe(
+                    pricing,
+                    annual.copy(),
+                    include_inflation_audit=include_inflation_audit,
+                )
+                project_result = (
+                    _calculate_dcf(project, dcf_ledger) if include_dcf else None
+                )
             results[name] = PortfolioResult(
-                entry, result, describe_finance(case, result), project_result
+                entry, result, describe_finance(case, result), project_result, annual
             )
         except (ValueError, TypeError, OverflowError) as exc:
             raise ValueError(f"Case {name!r}: {exc}") from exc

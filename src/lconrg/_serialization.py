@@ -97,6 +97,15 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
             },
         }
         project = entry.dcf_project
+        shared = entry.shared_annual_costs
+        if shared is not None and project is not None:
+            summaries[name]["provenance"]["shared_annual_costs"] = {
+                "currency": "GBP",
+                "cash_flow_basis": project.cash_flow_basis,
+                "real_price_base_year": shared.dcf_real_price_base_year,
+                "dcf_currency": project.currency,
+                "fx_source": shared.fx_source,
+            }
         if member.dcf is not None and project is not None:
             summaries[name]["dcf"] = {
                 "currency": member.dcf.currency,
