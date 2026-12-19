@@ -184,6 +184,11 @@ NPV with ``calculate_dcf``. The caller supplies any index path and ensures
 that the applied prices and cash flows use a consistent real or nominal basis.
 The solver rejects numerical overflow or underflow that would make a
 nonzero discounted production weight, strike or energy receipt unusable.
+It also rejects receipts that round away when added to existing revenue
+or leave an absolute repriced NPV above the permitted tolerance. The
+tolerance is 1e-12 times the magnitude of the baseline NPV, with an
+allowance for cancellation noise of up to the smaller of 1e-7 currency
+units and 1e-4 times that magnitude.
 
 For a GBP reference at 10%, take base-year capex of 100, year-one operating
 cost of 22, and a year-two residual receipt of 11. Non-energy receipts are
