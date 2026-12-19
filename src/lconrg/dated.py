@@ -278,20 +278,27 @@ class InflationAuditRow:
 
     Attributes
     ----------
-    period_start, payment_date : str
-        Financial period start and end (YYYY-MM-DD). The period end is the
-        payment date used for this calculation.
+    period_start : str
+        Full financial period start (YYYY-MM-DD), including for an
+        operating stub that starts later.
+    payment_date : str
+        Financial period end (YYYY-MM-DD), used as the payment date.
     price_basis : {'real', 'nominal'}
         Basis of the grouped input cost lines.
     price_base_month : str or None
         Input purchasing-power month (YYYY-MM), or None for nominal costs.
     payment_month : str
         Month containing the payment date (YYYY-MM).
-    base_cpi, payment_cpi : float or None
-        CPI levels at the price base and payment months when indexed.
-    base_cpi_source, payment_cpi_source : str or None
-        Provenance of each level: ``actual``, ``forecast`` or
+    base_cpi : float or None
+        CPI level at the input price base month when indexed.
+    payment_cpi : float or None
+        CPI level at the payment month when indexed.
+    base_cpi_source : str or None
+        Provenance of the base level: ``actual``, ``forecast`` or
         ``forecast_anchor``. None means no CPI level was used.
+    payment_cpi_source : str or None
+        Provenance of the payment level, using the same values as
+        ``base_cpi_source``.
     applied_multiplier : float
         Payment CPI divided by base CPI for an indexed row, otherwise one.
     treatment : str

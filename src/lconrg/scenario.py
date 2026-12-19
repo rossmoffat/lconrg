@@ -310,9 +310,12 @@ class FinancialAssumptions:
         ``variable_opex_gbp_per_hour`` is accepted as an alias; the per-MWh
         key takes precedence if both are present. Defaults to no overrides.
     discount_rate_basis : {'nominal', 'real'}, optional
-        Defaults to 'nominal'. With inflation enabled, a real rate is
-        converted using ``(1 + real_rate) * (1 + inflation_rate) - 1``.
-        A nominal rate is used as supplied.
+        Defaults to 'nominal'. With undated annual inflation, a real rate
+        is converted using ``(1 + real_rate) * (1 + inflation_rate) - 1``.
+        In dated indexed cases, a real discount factor uses actual days
+        divided by 365.25, then is multiplied by valuation-month CPI
+        divided by payment-month CPI. A nominal rate needs no CPI
+        adjustment to its discount factor.
 
     reporting_price_base_year : int or None, optional
         Opt in to source-specific input prices. With inflation off this is

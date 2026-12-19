@@ -123,7 +123,8 @@ creates an isolated environment and needs no repository checkout.
 
    uv run --no-project --with 'lconrg-uk==2026.12.19.1' --python 3.12 python
 
-Start with the one-year example in :func:`lconrg.calculate_lcoe`. At 1 MW,
+Run the one-year example in :func:`lconrg.calculate_lcoe` in that session,
+omitting the Python prompts when copying it. At 1 MW,
 100 hours, default full availability and 50% load, the plant generates
 50 net MWh. At 50% efficiency it uses 100 MWh of fuel. Fuel at £20/MWh
 and £2,000 of capital give £4,000 of cost in the valuation year, when the
