@@ -184,15 +184,21 @@ def calculate_dcf_break_even_tariffs(
         flat_weights = volume * discount
         indexed_weights = flat_weights * multipliers
 
-    flat_weight = _tariff_weight(flat_weights, volume, "Discounted generation")
-    indexed_weight = _tariff_weight(
+    flat_weight = _revenue_weight(flat_weights, volume, "Discounted generation")
+    indexed_weight = _revenue_weight(
         indexed_weights, volume, "Discounted indexed generation"
     )
     residual_cost = -result.npv
     producing = volume > 0
-    flat_price = _tariff_price(residual_cost, flat_weight, volume[producing], 1.0)
-    indexed_price = _tariff_price(
-        residual_cost, indexed_weight, volume[producing], multipliers[producing]
+    flat_price, _ = _break_even_price(
+        residual_cost, flat_weight, volume[producing], 1.0, "tariff"
+    )
+    indexed_price, _ = _break_even_price(
+        residual_cost,
+        indexed_weight,
+        volume[producing],
+        multipliers[producing],
+        "tariff",
     )
     return DCFBreakEvenTariffs(
         result.currency,
@@ -204,7 +210,135 @@ def calculate_dcf_break_even_tariffs(
     )
 
 
-def _tariff_weight(weights: np.ndarray, volume: np.ndarray, label: str) -> float:
+@dataclass(frozen=True, slots=True)
+class DCFBreakEvenCapacityRates:
+    """Flat and indexed rates in project currency per billed kW-year.
+
+    The residual cost PV is the signed amount to recover in the DCF base
+    year, before the capacity receipts priced here. The flat weight is
+    discounted billed kW-years and the indexed weight also applies the
+    caller's index multipliers.
+    """
+
+    currency: str
+    flat_rate_per_kw_year: float
+    indexed_rate_per_kw_year: float
+    residual_cost_pv: float
+    flat_revenue_weight_kw_years: float
+    indexed_revenue_weight_kw_years: float
+
+
+def calculate_dcf_break_even_capacity_rates(
+    project: DCFProject,
+    billed_capacity_kw: YearMapping | pd.Series,
+    *,
+    index_multiplier: Profile = 1.0,
+) -> DCFBreakEvenCapacityRates:
+    """Solve flat and index-linked rates for zero annual pre-tax project NPV.
+
+    Supply the full unlevered project DCF before the capacity stream being
+    priced. Include achieved energy receipts, all energy and other costs,
+    separate receipts (including any other capacity receipts), and residual
+    value. Include each receipt once.
+
+    Supply paid or de-rated kW for each annual billing period of the capacity
+    contract. One full year at 1 billed kW contributes 1 billed kW-year. Omitted
+    and zero capacity years earn no capacity receipts. Billed capacity is
+    independent of generation and must be nonnegative and positive in at
+    least one year. The DCF base year and discount rate apply to all cash and
+    capacity years, including when a year appears only in the capacity schedule.
+
+    The flat rate is in the cash-flow price basis, with nominal cash and a
+    nominal discount rate or a common real price base and a real rate. Supply
+    positive dimensionless index multipliers as a scalar or for each supplied
+    capacity year. The indexed rate uses the caller's index reference basis.
+    Multiply it by the same year's multiplier to express the annual rate in
+    the cash-flow basis, then by billed kW to get annual receipts. Either
+    rate can be negative, which is an NPV result rather than a bid floor.
+    """
+    capacity = _dated_values(billed_capacity_kw, "Billed capacity in kW")
+    if any(kw < 0 for kw in capacity.values()):
+        raise ValueError("Billed capacity must be nonnegative.")
+    if not any(capacity.values()):
+        raise ValueError("Discounted billed capacity must be positive.")
+
+    years = pd.Index(sorted(capacity), name="year")
+    multipliers = _profile(
+        index_multiplier, years, "Index multiplier", year_scope="contract years"
+    )
+    if (multipliers <= 0).any():
+        raise ValueError("Index multipliers must be positive.")
+
+    # Keep cash outside the contract and add rows for any capacity-only years.
+    revenue = dict.fromkeys(capacity, 0.0)
+    revenue.update(_dated_values(project.revenue, "Revenue"))
+    project = replace(project, revenue=revenue)
+    result = calculate_dcf(project)
+    discount = result.annual_cashflows.loc[years, "discount_factor"].to_numpy()
+    billed_kw = pd.Series(capacity, dtype=float).reindex(years).to_numpy()
+    factors = multipliers.to_numpy()
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        flat_weights = billed_kw * discount
+        indexed_weights = flat_weights * factors
+    flat_weight = _revenue_weight(flat_weights, billed_kw, "Discounted billed capacity")
+    indexed_weight = _revenue_weight(
+        indexed_weights, billed_kw, "Discounted indexed billed capacity"
+    )
+
+    eligible = billed_kw > 0
+    residual_cost = -result.npv
+    flat_rate, flat_receipts = _break_even_price(
+        residual_cost, flat_weight, billed_kw[eligible], 1.0, "capacity rate"
+    )
+    indexed_rate, indexed_receipts = _break_even_price(
+        residual_cost,
+        indexed_weight,
+        billed_kw[eligible],
+        factors[eligible],
+        "capacity rate",
+    )
+    for receipts in (flat_receipts, indexed_receipts):
+        _check_capacity_repricing(
+            project, revenue, years[eligible], receipts, result.npv
+        )
+    return DCFBreakEvenCapacityRates(
+        result.currency,
+        flat_rate,
+        indexed_rate,
+        residual_cost,
+        flat_weight,
+        indexed_weight,
+    )
+
+
+def _check_capacity_repricing(
+    project: DCFProject,
+    revenue: dict[int, float],
+    years: pd.Index,
+    receipts: np.ndarray,
+    baseline_npv: float,
+) -> None:
+    if baseline_npv == 0:
+        return
+    range_error = "The capacity rate produces unrepresentable project cash flows."
+    combined_revenue = revenue.copy()
+    for year, receipt in zip(years, receipts, strict=True):
+        existing = revenue[year]
+        combined_revenue[year] = existing + float(receipt)
+        if combined_revenue[year] == existing:
+            raise ValueError(range_error)
+    try:
+        repriced = calculate_dcf(replace(project, revenue=combined_revenue))
+    except ValueError as exc:
+        raise ValueError(range_error) from exc
+    # Allow cancellation noise in large gross cash flows with a small net PV,
+    # while bounding the error relative to even a very small amount being priced.
+    relative_tolerance = max(1e-12, min(1e-4, 1e-7 / abs(baseline_npv)))
+    if abs(repriced.npv / baseline_npv) > relative_tolerance:
+        raise ValueError(range_error)
+
+
+def _revenue_weight(weights: np.ndarray, volume: np.ndarray, label: str) -> float:
     range_error = f"{label} must be positive and within the supported numeric range."
     if not np.isfinite(weights).all() or ((weights == 0) & (volume > 0)).any():
         raise ValueError(range_error)
@@ -214,20 +348,21 @@ def _tariff_weight(weights: np.ndarray, volume: np.ndarray, label: str) -> float
         raise ValueError(range_error) from exc
 
 
-def _tariff_price(
+def _break_even_price(
     residual_cost: float,
     weight: float,
     volume: np.ndarray,
     multiplier: np.ndarray | float,
-) -> float:
+    label: str,
+) -> tuple[float, np.ndarray]:
     price = residual_cost / weight
     if not isfinite(price) or (price == 0 and residual_cost != 0):
         raise ValueError(
-            "The break-even tariff is outside the supported numeric range."
+            f"The break-even {label} is outside the supported numeric range."
         )
     with np.errstate(over="ignore", under="ignore"):
         annual_prices = price * multiplier
         receipts = annual_prices * volume
     if not np.isfinite(receipts).all() or (price != 0 and (receipts == 0).any()):
-        raise ValueError("The break-even tariff produces unrepresentable receipts.")
-    return price
+        raise ValueError(f"The break-even {label} produces unrepresentable receipts.")
+    return price, receipts

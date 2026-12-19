@@ -64,3 +64,8 @@ and reconcile both flat and index-linked prices to zero NPV.
 [Annual DCF comparisons and sensitivity](reference.rst#annual-dcf-comparisons-and-sensitivity)
 for [#152](https://github.com/rossmoffat/lconrg/issues/152) cover comparable
 NPV deltas, one-way and two-way schedule sweeps and a zero-NPV switching factor.
+
+[Annual project break-even capacity rates](reference.rst#annual-project-break-even-capacity-rates)
+for [#210](https://github.com/rossmoffat/lconrg/issues/210) recover the full
+project PV shortfall over paid, de-rated capacity in the contract term and
+reconcile both flat and index-linked rates to zero annual DCF NPV.

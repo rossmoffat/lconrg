@@ -51,7 +51,13 @@ def _dated_values(profile: YearMapping | pd.Series, label: str) -> dict[int, flo
     return values
 
 
-def _profile(profile: Profile, years: pd.Index, label: str) -> pd.Series:
+def _profile(
+    profile: Profile,
+    years: pd.Index,
+    label: str,
+    *,
+    year_scope: str = "operating years",
+) -> pd.Series:
     if isinstance(profile, (Mapping, pd.Series)):
         values = _dated_values(profile, label)
         missing = sorted(set(years) - values.keys())
@@ -61,7 +67,7 @@ def _profile(profile: Profile, years: pd.Index, label: str) -> pd.Series:
             if missing:
                 details.append(f"missing years: {', '.join(map(str, missing))}")
             if extra:
-                details.append(f"outside operating years: {', '.join(map(str, extra))}")
+                details.append(f"outside {year_scope}: {', '.join(map(str, extra))}")
             raise ValueError(f"{label} has {'; '.join(details)}.")
         return pd.Series(values, dtype=float).reindex(years)
     return pd.Series(_finite(profile, label), index=years, dtype=float)

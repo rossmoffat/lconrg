@@ -32,10 +32,12 @@ from .dated import (
     monthly_periods,
 )
 from .dcf import (
+    DCFBreakEvenCapacityRates,
     DCFBreakEvenTariffs,
     DCFProject,
     DCFResult,
     calculate_dcf,
+    calculate_dcf_break_even_capacity_rates,
     calculate_dcf_break_even_tariffs,
 )
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
@@ -118,6 +120,7 @@ __all__ = [
     "InflationAuditRow",
     "InflationCurve",
     "DiscountCurve",
+    "DCFBreakEvenCapacityRates",
     "DCFBreakEvenTariffs",
     "DCFComparisonBasis",
     "DCFComparisonDecision",
@@ -145,6 +148,7 @@ __all__ = [
     "calculate_annual_cashflows",
     "calculate_annual_revenue",
     "calculate_dcf",
+    "calculate_dcf_break_even_capacity_rates",
     "calculate_dcf_break_even_tariffs",
     "calculate_dcf_sensitivity",
     "calculate_dcf_switching_value",

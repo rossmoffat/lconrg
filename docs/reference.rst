@@ -128,6 +128,47 @@ price base. The legacy dated pricing calculation uses its own payment-date
 conventions. The DCF calculation uses annual periods and applies no
 currency conversion, tax, financing or within-year timing.
 
+Annual project break-even capacity rates
+----------------------------------------
+
+.. autofunction:: lconrg.calculate_dcf_break_even_capacity_rates
+
+.. autoclass:: lconrg.DCFBreakEvenCapacityRates
+
+Start with all project cash flows before the capacity stream being priced.
+Keep achieved energy receipts and their costs, other receipts including
+separate capacity payments, and residual value. If you already passed the
+``total_revenue`` from ``calculate_annual_revenue`` to ``DCFProject``, it
+already includes each revenue component in that total.
+
+Supply annual billed capacity in kW after any de-rating. The denominator
+uses the contract years with paid capacity. The numerator uses the full
+project horizon, including cash flows before and after the contract. The
+annual DCF discounts both to the same valuation year. Capacity payments
+can accrue with zero dispatch. The flat rate uses the project's nominal or
+common real cash-flow basis and the same discount basis. The indexed rate
+uses the caller's index reference basis. Apply each year's dimensionless
+multiplier to express that year's indexed rate in the cash-flow basis.
+The model uses the supplied paid capacity schedule directly. Availability
+deductions, tax, financing and within-year settlement are outside scope.
+
+For a GBP example at a 25% nominal discount rate, suppose the project has
+a base-year PV shortfall of GBP 30 million. The contract pays for 250,000 kW
+in year one and 468,750 kW in year two. The discounted capacity is
+250,000 × 0.8 + 468,750 × 0.64 = 500,000 kW-years, so the flat rate is
+GBP 60/kW-year. For index multipliers 1.25 and 1.5625, the indexed
+denominator is 250,000 + 468,750 = 718,750 index-weighted kW-years and the
+rate is GBP 960/23 per kW-year in the index reference basis.
+
+To reconcile, add each year's rate times billed kW to the existing
+revenue schedule. For the indexed quote, multiply it by that year's index
+factor first. The solver rejects receipts that overflow or round away when
+added to existing revenue. Repricing must leave an absolute NPV within
+1e-12 times the magnitude of the baseline NPV, with an allowance for
+cancellation noise of up to the smaller of 1e-7 currency units and 1e-4
+times that magnitude. A negative rate offsets an existing NPV surplus and
+carries no bid-floor implication.
+
 Project returns and payback
 ---------------------------
 
