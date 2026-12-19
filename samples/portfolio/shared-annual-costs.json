@@ -1,0 +1,79 @@
+{
+  "financial": {
+    "base_year": 2030,
+    "discount_rate": 0.05,
+    "discount_rate_basis": "real",
+    "price_base_year": 2030,
+    "reporting_price_base_year": 2030
+  },
+  "cases": {
+    "gb": {
+      "plant": {
+        "capacity_mw": 1,
+        "efficiency": 0.5,
+        "start_year": 2030,
+        "lifetime_years": 2,
+        "capital_cost_gbp": {"2029": 200},
+        "fixed_opex_gbp": 10,
+        "variable_opex_gbp_per_mwh": 0.2,
+        "fuel_carbon_intensity_t_per_mwh": 0.5,
+        "major_maintenance_gbp": {"2031": 12},
+        "decommissioning_gbp": {"2032": 20},
+        "residual_value_gbp": {"2032": 15, "2033": -3}
+      },
+      "scenario": {
+        "load_factor": {"2030": 0.5, "2031": 1},
+        "hours_in_year": 100,
+        "fuel_price_gbp_per_mwh": 1,
+        "carbon_price_gbp_per_tonne": 0.25
+      },
+      "dcf": {
+        "currency": "GBP",
+        "revenue": {"2030": 180, "2031": 370},
+        "cash_flow_basis": "real",
+        "discount_rate": 0.1,
+        "discount_rate_basis": "real"
+      },
+      "shared_annual_costs": {
+        "development_cost_gbp": {"2028": 40},
+        "dcf_real_price_base_year": 2030
+      }
+    },
+    "ie": {
+      "plant": {
+        "capacity_mw": 1,
+        "efficiency": 0.5,
+        "start_year": 2030,
+        "lifetime_years": 2,
+        "capital_cost_gbp": {"2029": 200},
+        "fixed_opex_gbp": 10,
+        "variable_opex_gbp_per_mwh": 0.2,
+        "fuel_carbon_intensity_t_per_mwh": 0.5,
+        "major_maintenance_gbp": {"2031": 12},
+        "decommissioning_gbp": {"2032": 20},
+        "residual_value_gbp": {"2032": 15, "2033": -3}
+      },
+      "scenario": {
+        "load_factor": {"2030": 0.5, "2031": 1},
+        "hours_in_year": 100,
+        "fuel_price_gbp_per_mwh": 1,
+        "carbon_price_gbp_per_tonne": 0.25
+      },
+      "dcf": {
+        "currency": "EUR",
+        "revenue": {"2030": 230, "2031": 495},
+        "cash_flow_basis": "real",
+        "discount_rate": 0.1,
+        "discount_rate_basis": "real"
+      },
+      "shared_annual_costs": {
+        "development_cost_gbp": {"2028": 40},
+        "dcf_real_price_base_year": 2030,
+        "dcf_currency_per_gbp": {
+          "2028": 1.2, "2029": 1.2, "2030": 1.2, "2031": 1.2, "2032": 1.2, "2033": 1.2
+        },
+        "fx_source": "Synthetic 2030 real EUR per GBP factors"
+      }
+    }
+  }
+}

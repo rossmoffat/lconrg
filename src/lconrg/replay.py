@@ -158,6 +158,8 @@ def capture_replay(
 def _resolved_entries(inputs: ReplayInputs) -> dict:
     entries = {label: asdict(entry) for label, entry in inputs.entries.items()}
     for entry in entries.values():
+        if entry["shared_annual_costs"] is None:
+            del entry["shared_annual_costs"]
         if entry["dcf_discount_rate_source"] is None:
             del entry["dcf_discount_rate_source"]
         project = entry["dcf_project"]

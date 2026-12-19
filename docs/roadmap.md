@@ -76,3 +76,8 @@ validation](https://github.com/rossmoffat/lconrg/issues/214),
 and [explicit LCOE calculation status](https://github.com/rossmoffat/lconrg/issues/216).
 [The M1 tracker](https://github.com/rossmoffat/lconrg/issues/154) records their
 acceptance criteria.
+
+The [shared annual cost reference](reference.rst#shared-annual-costs-for-lcoe-and-project-dcf)
+for #215 reconciles the same underlying payments and net output through GBP
+LCOE and GBP and EUR project DCF, with separate valuation conventions and
+explicit FX factors.

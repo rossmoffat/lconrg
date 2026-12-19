@@ -26,10 +26,9 @@ from .dated import (
 )
 from .fx import _finite
 from .scenario import (
+    _LEDGER_MONETARY_INPUTS,
     _MAX_LEDGER_YEARS,
-    COST_COLUMNS,
     LIFECYCLE_COSTS,
-    MONETARY_INPUTS,
     FinancialAssumptions,
     PlantSpec,
     Profile,
@@ -85,9 +84,7 @@ class _PlantInputs(NamedTuple):
     efficiency: float
     intensity: float
     capture: float
-    rate: float
     start_year: int
-    base_year: int
     lifetime: int
 
 
@@ -100,7 +97,7 @@ def _validate_plant_and_finance(
     capture = _finite(plant.carbon_capture_rate, "Carbon capture rate")
     rate = _finite(financial.discount_rate, "Discount rate")
     start_year = calendar_year(plant.start_year)
-    base_year = calendar_year(financial.base_year)
+    calendar_year(financial.base_year)
     lifetime = plant.lifetime_years
     if capacity <= 0 or not 0 < efficiency <= 1:
         raise ValueError(
@@ -123,21 +120,28 @@ def _validate_plant_and_finance(
         efficiency,
         intensity,
         capture,
-        rate,
         start_year,
-        base_year,
         int(lifetime),
     )
 
 
 def _lifecycle_schedules(
     plant: PlantSpec,
+    development: YearMapping | pd.Series | None = None,
 ) -> tuple[dict[int, float], dict[str, dict[int, float]]]:
     capital = _dated_values(plant.capital_cost_gbp, "Capital cost")
     lifecycle = {}
-    for name in LIFECYCLE_COSTS:
-        amounts = _dated_values(getattr(plant, name), name)
-        if any(amount < 0 for amount in amounts.values()):
+    shared = development is not None
+    if shared and any(amount < 0 for amount in capital.values()):
+        raise ValueError("Capital cost amounts must be nonnegative with shared costs.")
+    schedules = {name: getattr(plant, name) for name in LIFECYCLE_COSTS}
+    if shared:
+        schedules["development_cost_gbp"] = development
+    for name, schedule in schedules.items():
+        amounts = _dated_values(schedule, name)
+        if (not shared or name != "residual_value_gbp") and any(
+            amount < 0 for amount in amounts.values()
+        ):
             raise ValueError(f"{name} amounts must be nonnegative.")
         if amounts:
             lifecycle[name] = amounts
@@ -228,7 +232,7 @@ def _check_real_sources(
 ) -> None:
     if financial.discount_rate_basis != "real":
         raise ValueError("Source-aware real results require a real discount rate.")
-    for column, name in MONETARY_INPUTS.items():
+    for column, name in _LEDGER_MONETARY_INPUTS.items():
         if (
             name in costs
             and ledger[column].ne(0).any()
@@ -260,7 +264,7 @@ def _apply_inflation(
         price_year = calendar_year(financial.price_base_year)
         overrides = _price_basis_overrides(financial)
         factors = _price_factors(ledger, inflation, price_year)
-        for column, name in MONETARY_INPUTS.items():
+        for column, name in _LEDGER_MONETARY_INPUTS.items():
             if (
                 column in ledger
                 and overrides.get(name, financial.price_basis) == "real"
@@ -268,7 +272,7 @@ def _apply_inflation(
                 ledger[column] *= factors
     else:
         price_year = financial.reporting_price_base_year
-        for column, name in MONETARY_INPUTS.items():
+        for column, name in _LEDGER_MONETARY_INPUTS.items():
             if name in costs and (year := costs[name].base_year) is not None:
                 ledger[column] *= _price_factors(ledger, inflation, year)
     if financial.discount_rate_basis == "real":
@@ -279,7 +283,7 @@ def _apply_inflation(
     return rate
 
 
-def _discount_factors(rate: float, base_year: int, years: pd.RangeIndex) -> np.ndarray:
+def _discount_factors(rate: float, base_year: int, years: pd.Index) -> np.ndarray:
     with np.errstate(over="ignore", under="ignore"):
         discount = np.power(1 + rate, base_year - years.to_numpy())
     if not (np.isfinite(discount) & (discount > 0)).all():
@@ -290,7 +294,7 @@ def _discount_factors(rate: float, base_year: int, years: pd.RangeIndex) -> np.n
 
 
 def _cost_columns(ledger: pd.DataFrame) -> list[str]:
-    return [name for name in (*COST_COLUMNS, *LIFECYCLE_COSTS) if name in ledger]
+    return [name for name in _LEDGER_MONETARY_INPUTS if name in ledger]
 
 
 def _record_inflation_audit(
@@ -302,7 +306,7 @@ def _record_inflation_audit(
     factors: Mapping[int, np.ndarray],
     timeline: Timeline,
 ) -> None:
-    columns = [column for column in MONETARY_INPUTS if column in ledger]
+    columns = [column for column in _LEDGER_MONETARY_INPUTS if column in ledger]
     actuals = timeline.actuals if isinstance(timeline.actuals, Mapping) else {}
     cutoff = max((month(m) for m in actuals.get("months", {})), default=None)
     vintage = actuals.get("vintage")
@@ -321,7 +325,8 @@ def _record_inflation_audit(
         groups: dict[int | None, list[str]] = {}
         for column, value in zip(columns, values, strict=True):
             if value != 0:
-                groups.setdefault(bases[MONETARY_INPUTS[column]], []).append(column)
+                base = bases[_LEDGER_MONETARY_INPUTS[column]]
+                groups.setdefault(base, []).append(column)
         end_month = date_month(period.end)
         for base, cost_lines in groups.items():
             indexed = base is not None and base in factors
@@ -385,7 +390,7 @@ def _apply_dated_prices(
             raise ValueError(
                 "A dated case without inflation needs a real discount rate."
             )
-        for column, name in MONETARY_INPUTS.items():
+        for column, name in _LEDGER_MONETARY_INPUTS.items():
             if (
                 name in bases
                 and ledger[column].ne(0).any()
@@ -400,24 +405,24 @@ def _apply_dated_prices(
         _record_inflation_audit(
             audit, ledger, periods, bases, levels, factors, timeline
         )
-    for column, name in MONETARY_INPUTS.items():
+    for column, name in _LEDGER_MONETARY_INPUTS.items():
         if (base := bases.get(name)) is not None and base in factors:
             ledger[column] *= factors[base]
     ledger["payment_date_ordinal"] = [day.toordinal() for day in dates]
     return discount
 
 
-def _build_ledger(
+def _resolve_annual_ledger(
     plant: PlantSpec,
     scenario: Scenario,
     pricing: ResolvedPricing,
     *,
-    audit: list[InflationAuditRow] | None = None,
-) -> tuple[pd.DataFrame, dict[str, ResolvedCostPrice]]:
-    financial = pricing.financial
-    inputs = _validate_plant_and_finance(plant, financial)
+    development: YearMapping | pd.Series | None = None,
+) -> pd.DataFrame:
+    """Resolve physical output and signed costs in their input price bases."""
+    inputs = _validate_plant_and_finance(plant, pricing.financial)
     start_year, lifetime = inputs.start_year, inputs.lifetime
-    capital, lifecycle = _lifecycle_schedules(plant)
+    capital, lifecycle = _lifecycle_schedules(plant, development)
     ledger_years = _ledger_years(start_year, lifetime, capital, lifecycle)
     operating_years = pd.RangeIndex(start_year, start_year + lifetime, name="year")
     production, operating_costs = _operating_costs(
@@ -452,6 +457,19 @@ def _build_ledger(
             pd.Series(amounts, dtype=float).reindex(ledger_years, fill_value=0) * sign
         )
 
+    return ledger
+
+
+def _value_annual_ledger(
+    ledger: pd.DataFrame,
+    pricing: ResolvedPricing,
+    *,
+    audit: list[InflationAuditRow] | None = None,
+) -> tuple[pd.DataFrame, dict[str, ResolvedCostPrice]]:
+    """Apply LCOE prices and discount factors to a ledger owned by the caller."""
+    financial = pricing.financial
+    timeline = pricing.timeline
+    rate = _finite(financial.discount_rate, "Discount rate")
     costs = (
         pricing.active(ledger)
         if financial.reporting_price_base_year is not None
@@ -459,19 +477,28 @@ def _build_ledger(
     )
     if timeline is not None:
         discount = _apply_dated_prices(
-            ledger, financial, costs, timeline, inputs.rate, audit=audit
+            ledger, financial, costs, timeline, rate, audit=audit
         )
     else:
-        rate = inputs.rate
         if financial.inflation_rate is not None:
             rate = _apply_inflation(
                 ledger, financial, costs, financial.inflation_rate, rate
             )
         elif financial.reporting_price_base_year is not None:
             _check_real_sources(ledger, financial, costs)
-        discount = _discount_factors(rate, inputs.base_year, ledger_years)
+        discount = _discount_factors(
+            rate, calendar_year(financial.base_year), ledger.index
+        )
     ledger["discount_factor"] = discount
     ledger["total_cost_gbp"] = ledger[_cost_columns(ledger)].sum(axis=1)
     ledger["discounted_cost_gbp"] = ledger.total_cost_gbp * discount
     ledger["discounted_generation_mwh"] = ledger.generation_mwh * discount
     return ledger, costs
+
+
+def _build_ledger(
+    plant: PlantSpec, scenario: Scenario, pricing: ResolvedPricing
+) -> tuple[pd.DataFrame, dict[str, ResolvedCostPrice]]:
+    return _value_annual_ledger(
+        _resolve_annual_ledger(plant, scenario, pricing), pricing
+    )

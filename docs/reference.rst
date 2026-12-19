@@ -95,6 +95,66 @@ cumulative balances are −1,250, −1,300, −1,300, −1,076 and −948.
 Tests compare discounted amounts using relative and absolute tolerances
 of 1e-12.
 
+Shared annual costs for LCOE and project DCF
+--------------------------------------------
+
+.. autoclass:: lconrg.SharedAnnualCosts
+
+Add a ``shared_annual_costs`` object to a portfolio member, or set
+``PortfolioEntry.shared_annual_costs`` in Python. The annual engine resolves
+net MWh, capex, fuel, carbon, fixed and variable O&M, and lifecycle cash from
+the plant and scenario. Use ``development_cost_gbp`` in the new object for
+annual development outlays on the financial section's default price basis
+and year. Development, capex, major maintenance and decommissioning are
+nonnegative outlays. Enter residuals on the plant as signed receipts.
+A positive residual is a credit to LCOE and a receipt in DCF. A negative
+residual increases LCOE costs and reduces DCF cash. Enter separately modelled
+receipts in ``dcf.revenue``, in the project currency. Omit all independent
+DCF cost schedules from an opted-in member.
+
+The Python result's ``annual_project_costs`` is the GBP input-price ledger
+with net MWh and signed cost columns. LCOE applies its own pricing and
+discounting to a copy. Project DCF uses the original annual amounts and
+its own discount base year and rate. For a real DCF, supply
+``dcf_real_price_base_year`` and express contributing inputs and project
+revenues in that purchasing-power year. For a nominal DCF, supply nominal
+costs and revenues by cash-flow year. Enable explicit input price conventions
+with ``financial.reporting_price_base_year``. DCF rejects contributing costs
+on a different basis or real price year and retains the cash-flow and hurdle
+basis checks. Shared schedules use integer years. Cases with dated LCOE
+payments require a separate valuation workflow that preserves payment dates.
+
+For a non-GBP DCF, supply ``dcf_currency_per_gbp`` in target-currency units
+per GBP for each year with nonzero cost components, and give the source in
+``fx_source``. These are user-supplied factors for the declared purchasing
+power basis, or payment-year factors for nominal cash. The engine multiplies
+the unvalued GBP cost components once and keeps net MWh unchanged. LCOE stays
+in GBP per MWh. Native EUR cost inputs for LCOE require a separate workflow.
+Members without the shared option retain their independent controls.
+
+Run the synthetic GB and Irish cases through the same entry point::
+
+    lconrg portfolio samples/portfolio/shared-annual-costs.json --dcf --json
+
+The 2028–2033 cost schedule is GBP 40 development, 200 capex, 132.5 and
+267 operating and maintenance costs, 5 net decommissioning, and 3 from a
+negative residual. Net output is 50 MWh in 2030 and 100 MWh in 2031. At a
+2030 valuation year and a 5% real hurdle, discount each cost for its own
+year and divide GBP 648.012374473599 by `50 + 100 / 1.05` MWh. The result
+is GBP 4.461724545556 per MWh. Valuing the same costs at 10% gives GBP
+650.013448534936. GB revenue PV is `180 + 370 / 1.10`, giving NPV of
+GBP −133.649812171300. For Ireland, multiply the cost PV by the supplied
+1.2 EUR per GBP in each cost year and value the EUR receipts separately
+as `230 + 495 / 1.10`. Irish NPV is EUR −100.016138241923.
+
+Adding GBP 30 to 2029 capex increases LCOE by
+`30 × 1.05 / (50 + 100 / 1.05)` and lowers GBP NPV by `30 × 1.10`
+and EUR NPV by `30 × 1.10 × 1.2`. Adding GBP 0.10 to the 2031 fuel
+price costs GBP 20 that year for 200 thermal MWh. LCOE increases by
+`(20 / 1.05) / (50 + 100 / 1.05)`. The GBP and EUR NPVs fall by
+`20 / 1.10` and `20 × 1.2 / 1.10` respectively. The independent
+regression checks use absolute tolerances of 1e-12 in the reported units.
+
 Annual project break-even tariffs
 ---------------------------------
 
