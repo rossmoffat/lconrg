@@ -31,6 +31,7 @@ class ReplayInputs:
     entries: dict[str, PortfolioEntry]
     portfolio: bool
     include_inflation_audit: bool
+    include_dcf: bool = False
 
 
 def _json(data: object) -> str:
@@ -58,23 +59,30 @@ def _runtime() -> dict:
     }
 
 
-def _request(value: object) -> tuple[list[Path], bool, bool]:
-    if not isinstance(value, dict) or value.keys() != {"paths", "kind", "audit"}:
+def _request(value: object) -> tuple[list[Path], bool, bool, bool]:
+    required = {"paths", "kind", "audit"}
+    if not isinstance(value, dict) or value.keys() not in (
+        required,
+        required | {"dcf"},
+    ):
         raise ValueError("Invalid replay request fields.")
     paths, kind, audit = value["paths"], value["kind"], value["audit"]
+    dcf = value.get("dcf", False)
     if (
         kind not in ("run", "portfolio")
         or type(audit) is not bool
+        or type(dcf) is not bool
+        or (dcf and kind != "portfolio")
         or not isinstance(paths, list)
         or len(paths) not in ((1,) if kind == "portfolio" else (1, 2))
         or not all(isinstance(path, str) and path for path in paths)
     ):
         raise ValueError("Invalid replay request values.")
-    return [Path(path) for path in paths], kind == "portfolio", audit
+    return [Path(path) for path in paths], kind == "portfolio", audit, dcf
 
 
 def _resolve(request: object, read: Callable[[Path], bytes]) -> ReplayInputs:
-    paths, portfolio, audit = _request(request)
+    paths, portfolio, audit, dcf = _request(request)
     if portfolio:
         entries = _load_portfolio(
             paths[0], read, lambda path: read(path).decode("utf-8")
@@ -86,7 +94,7 @@ def _resolve(request: object, read: Callable[[Path], bytes]) -> ReplayInputs:
                 entries[label] = PortfolioEntry(_case_from_snapshot(path, read))
             except (OSError, TypeError, ValueError) as exc:
                 raise ValueError(f"{path}: {exc}") from exc
-    return ReplayInputs(entries, portfolio, audit)
+    return ReplayInputs(entries, portfolio, audit, dcf)
 
 
 def _case_from_snapshot(path: Path, read: Callable[[Path], bytes]) -> Case:
@@ -103,6 +111,7 @@ def capture_replay(
     compare: str | Path | None = None,
     portfolio: bool = False,
     include_inflation_audit: bool = False,
+    include_dcf: bool = False,
 ) -> tuple[ReplayInputs, str]:
     """Resolve saved inputs and return them with a versioned replay manifest.
 
@@ -120,6 +129,7 @@ def capture_replay(
         "paths": paths,
         "kind": "portfolio" if portfolio else "run",
         "audit": include_inflation_audit,
+        **({"dcf": include_dcf} if include_dcf else {}),
     }
     sources: dict[str, dict[str, str]] = {}
 
@@ -147,6 +157,9 @@ def capture_replay(
 
 def _resolved_entries(inputs: ReplayInputs) -> dict:
     entries = {label: asdict(entry) for label, entry in inputs.entries.items()}
+    for entry in entries.values():
+        if entry["dcf_project"] is None:
+            del entry["dcf_project"]
     # JSON year keys must be strings before canonical sorting and checksumming.
     return json.loads(json.dumps(entries, allow_nan=False))
 

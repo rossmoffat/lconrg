@@ -10,7 +10,7 @@ import pandas as pd
 
 from .dated import InflationAuditRow
 from .portfolio import PortfolioResult
-from .scenario import LCOEResult
+from .scenario import LCOEResult, calendar_year
 
 
 def _summary(result: LCOEResult) -> dict:
@@ -96,4 +96,21 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
                 "load_factor": entry.case.scenario.load_factor,
             },
         }
+        project = entry.dcf_project
+        if member.dcf is not None and project is not None:
+            summaries[name]["dcf"] = {
+                "currency": member.dcf.currency,
+                "base_year": calendar_year(project.base_year),
+                "discount_rate": float(project.discount_rate),
+                "npv": member.dcf.npv,
+            }
     return json.dumps(summaries, allow_nan=False)
+
+
+def write_dcf_cashflows(output: IO[str], results: dict[str, PortfolioResult]) -> None:
+    ledgers = {
+        name: member.dcf.annual_cashflows.assign(currency=member.dcf.currency)
+        for name, member in results.items()
+        if member.dcf is not None
+    }
+    pd.concat(ledgers, names=["case"]).to_csv(output)

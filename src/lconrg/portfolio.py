@@ -2,10 +2,12 @@
 
 from collections.abc import Callable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 
-from .case import Case, _parse_sections, load_json_without_duplicates
+from ._pricing import _effective_rate
+from .case import Case, _parse_sections, _year_keys, load_json_without_duplicates
+from .dcf import DCFProject, DCFResult, calculate_dcf
 from .market import MarketProfile, _market_from_bytes
 from .reporting import FinanceDescription, describe_finance
 from .scenario import LCOEResult, PlantSpec, calculate_lcoe
@@ -21,6 +23,7 @@ class PortfolioEntry:
     market_profile: MarketProfile | None = None
     financial_sources: Mapping[str, str] | None = None
     scenario_sources: Mapping[str, str] | None = None
+    dcf_project: DCFProject | None = None
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,7 @@ class PortfolioResult:
     entry: PortfolioEntry
     result: LCOEResult
     finance: FinanceDescription
+    dcf: DCFResult | None = None
 
     @property
     def hurdle_source(self) -> str:
@@ -102,7 +106,7 @@ def _resolve(
     read_text: Callable[[Path], str],
 ) -> PortfolioEntry:
     entry = _object(
-        raw, "case", {"plant", "case_file", "scenario", "financial", "market"}
+        raw, "case", {"plant", "case_file", "scenario", "financial", "market", "dcf"}
     )
     base, path = _base_case(entry, root, read_text)
     source = str(path) if path else None
@@ -128,13 +132,13 @@ def _resolve(
 
     financial = {}
     financial_sources = {}
-    for label, fields in (
+    for label, assumptions in (
         ("case_file", base.get("financial", {})),
         ("shared", shared),
         ("case", entry.get("financial", {})),
     ):
-        financial.update(deepcopy(_object(fields, "financial")))
-        financial_sources.update(dict.fromkeys(fields, label))
+        financial.update(deepcopy(_object(assumptions, "financial")))
+        financial_sources.update(dict.fromkeys(assumptions, label))
 
     profile = None
 
@@ -156,8 +160,27 @@ def _resolve(
         },
         read_market,
     )
+    project = _resolve_dcf(entry["dcf"], case) if "dcf" in entry else None
     return PortfolioEntry(
-        case, source, market, profile, financial_sources, scenario_sources
+        case, source, market, profile, financial_sources, scenario_sources, project
+    )
+
+
+def _resolve_dcf(raw: object, case: Case) -> DCFProject:
+    allowed = {field.name for field in fields(DCFProject)}
+    project = _object(raw, "dcf", allowed)
+    if "currency" not in project:
+        raise ValueError("The dcf section requires a currency.")
+    _year_keys(project, frozenset(allowed - {"currency", "base_year", "discount_rate"}))
+    finance = _effective_rate(case.plant, case.financial)
+    if finance.dated is not None and "base_year" not in project:
+        raise ValueError("The dcf section requires a base_year for a dated case.")
+    return DCFProject(
+        **{
+            "base_year": finance.base_year,
+            "discount_rate": finance.discount_rate,
+            **project,
+        }
     )
 
 
@@ -201,11 +224,14 @@ def calculate_portfolio(
     portfolio: str | Path | Mapping[str, Case | PortfolioEntry],
     *,
     include_inflation_audit: bool = False,
+    include_dcf: bool = False,
 ) -> dict[str, PortfolioResult]:
     """Calculate named cases from a manifest path, resolved entries or Python cases.
 
     Return results in input order. A failing member raises ValueError with
     its identifier. Requesting the inflation audit requires all cases to be dated.
+    Set ``include_dcf`` to calculate each supplied DCF project alongside LCOE.
+    At least one member must supply a project when DCF is requested.
     """
     entries = (
         load_portfolio(portfolio) if isinstance(portfolio, str | Path) else portfolio
@@ -221,6 +247,9 @@ def calculate_portfolio(
         if not isinstance(entry, PortfolioEntry) or not isinstance(entry.case, Case):
             raise ValueError(f"Case {name!r}: expected Case or PortfolioEntry.")
         case = entry.case
+        project = entry.dcf_project if include_dcf else None
+        if project is not None and not isinstance(project, DCFProject):
+            raise ValueError(f"Case {name!r}: expected a DCFProject.")
         try:
             result = calculate_lcoe(
                 case.plant,
@@ -228,9 +257,12 @@ def calculate_portfolio(
                 case.financial,
                 include_inflation_audit=include_inflation_audit,
             )
+            project_result = calculate_dcf(project) if project is not None else None
             results[name] = PortfolioResult(
-                entry, result, describe_finance(case, result)
+                entry, result, describe_finance(case, result), project_result
             )
         except (ValueError, TypeError, OverflowError) as exc:
             raise ValueError(f"Case {name!r}: {exc}") from exc
+    if include_dcf and all(member.dcf is None for member in results.values()):
+        raise ValueError("DCF requires at least one portfolio member with a project.")
     return results

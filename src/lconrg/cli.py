@@ -22,6 +22,7 @@ from ._serialization import (
     portfolio_json,
     summary_json,
     write_cashflows,
+    write_dcf_cashflows,
     write_inflation_audit,
 )
 from .case import Case, load_case
@@ -312,7 +313,9 @@ def _publish_exports(
                 temporary.unlink(missing_ok=True)
 
 
-def _validate_export_paths(targets: list[Path], *, replay_snapshot: bool) -> None:
+def _validate_export_paths(
+    targets: list[Path], *, replay_snapshot: bool, dcf_export: bool = False
+) -> None:
     try:
         if len({p.resolve() for p in targets}) != len(targets):
             message = (
@@ -320,7 +323,9 @@ def _validate_export_paths(targets: list[Path], *, replay_snapshot: bool) -> Non
                 if replay_snapshot
                 else "Use distinct cashflow and inflation audit paths."
             )
-            raise click.ClickException(message)
+            raise click.ClickException(
+                "Use distinct export paths." if dcf_export else message
+            )
         for path in targets:
             if not path.parent.is_dir():
                 raise click.ClickException(f"Missing output directory: {path.parent}")
@@ -336,11 +341,15 @@ def _exports(
     csv_path: Path | None,
     audit_path: Path | None,
     snapshot: tuple[Path, str] | None = None,
+    *,
+    dcf_path: Path | None = None,
 ) -> dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]]:
-    targets = [path for path in (csv_path, audit_path) if path is not None]
+    targets = [path for path in (csv_path, audit_path, dcf_path) if path is not None]
     if snapshot is not None:
         targets.append(snapshot[0])
-    _validate_export_paths(targets, replay_snapshot=snapshot is not None)
+    _validate_export_paths(
+        targets, replay_snapshot=snapshot is not None, dcf_export=dcf_path is not None
+    )
     exports: dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]] = {}
     if csv_path is not None:
         exports[csv_path] = write_cashflows
@@ -514,19 +523,24 @@ def run(
     )
 
 
-def _show_portfolio(members: dict[str, PortfolioResult]) -> None:
+def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -> None:
     table = Table(title="Portfolio", highlight=False)
     for heading in ("Case", "GBP/net MWh", "Hurdle", "Source", "Price basis"):
         table.add_column(heading)
+    if include_dcf:
+        table.add_column("Project NPV", justify="right")
     for name, member in members.items():
         finance = member.finance
         basis = finance.basis or "unspecified"
+        project = member.dcf
+        dcf = f"{project.currency} {project.npv:,.2f}" if project is not None else ""
         table.add_row(
             Text(name),
             f"{member.result.lcoe_gbp_per_mwh:,.2f}",
             f"{finance.rate:.2%} {finance.rate_basis}",
             member.hurdle_source,
             f"{basis} {finance.reporting_period or ''}".strip(),
+            *([dcf] if include_dcf else []),
         )
     console = Console(highlight=False)
     console.print(table)
@@ -557,20 +571,40 @@ def _show_portfolio(members: dict[str, PortfolioResult]) -> None:
     type=click.Path(dir_okay=False, path_type=Path),
     help="Save the input snapshot to a new JSON file.",
 )
+@click.option("--dcf", "include_dcf", is_flag=True, help="Calculate project DCFs.")
+@click.option(
+    "--dcf-csv",
+    "dcf_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Calculate project DCFs and save their ledgers to a new CSV.",
+)
 def portfolio(
     manifest: Path,
     as_json: bool,
     csv_path: Path | None,
     audit_path: Path | None,
     replay_manifest: Path | None,
+    include_dcf: bool,
+    dcf_path: Path | None,
 ) -> None:
     """Calculate every named case in a JSON MANIFEST in declaration order."""
+    include_dcf = include_dcf or dcf_path is not None
     if replay_manifest is None:
-        _portfolio_report(manifest, csv_path, audit_path, as_json)
+        _portfolio_report(
+            manifest,
+            csv_path,
+            audit_path,
+            as_json,
+            include_dcf=include_dcf,
+            dcf_path=dcf_path,
+        )
         return
     try:
         inputs, document = capture_replay(
-            manifest, portfolio=True, include_inflation_audit=audit_path is not None
+            manifest,
+            portfolio=True,
+            include_inflation_audit=audit_path is not None,
+            include_dcf=include_dcf,
         )
     except (OSError, ValueError, TypeError) as exc:
         raise click.ClickException(str(exc)) from exc
@@ -580,6 +614,8 @@ def portfolio(
         audit_path,
         as_json,
         snapshot=(replay_manifest, document),
+        include_dcf=include_dcf,
+        dcf_path=dcf_path,
     )
 
 
@@ -591,20 +627,30 @@ def _portfolio_report(
     *,
     snapshot: tuple[Path, str] | None = None,
     recorded_audit: bool = False,
+    include_dcf: bool = False,
+    dcf_path: Path | None = None,
 ) -> None:
-    exports = _exports(csv_path, audit_path, snapshot)
+    exports = _exports(csv_path, audit_path, snapshot, dcf_path=dcf_path)
     try:
         members = calculate_portfolio(
-            inputs, include_inflation_audit=recorded_audit or audit_path is not None
+            inputs,
+            include_inflation_audit=recorded_audit or audit_path is not None,
+            include_dcf=include_dcf,
         )
         output = portfolio_json(members) if as_json else None
+        if dcf_path is not None:
+
+            def write_dcf(output: IO[str], _results: dict[str, LCOEResult]) -> None:
+                write_dcf_cashflows(output, members)
+
+            exports[dcf_path] = write_dcf
         _publish_exports(exports, {k: v.result for k, v in members.items()})
     except (OSError, ValueError, TypeError) as exc:
         raise click.ClickException(str(exc)) from exc
     if output is not None:
         click.echo(output)
     else:
-        _show_portfolio(members)
+        _show_portfolio(members, include_dcf=include_dcf)
 
 
 @main.command()
@@ -626,14 +672,26 @@ def _portfolio_report(
     type=click.Path(dir_okay=False, path_type=Path),
     help="Save dated cost-line CPI factors to a new CSV.",
 )
+@click.option(
+    "--dcf-csv",
+    "dcf_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save recorded project DCF ledgers to a new CSV.",
+)
 def replay(
-    manifest: Path, as_json: bool, csv_path: Path | None, audit_path: Path | None
+    manifest: Path,
+    as_json: bool,
+    csv_path: Path | None,
+    audit_path: Path | None,
+    dcf_path: Path | None,
 ) -> None:
     """Recalculate a saved replay MANIFEST without opening the original inputs."""
     try:
         inputs = load_replay(manifest)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
+    if dcf_path is not None and not inputs.include_dcf:
+        raise click.ClickException("The replay did not record project DCFs.")
     if inputs.portfolio:
         _portfolio_report(
             inputs.entries,
@@ -641,6 +699,8 @@ def replay(
             audit_path,
             as_json,
             recorded_audit=inputs.include_inflation_audit,
+            include_dcf=inputs.include_dcf,
+            dcf_path=dcf_path,
         )
     else:
         comparison = inputs.entries.get("Comparison")
