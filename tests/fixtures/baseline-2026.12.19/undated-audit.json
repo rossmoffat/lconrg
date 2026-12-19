@@ -1,0 +1,7 @@
+{
+  "audit_created": false,
+  "exit_code": 1,
+  "ledger_created": false,
+  "stderr": "Error: Base case: Inflation audit requires financial.dated.\n",
+  "stdout": ""
+}

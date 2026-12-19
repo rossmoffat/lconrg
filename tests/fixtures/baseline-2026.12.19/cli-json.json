@@ -1,0 +1,87 @@
+{
+  "Base": {
+    "annualised_fixed_cost_gbp_per_kw_year": 138.840660523595,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 47.26869721281596,
+      "carbon_emissions_gbp": 36.52248006039126,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 9.336268754076974,
+      "fuel_gbp": 43.076421555824695,
+      "variable_opex_gbp": 4.999999999999999
+    },
+    "discounted_generation_mwh": 26421130.156373374,
+    "lcoe_gbp_per_mwh": 141.20386758310892
+  },
+  "Comparison": {
+    "annualised_fixed_cost_gbp_per_kw_year": 0.055008019355048135,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 0.007332567147628577,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "decommissioning_gbp": 0.0002939219330012886,
+      "fixed_opex_gbp": 0.0012079478239234546,
+      "fuel_gbp": -2.0,
+      "residual_value_gbp": -0.00011756877320051544,
+      "variable_opex_gbp": 0.0
+    },
+    "discounted_generation_mwh": 13287.987931621337,
+    "lcoe_gbp_per_mwh": -1.9912831318686468,
+    "pricing_metadata": {
+      "applied_discount_rate": 0.08,
+      "discount_rate_basis": "real",
+      "discount_rate_source": "plant",
+      "inflation_actuals_vintage": null,
+      "inflation_forecast": {
+        "2023": 0.02,
+        "2024": 0.03,
+        "2025": 0.01,
+        "2026": 0.02
+      },
+      "input_price_base_dates": {
+        "capital_cost_gbp": "2023-12",
+        "carbon_price_gbp_per_tonne": null,
+        "co2_transport_storage_gbp_per_tonne": null,
+        "decommissioning_gbp": "2023-06",
+        "fixed_opex_gbp": "2023-06",
+        "fuel_price_gbp_per_mwh": null,
+        "residual_value_gbp": "2023-06",
+        "variable_opex_gbp_per_mwh": "2023-06"
+      },
+      "input_price_base_years": {
+        "capital_cost_gbp": 2023,
+        "carbon_price_gbp_per_tonne": null,
+        "co2_transport_storage_gbp_per_tonne": null,
+        "decommissioning_gbp": 2023,
+        "fixed_opex_gbp": 2023,
+        "fuel_price_gbp_per_mwh": null,
+        "residual_value_gbp": 2023,
+        "variable_opex_gbp_per_mwh": 2023
+      },
+      "input_price_bases": {
+        "capital_cost_gbp": "real",
+        "carbon_price_gbp_per_tonne": "real",
+        "co2_transport_storage_gbp_per_tonne": "real",
+        "decommissioning_gbp": "real",
+        "fixed_opex_gbp": "real",
+        "fuel_price_gbp_per_mwh": "nominal",
+        "residual_value_gbp": "real",
+        "variable_opex_gbp_per_mwh": "real"
+      },
+      "last_actual_month": null,
+      "reporting_price_base_year": 2023,
+      "reporting_price_date": "2023-12",
+      "tariff_basis": "flat nominal",
+      "valuation_date": "2023-02-14",
+      "valuation_year": 2023,
+      "year_end": "03-31"
+    },
+    "tariffs": {
+      "discounted_cost_gbp": -26460.14622471172,
+      "flat_nominal_gbp_per_mwh": -1.9912831318686468,
+      "flat_revenue_weight_mwh": 13287.987931621337,
+      "indexed_revenue_weight_mwh": 13671.672431511392,
+      "inflation_linked_gbp_per_mwh": -1.9353993710180324,
+      "reporting_price_date": "2023-12"
+    }
+  }
+}
