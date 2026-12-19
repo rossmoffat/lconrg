@@ -69,3 +69,10 @@ NPV deltas, one-way and two-way schedule sweeps and a zero-NPV switching factor.
 for [#210](https://github.com/rossmoffat/lconrg/issues/210) recover the full
 project PV shortfall over paid, de-rated capacity in the contract term and
 reconcile both flat and index-linked rates to zero annual DCF NPV.
+
+The M1 delivery sequence also includes [annual cash-flow and hurdle basis
+validation](https://github.com/rossmoffat/lconrg/issues/214),
+[one annual cost schedule for LCOE and project DCF](https://github.com/rossmoffat/lconrg/issues/215)
+and [explicit LCOE calculation status](https://github.com/rossmoffat/lconrg/issues/216).
+[The M1 tracker](https://github.com/rossmoffat/lconrg/issues/154) records their
+acceptance criteria.

@@ -68,6 +68,12 @@ schedule. Supply separately timed or already translated amounts when
 constructing the schedules. Depreciation, tax, financing, FX, CPI and
 within-year settlement are outside this calculation.
 
+Set both ``cash_flow_basis`` and ``discount_rate_basis`` on a
+:class:`~lconrg.DCFProject` to validate the valuation convention. Both
+must be ``real`` for cash flows in one common real price base or both
+must be ``nominal`` for amounts in the prices of their respective years.
+Normalize the amounts and select the compatible rate before calculation.
+
 An outlay of GBP 100 in the base year and GBP 110 of revenue one year later
 at 10% reconcile to an NPV of zero::
 

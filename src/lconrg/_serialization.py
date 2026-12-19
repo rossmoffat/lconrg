@@ -104,6 +104,12 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
                 "discount_rate": float(project.discount_rate),
                 "npv": member.dcf.npv,
             }
+            if project.cash_flow_basis is not None:
+                summaries[name]["dcf"].update(
+                    cash_flow_basis=project.cash_flow_basis,
+                    discount_rate_basis=project.discount_rate_basis,
+                    discount_rate_source=member.dcf_discount_rate_source,
+                )
     return json.dumps(summaries, allow_nan=False)
 
 

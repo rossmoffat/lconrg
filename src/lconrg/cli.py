@@ -544,6 +544,18 @@ def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -
         )
     console = Console(highlight=False)
     console.print(table)
+    for name, member in members.items():
+        project_input = member.entry.dcf_project
+        rate_source = member.dcf_discount_rate_source
+        if project_input is not None and rate_source is not None:
+            console.print(
+                Text(
+                    f"{name} DCF uses {project_input.cash_flow_basis} cash flows "
+                    f"and a {float(project_input.discount_rate)} "
+                    f"{project_input.discount_rate_basis} discount rate "
+                    f"({rate_source})."
+                )
+            )
     console.print("Individual results. Check price bases and hurdles before comparing.")
 
 

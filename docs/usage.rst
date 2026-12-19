@@ -144,11 +144,19 @@ a project keep their LCOE results and have no DCF summary or ledger rows.
 The project can supply its own ``base_year`` and ``discount_rate``. Otherwise,
 the resolved case's annual base year and effective hurdle apply, including
 the plant override where applicable. For member cases with dated finance,
-provide an explicit annual DCF base year. The rate is used as supplied.
-Match real rates with cash flows in a common real price base and nominal
-rates with nominal cash flows. Supply project costs and receipts directly.
-The batch applies no LCOE cost or forecast conversion, CPI conversion, FX
-conversion, tax, financing or cross-project aggregation to DCF amounts.
+provide an explicit annual DCF base year. Supply project costs and receipts
+directly. The DCF uses the supplied scalar rate and schedules without LCOE
+cost or forecast conversion, CPI, FX, tax, financing or aggregation.
+
+Set ``dcf.cash_flow_basis`` to ``real`` or ``nominal`` to check the basis of
+every project receipt and outlay. Express real amounts in one common price
+base before loading them. An inherited plant hurdle uses the plant's declared
+rate and basis. If the hurdle comes from financial assumptions, supply both
+``discount_rate`` and ``discount_rate_basis`` in the same effective layer
+(case file, shared manifest assumptions or member assumptions). Override the
+hurdle in ``dcf`` by supplying both fields there. A missing or incompatible
+basis raises an error. Legacy manifests that omit the DCF basis fields
+continue to use the supplied rate with an unspecified cash-flow basis.
 
 .. code-block:: console
 
@@ -160,6 +168,12 @@ writes the annual project ledger with case and currency columns. It accepts
 a distinct new path and can run alongside ``--csv``, which writes the LCOE
 ledger. When ``--replay-manifest`` captures a run with DCF enabled, ``replay``
 recalculates those same project results and accepts ``--dcf-csv`` for export.
+Basis-checked projects also report ``cash_flow_basis``, ``discount_rate_basis``
+and ``discount_rate_source`` in the JSON ``dcf`` object. The source identifies the
+layer that supplied the paired rate and basis. The text report shows the same
+conventions and decimal rate. In Python the resolved ``entry.dcf_project`` holds
+the rate and both basis fields, and the portfolio result exposes
+``dcf_discount_rate_source``.
 
 .. code-block:: python
 

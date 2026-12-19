@@ -24,6 +24,9 @@ class DCFProject:
     The base year has a discount factor of one. Match the discount rate to
     the price basis of all schedules, using either nominal amounts and a
     nominal rate or a common real price base and a real rate.
+    Provide both ``cash_flow_basis`` and ``discount_rate_basis`` to check this
+    convention. With both omitted, the calculation uses the supplied rate
+    and the basis remains unspecified.
     """
 
     currency: str
@@ -35,6 +38,23 @@ class DCFProject:
     major_maintenance: YearMapping | pd.Series = field(default_factory=dict)
     decommissioning: YearMapping | pd.Series = field(default_factory=dict)
     residual_value: YearMapping | pd.Series = field(default_factory=dict)
+    cash_flow_basis: str | None = None
+    discount_rate_basis: str | None = None
+
+    def _validate_basis(self) -> None:
+        if self.cash_flow_basis is None and self.discount_rate_basis is None:
+            return
+        for field_name, basis in (
+            ("cash_flow_basis", self.cash_flow_basis),
+            ("discount_rate_basis", self.discount_rate_basis),
+        ):
+            if not isinstance(basis, str) or basis not in ("real", "nominal"):
+                raise ValueError(f"{field_name} must be 'real' or 'nominal'.")
+        if self.cash_flow_basis != self.discount_rate_basis:
+            raise ValueError(
+                f"DCF cash-flow basis {self.cash_flow_basis!r} does not match "
+                f"discount-rate basis {self.discount_rate_basis!r}."
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +76,7 @@ def calculate_dcf(project: DCFProject) -> DCFResult:
     cumulative discounted balance. Years before the base compound forward.
     No within-year timing, FX, inflation, tax or financing is calculated.
     """
+    project._validate_basis()
     _require_currency(project.currency)
     base_year = calendar_year(project.base_year)
     rate = _finite(project.discount_rate, "Discount rate")
