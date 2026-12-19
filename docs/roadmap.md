@@ -50,3 +50,5 @@ and portfolios is tracked in [#145](https://github.com/rossmoffat/lconrg/issues/
 [International reference cases](international-reference-cases.rst) for
 [#146](https://github.com/rossmoffat/lconrg/issues/146) reconcile synthetic GB wind
 and Irish infrastructure costs and USD flows against independently derived totals.
+
+[Annual pre-tax project cash flows](reference.rst#annual-pre-tax-project-cash-flow) for [#149](https://github.com/rossmoffat/lconrg/issues/149) reconcile GBP and EUR examples from annual revenue, operating outlays, investment and residual receipts.
