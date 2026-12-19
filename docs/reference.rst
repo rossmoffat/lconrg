@@ -10,6 +10,8 @@ Scenario API
 
 .. autofunction:: lconrg.calculate_lcoe
 
+.. autofunction:: lconrg.calculate_annual_cashflows
+
 .. autoclass:: lconrg.PlantSpec
 
 .. autoclass:: lconrg.Scenario

@@ -30,3 +30,5 @@ M0 records the existing [ledger and pricing conventions](ledger-conventions.rst)
 and their regression coverage in [#138](https://github.com/rossmoffat/lconrg/issues/138).
 The [versioned project format](architecture/project-case.rst) and dated annual
 adapter are tracked in [#139](https://github.com/rossmoffat/lconrg/issues/139).
+The [annual cost and generation ledger](ledger-conventions.rst#annual-cashflows-without-lcoe)
+is tracked in [#140](https://github.com/rossmoffat/lconrg/issues/140).

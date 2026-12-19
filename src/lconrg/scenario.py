@@ -402,6 +402,34 @@ def calendar_year(value: object) -> int:
     raise ValueError(f"Expected an integer year or date, got {value!r}.")
 
 
+def calculate_annual_cashflows(
+    plant: PlantSpec,
+    scenario: Scenario,
+    financial: FinancialAssumptions,
+) -> pd.DataFrame:
+    """Build the annual GBP cost and net generation ledger.
+
+    Accepts the same annual and dated inputs as :func:`calculate_lcoe`
+    and returns the same ledger columns, including undiscounted and
+    discounted costs and generation. Rows include operating years and
+    any earlier or later scheduled costs. A positive residual value
+    input appears as a negative cost.
+
+    Zero lifetime generation is valid. The ledger requires valid inputs
+    and finite numeric amounts.
+    """
+    from ._ledger import _build_ledger
+    from ._pricing import resolve_pricing
+
+    pricing = resolve_pricing(plant, financial)
+    ledger, _ = _build_ledger(plant, scenario, pricing)
+    if not np.isfinite(ledger.select_dtypes(include="number").to_numpy()).all():
+        raise ValueError(
+            "The inputs produce ledger values outside the supported numeric range."
+        )
+    return ledger
+
+
 def calculate_lcoe(
     plant: PlantSpec,
     scenario: Scenario,
@@ -442,7 +470,8 @@ def calculate_lcoe(
     earlier years are compounded forward. For annual LCOE, capital and the
     net non-capital costs of zero-generation years are allocated to
     producing years in proportion to their discounted generation. Annual
-    LCOE is undefined in years with no generation.
+    LCOE is undefined in years with no generation. Use
+    :func:`calculate_annual_cashflows` for a ledger without LCOE metrics.
 
     Examples
     --------

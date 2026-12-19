@@ -39,6 +39,7 @@ from .scenario import (
     Profile,
     Scenario,
     YearMapping,
+    calculate_annual_cashflows,
     calculate_lcoe,
     calendar_year,
 )
@@ -75,6 +76,7 @@ __all__ = [
     "PlantSpec",
     "PricingMetadata",
     "Scenario",
+    "calculate_annual_cashflows",
     "calculate_lcoe",
     "load_case",
     "load_market_profile",
