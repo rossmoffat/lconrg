@@ -1,0 +1,18 @@
+{
+  "plant": {
+    "capacity_mw": 2,
+    "efficiency": 1,
+    "availability": 1,
+    "start_year": 2031,
+    "lifetime_years": 1,
+    "capital_cost_gbp": {"2031": 120000},
+    "fixed_opex_gbp": 40000
+  },
+  "scenario": {"load_factor": 0.4, "hours_in_year": 8760},
+  "financial": {
+    "base_year": 2031,
+    "price_base_year": 2031,
+    "discount_rate": 0.08,
+    "inflation_rate": 0
+  }
+}

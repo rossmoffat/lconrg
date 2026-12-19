@@ -46,3 +46,7 @@ account and currency is tracked in [#144](https://github.com/rossmoffat/lconrg/i
 
 [Offline calculation replay](architecture/calculation-replay.rst) of saved LCOE cases
 and portfolios is tracked in [#145](https://github.com/rossmoffat/lconrg/issues/145).
+
+[International reference cases](international-reference-cases.rst) for
+[#146](https://github.com/rossmoffat/lconrg/issues/146) reconcile synthetic GB wind
+and Irish infrastructure costs and USD flows against independently derived totals.

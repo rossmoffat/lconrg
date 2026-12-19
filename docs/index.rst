@@ -14,6 +14,7 @@ The LCONRG Project
    architecture/currency-curves
    architecture/cash-reconciliation
    architecture/calculation-replay
+   international-reference-cases
    reference
    license
 
