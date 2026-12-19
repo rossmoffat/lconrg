@@ -86,6 +86,20 @@ and a receipt that settles in a later fiscal year.
 
 .. autofunction:: lconrg.act_365f
 
+Dated foreign exchange
+----------------------
+
+See :doc:`architecture/dated-fx` for the quote conventions and worked examples.
+
+.. autoclass:: lconrg.FxQuote
+
+.. autoclass:: lconrg.FxCurrencies
+
+.. autoclass:: lconrg.FxValuation
+
+.. autoclass:: lconrg.FxRates
+   :members: rate, convert, payment, closing_balance, remeasurement
+
 Financial reporting and comparisons
 ------------------------------------
 

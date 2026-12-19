@@ -34,3 +34,6 @@ The [annual cost and generation ledger](ledger-conventions.rst#annual-cashflows-
 is tracked in [#140](https://github.com/rossmoffat/lconrg/issues/140).
 The [monthly cash periods and dated discounting conventions](architecture/monthly-cash-periods.rst)
 are tracked in [#141](https://github.com/rossmoffat/lconrg/issues/141).
+
+[Dated FX quotes and currency valuation](architecture/dated-fx.rst) are tracked
+in [#142](https://github.com/rossmoffat/lconrg/issues/142).

@@ -17,6 +17,7 @@ from .dated import (
     act_365f,
     monthly_periods,
 )
+from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
 from .market import MarketProfile, load_market_profile
 from .portfolio import (
     PortfolioEntry,
@@ -79,6 +80,10 @@ __all__ = [
     "CashflowDates",
     "InflationAuditRow",
     "MonthlyPeriod",
+    "FxCurrencies",
+    "FxQuote",
+    "FxRates",
+    "FxValuation",
     "act_365f",
     "monthly_periods",
     "LCOEResult",
