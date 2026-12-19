@@ -25,3 +25,6 @@ Keep the Python API independent of the application.
 Defer Studio features through M8. Maintain security, compatibility and regression
 coverage throughout. Track financial conventions in docs/architecture and case
 evidence in docs/validation as decisions are made.
+
+M0 records the existing [ledger and pricing conventions](ledger-conventions.rst)
+and their regression coverage in [#138](https://github.com/rossmoffat/lconrg/issues/138).
