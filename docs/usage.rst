@@ -137,8 +137,8 @@ An invalid member stops the batch before any export is published.
 Add project DCFs to a portfolio
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The annual project DCF and shared-cost controls below require a checkout of
-``master`` after v2026.12.19. Start with the integrated
+The annual project DCF and shared-cost controls are available from
+v2026.12.19.1. Start with the integrated
 :doc:`analyst-guide` example when both LCOE and project DCF should use the
 same plant costs. See :class:`~lconrg.SharedAnnualCosts` for the opt-in
 fields.
