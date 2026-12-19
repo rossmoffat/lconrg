@@ -89,6 +89,45 @@ cumulative balances are −1,250, −1,300, −1,300, −1,076 and −948.
 Tests compare discounted amounts using relative and absolute tolerances
 of 1e-12.
 
+Annual project break-even tariffs
+---------------------------------
+
+.. autofunction:: lconrg.calculate_dcf_break_even_tariffs
+
+.. autoclass:: lconrg.DCFBreakEvenTariffs
+
+Use the annual single-currency, unlevered pre-tax DCF and include only
+non-energy revenue in its revenue schedule. For each year, the required
+cash is operating and investment outlays less residual value and non-energy
+receipts. Discount this net amount to the DCF valuation year. Divide the
+resulting PV by discounted net MWh for the flat tariff or by discounted
+net MWh times the annual index multipliers for the indexed tariff. Apply
+the indexed quote by multiplying it by the same factors before calculating
+energy revenue. Add that revenue to the non-energy schedule to verify zero
+NPV with ``calculate_dcf``. The caller supplies any index path and ensures
+that the applied prices and cash flows use a consistent real or nominal basis.
+The solver rejects numerical overflow or underflow that would make a
+nonzero discounted production weight, strike or energy receipt unusable.
+
+For a GBP reference at 10%, take base-year capex of 100, year-one operating
+cost of 22, and a year-two residual receipt of 11. Non-energy receipts are
+33 and 55 in years one and two. The PV of net costs is 1220/11 and the
+non-energy PV is 830/11, leaving 390/11 GBP to recover. With production of
+10 and 20 MWh and index multipliers of 1.10 and 1.21, the flat and indexed
+weights are 3100/121 and 30 MWh. The resulting strikes are 429/310 and
+13/11 GBP/MWh. Each tariff offsets the baseline NPV of −390/11 GBP.
+Adding 50 GBP to base-year revenue gives a residual of −160/11 GBP
+and negative strikes of −88/155 and −16/33 GBP/MWh. The tests compare the
+strikes, weights and repriced NPV with absolute tolerance of 1e-12.
+
+With zero non-energy receipts the DCF tariffs agree with the legacy
+``BreakEvenTariffs`` on compatible annual nominal assumptions. Match the
+valuation year, effective nominal discount rate, annual nominal net cost
+and generation schedules, and the index ratios from the quote's reporting
+price base. The legacy dated pricing calculation uses its own payment-date
+conventions. The DCF calculation uses annual periods and applies no
+currency conversion, tax, financing or within-year timing.
+
 Project returns and payback
 ---------------------------
 

@@ -1,14 +1,14 @@
 """Calculate annual, single-currency pre-tax project cash flows."""
 
-from dataclasses import dataclass, field
-from math import fsum
+from dataclasses import dataclass, field, replace
+from math import fsum, isfinite
 
 import numpy as np
 import pandas as pd
 
-from ._ledger import _dated_values, _discount_factors
+from ._ledger import _dated_values, _discount_factors, _profile
 from .fx import _finite, _require_currency
-from .scenario import _MAX_LEDGER_YEARS, YearMapping, calendar_year
+from .scenario import _MAX_LEDGER_YEARS, Profile, YearMapping, calendar_year
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -124,3 +124,110 @@ def calculate_dcf(project: DCFProject) -> DCFResult:
 
     ledger["cumulative_discounted_cash"] = cumulative
     return DCFResult(project.currency, ledger, cumulative[-1])
+
+
+@dataclass(frozen=True, slots=True)
+class DCFBreakEvenTariffs:
+    """Break-even prices per net MWh and the inputs to both price divisions.
+
+    Prices and the residual PV are in the project's currency. The residual
+    PV includes lifecycle costs less residual value and non-energy revenue.
+    """
+
+    currency: str
+    flat_price_per_mwh: float
+    indexed_price_per_mwh: float
+    residual_cost_pv: float
+    flat_revenue_weight_mwh: float
+    indexed_revenue_weight_mwh: float
+
+
+def calculate_dcf_break_even_tariffs(
+    project: DCFProject,
+    generation_mwh: YearMapping | pd.Series,
+    *,
+    index_multiplier: Profile = 1.0,
+) -> DCFBreakEvenTariffs:
+    """Solve flat and index-linked tariffs for zero annual pre-tax project NPV.
+
+    Supply only non-energy receipts in ``project.revenue``. Omitted output
+    years produce zero MWh, and outlays and non-energy receipts in these
+    years still enter the DCF. Generation must be nonnegative and total
+    discounted generation must be positive.
+
+    Flat prices use the price basis of the project cash flows. Supply
+    strictly positive, dimensionless index multipliers, one per supplied
+    generation year or a scalar repeated across those years. The linked price
+    is in the caller's index reference units. Multiply it by each year's
+    multiplier to price that year's energy receipts in the project cash-flow
+    basis. The multipliers do not change other receipts, costs or discounting.
+    Either price may be negative if other receipts exceed net costs.
+    """
+    generation = _dated_values(generation_mwh, "Net generation in MWh")
+    if any(volume < 0 for volume in generation.values()):
+        raise ValueError("Net generation must be nonnegative.")
+    if not any(generation.values()):
+        raise ValueError("Discounted generation must be positive.")
+
+    years = pd.Index(sorted(generation), name="year")
+    multipliers = _profile(index_multiplier, years, "Index multiplier").to_numpy()
+    if (multipliers <= 0).any():
+        raise ValueError("Index multipliers must be positive.")
+
+    # Include generation-only years in the same valuation calendar as cash.
+    revenue = dict.fromkeys(generation, 0.0)
+    revenue.update(_dated_values(project.revenue, "Revenue"))
+    result = calculate_dcf(replace(project, revenue=revenue))
+    discount = result.annual_cashflows.loc[years, "discount_factor"].to_numpy()
+    volume = pd.Series(generation, dtype=float).reindex(years).to_numpy()
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        flat_weights = volume * discount
+        indexed_weights = flat_weights * multipliers
+
+    flat_weight = _tariff_weight(flat_weights, volume, "Discounted generation")
+    indexed_weight = _tariff_weight(
+        indexed_weights, volume, "Discounted indexed generation"
+    )
+    residual_cost = -result.npv
+    producing = volume > 0
+    flat_price = _tariff_price(residual_cost, flat_weight, volume[producing], 1.0)
+    indexed_price = _tariff_price(
+        residual_cost, indexed_weight, volume[producing], multipliers[producing]
+    )
+    return DCFBreakEvenTariffs(
+        result.currency,
+        flat_price,
+        indexed_price,
+        residual_cost,
+        flat_weight,
+        indexed_weight,
+    )
+
+
+def _tariff_weight(weights: np.ndarray, volume: np.ndarray, label: str) -> float:
+    range_error = f"{label} must be positive and within the supported numeric range."
+    if not np.isfinite(weights).all() or ((weights == 0) & (volume > 0)).any():
+        raise ValueError(range_error)
+    try:
+        return fsum(weights)
+    except OverflowError as exc:
+        raise ValueError(range_error) from exc
+
+
+def _tariff_price(
+    residual_cost: float,
+    weight: float,
+    volume: np.ndarray,
+    multiplier: np.ndarray | float,
+) -> float:
+    price = residual_cost / weight
+    if not isfinite(price) or (price == 0 and residual_cost != 0):
+        raise ValueError(
+            "The break-even tariff is outside the supported numeric range."
+        )
+    with np.errstate(over="ignore", under="ignore"):
+        annual_prices = price * multiplier
+        receipts = annual_prices * volume
+    if not np.isfinite(receipts).all() or (price != 0 and (receipts == 0).any()):
+        raise ValueError("The break-even tariff produces unrepresentable receipts.")
+    return price
