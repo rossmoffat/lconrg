@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from .dated import InflationAuditRow
+from .portfolio import PortfolioResult
 from .scenario import LCOEResult
 
 
@@ -69,3 +70,30 @@ def write_inflation_audit(output: IO[str], results: dict[str, LCOEResult]) -> No
             if vintage and vintage.lstrip().startswith(("=", "+", "-", "@")):
                 values["actuals_vintage"] = "'" + vintage
             writer.writerow({"case": name, **values})
+
+
+def portfolio_json(results: dict[str, PortfolioResult]) -> str:
+    """Add input provenance and effective finance to each single-case summary."""
+    summaries = {}
+    for name, member in results.items():
+        entry = member.entry
+        profile = entry.market_profile
+        summaries[name] = {
+            **_summary(member.result),
+            "finance": asdict(member.finance),
+            "provenance": {
+                "case_file": entry.case_file,
+                "hurdle_source": member.hurdle_source,
+                "financial_sources": entry.financial_sources,
+                "scenario_sources": entry.scenario_sources,
+                "market": entry.market,
+                "market_data_csv": profile.source_name if profile else None,
+                "market_price_basis": profile.price_basis if profile else None,
+                "market_price_base_year": profile.price_base_year if profile else None,
+                "market_price_base_date": profile.price_base_date if profile else None,
+                "start_year": entry.case.plant.start_year,
+                "lifetime_years": entry.case.plant.lifetime_years,
+                "load_factor": entry.case.scenario.load_factor,
+            },
+        }
+    return json.dumps(summaries, allow_nan=False)

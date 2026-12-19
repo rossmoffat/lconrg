@@ -123,7 +123,13 @@ def parse_case(
     TypeError
         If a section contains unexpected fields or omits required fields.
     """
-    data = load_json_without_duplicates(text)
+    return _parse_sections(load_json_without_duplicates(text), read_market)
+
+
+def _parse_sections(
+    data: object, read_market: Callable[[str, PlantSpec], MarketProfile] | None
+) -> Case:
+    """Consume a freshly decoded case, normalising its schedules in place."""
     if not isinstance(data, dict) or set(data) != {"plant", "scenario", "financial"}:
         raise ValueError("Expected plant, scenario and financial sections.")
     if not all(isinstance(section, dict) for section in data.values()):

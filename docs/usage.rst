@@ -43,6 +43,94 @@ constant operating assumption can be replaced by a mapping of year to value.
    :prog: lconrg
    :nested: full
 
+.. _portfolio-batch:
+
+Calculate a portfolio
+---------------------
+
+A manifest names each case once. Each member uses the same engine as
+``lconrg run``. Results retain declaration order. The command does not
+aggregate or rank cases, since the hurdle, monetary basis and delivery
+period can differ. Use :func:`~lconrg.compare_results` to check a pair
+before showing differences.
+
+For a runnable illustration from the repository root, use the
+`ten-technology manifest <https://github.com/rossmoffat/lconrg/blob/master/samples/portfolio/ten-technologies.json>`_.
+Its simplified costs and operating lives demonstrate input handling.
+They are unsuitable for investment decisions.
+
+.. code-block:: console
+
+   $ lconrg portfolio samples/portfolio/ten-technologies.json
+   $ lconrg portfolio samples/portfolio/ten-technologies.json --json --csv annual.csv
+
+To build a smaller manifest, save the following as ``portfolio.json`` next
+to an existing ``plant.json`` case and a ``gas.csv`` forecast covering 2030
+and 2031 (see :ref:`shared-market-forecast`).
+
+.. code-block:: json
+
+   {
+     "financial": {"base_year": 2024, "discount_rate": 0.06,
+                   "discount_rate_basis": "real", "price_base_year": 2024},
+     "markets": {"central": "gas.csv"},
+     "cases": {
+       "peaker": {
+         "plant": {"capacity_mw": 50, "efficiency": 0.4,
+                   "start_year": 2030, "lifetime_years": 2},
+         "market": "central",
+         "scenario": {"load_factor": {"2030": 0.12, "2031": 0.18}}
+       },
+       "alternative": {
+         "case_file": "plant.json",
+         "scenario": {"load_factor": 0.45},
+         "financial": {"discount_rate": 0.07}
+       }
+     }
+   }
+
+* ``cases`` is a nonempty object. Use unique printable names without
+  surrounding whitespace. Names beginning with ``=``, ``+``, ``-`` or ``@``
+  are rejected to protect spreadsheet exports.
+* Supply either an inline ``plant`` or a ``case_file`` with the three standard
+  case sections. Manifest paths are relative to the manifest. A CSV
+  reference inherited from a saved case stays relative to that case.
+* Financial fields are applied in order from the saved file, optional
+  shared ``financial``, then member ``financial``. Member ``scenario`` fields
+  replace saved scenario fields. Each replacement covers the whole field,
+  including nested schedules or dated settings. A plant hurdle still takes
+  precedence unless ``use_common_discount_rate`` is true. To impose one rate,
+  set this flag, rate and basis in shared finance and omit member overrides.
+* Select a named CSV from ``markets`` using ``market``, or use
+  ``scenario.market_data_csv``. Supplying both is an error. Omit both for
+  inline prices. Each plant uses only its operating years. A price supplied
+  by both the CSV and the scenario is rejected.
+
+In Python, pass a manifest path directly or inspect the resolved cases first.
+
+.. code-block:: python
+
+   from lconrg import calculate_portfolio, load_portfolio
+
+   entries = load_portfolio("samples/portfolio/ten-technologies.json")
+   results = calculate_portfolio(entries)
+   for name, member in results.items():
+       print(name, member.result.lcoe_gbp_per_mwh, member.hurdle_source)
+   ledger = results["gas-engine"].result.annual_cashflows
+   selected = calculate_portfolio({"one": entries["solar"].case})
+
+``--json`` adds effective ``finance`` and ``provenance`` to each single-case
+summary. The source maps record explicitly supplied fields before the
+engine applies plant and market conventions. ``hurdle_source`` identifies
+the applied rate's origin. The market metadata describes the imported
+price columns. Python exposes the complete inputs via ``member.entry.case``
+and the selected prices via ``member.entry.market_profile``.
+
+``--csv`` writes one ledger with a ``case`` column. For an entirely dated
+portfolio, add ``--inflation-audit-csv audit.csv`` or use
+``include_inflation_audit=True`` in Python. Use distinct new output paths.
+An invalid member stops the batch before any export is published.
+
 .. _shared-market-forecast:
 
 Share an annual market forecast

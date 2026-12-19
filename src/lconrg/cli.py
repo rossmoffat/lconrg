@@ -18,10 +18,16 @@ from rich.table import Table
 from rich.text import Text
 
 from . import FinancialAssumptions, LCOEResult, PlantSpec, Scenario, __version__
-from ._serialization import summary_json, write_cashflows, write_inflation_audit
+from ._serialization import (
+    portfolio_json,
+    summary_json,
+    write_cashflows,
+    write_inflation_audit,
+)
 from .case import Case, load_case
 from .comparison import ComparisonDecision, compare_results
 from .dated import ONS_CPI_URL, ons_cpi_snapshot
+from .portfolio import PortfolioResult, calculate_portfolio
 from .reporting import FinanceDescription, describe_finance
 from .scenario import (
     COST_LABELS,
@@ -322,6 +328,18 @@ def _validate_export_paths(targets: list[Path]) -> None:
         raise click.ClickException(f"Could not resolve export paths: {exc}") from exc
 
 
+def _exports(
+    csv_path: Path | None, audit_path: Path | None
+) -> dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]]:
+    exports: dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]] = {}
+    if csv_path is not None:
+        exports[csv_path] = write_cashflows
+    if audit_path is not None:
+        exports[audit_path] = write_inflation_audit
+    _validate_export_paths([p for p in (csv_path, audit_path) if p is not None])
+    return exports
+
+
 def _report(
     base: Case,
     comparison: Case | None,
@@ -330,12 +348,7 @@ def _report(
     *,
     audit_path: Path | None = None,
 ) -> None:
-    exports: dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]] = {}
-    if csv_path is not None:
-        exports[csv_path] = write_cashflows
-    if audit_path is not None:
-        exports[audit_path] = write_inflation_audit
-    _validate_export_paths([p for p in (csv_path, audit_path) if p is not None])
+    exports = _exports(csv_path, audit_path)
     cases = {"Base": base}
     if comparison is not None:
         cases["Comparison"] = comparison
@@ -464,6 +477,63 @@ def run(
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
     _report(base, comparison, csv_path, as_json, audit_path=audit_path)
+
+
+def _show_portfolio(members: dict[str, PortfolioResult]) -> None:
+    table = Table(title="Portfolio", highlight=False)
+    for heading in ("Case", "GBP/net MWh", "Hurdle", "Source", "Price basis"):
+        table.add_column(heading)
+    for name, member in members.items():
+        finance = member.finance
+        basis = finance.basis or "unspecified"
+        table.add_row(
+            Text(name),
+            f"{member.result.lcoe_gbp_per_mwh:,.2f}",
+            f"{finance.rate:.2%} {finance.rate_basis}",
+            member.hurdle_source,
+            f"{basis} {finance.reporting_period or ''}".strip(),
+        )
+    console = Console(highlight=False)
+    console.print(table)
+    console.print("Individual results. Check price bases and hurdles before comparing.")
+
+
+@main.command()
+@click.argument(
+    "manifest", type=click.Path(exists=True, dir_okay=False, path_type=Path)
+)
+@click.option(
+    "--json", "as_json", is_flag=True, help="Print summaries and input sources."
+)
+@click.option(
+    "--csv",
+    "csv_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save all annual cashflows to a new CSV.",
+)
+@click.option(
+    "--inflation-audit-csv",
+    "audit_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save CPI factors to a new CSV. All members must be dated.",
+)
+def portfolio(
+    manifest: Path, as_json: bool, csv_path: Path | None, audit_path: Path | None
+) -> None:
+    """Calculate every named case in a JSON MANIFEST in declaration order."""
+    exports = _exports(csv_path, audit_path)
+    try:
+        members = calculate_portfolio(
+            manifest, include_inflation_audit=audit_path is not None
+        )
+        output = portfolio_json(members) if as_json else None
+        _publish_exports(exports, {k: v.result for k, v in members.items()})
+    except (OSError, ValueError, TypeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    if output is not None:
+        click.echo(output)
+    else:
+        _show_portfolio(members)
 
 
 def _capital_schedule(value: str) -> dict[int, float]:

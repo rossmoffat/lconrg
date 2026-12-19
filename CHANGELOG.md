@@ -7,6 +7,14 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+## [2026.12.19] - 2026-12-19
+
+### Added
+
+- Run named cases with shared financial assumptions and market curves using
+  `lconrg portfolio` or `calculate_portfolio`. Inspect effective hurdle and
+  input sources, and export combined annual ledgers and dated CPI audits.
+
 ## [2026.12.18] - 2026-12-18
 
 ### Added
@@ -167,6 +175,7 @@ command is still `lconrg`. Releases up to 2024.5.26 remain on PyPI as
   It previously rejected values such as `20.5` as not an integer.
 - The Read the Docs badge in the README now points to the `lconrg` project.
 
+[2026.12.19]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.19
 [2026.12.18]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.18
 [2026.12.11]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.11
 [2026.12.10]: https://github.com/rossmoffat/lconrg/releases/tag/2026.12.10
