@@ -70,6 +70,22 @@ adapter and migration procedure.
 .. autoclass:: lconrg.ProjectCase
    :members: to_case, to_json
 
+Monthly cash periods and dated discounting
+--------------------------------------------
+
+See :doc:`architecture/monthly-cash-periods` for the monthly fiscal calendar
+and a receipt that settles in a later fiscal year.
+
+.. autofunction:: lconrg.monthly_periods
+
+.. autoclass:: lconrg.MonthlyPeriod
+   :members: days
+
+.. autoclass:: lconrg.CashflowDates
+   :members: discount_factor
+
+.. autofunction:: lconrg.act_365f
+
 Financial reporting and comparisons
 ------------------------------------
 

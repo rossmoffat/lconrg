@@ -32,3 +32,5 @@ The [versioned project format](architecture/project-case.rst) and dated annual
 adapter are tracked in [#139](https://github.com/rossmoffat/lconrg/issues/139).
 The [annual cost and generation ledger](ledger-conventions.rst#annual-cashflows-without-lcoe)
 is tracked in [#140](https://github.com/rossmoffat/lconrg/issues/140).
+The [monthly cash periods and dated discounting conventions](architecture/monthly-cash-periods.rst)
+are tracked in [#141](https://github.com/rossmoffat/lconrg/issues/141).

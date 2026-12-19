@@ -9,6 +9,7 @@ The LCONRG Project
    methodology
    ledger-conventions
    architecture/project-case
+   architecture/monthly-cash-periods
    reference
    license
 
