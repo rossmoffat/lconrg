@@ -189,6 +189,39 @@ The example uses synthetic cash flows. The GBP project discounts
 :math:`-100 + 66/1.1 + 60.5/1.1^2 = 10`. The EUR member overrides the
 shared discount rate with zero, giving :math:`-80 + 100 - 15 = 5`.
 
+Run DCF without an LCOE
+~~~~~~~~~~~~~~~~~~~~~~~
+
+For a DCF-only member, supply just its ``dcf`` section, including its own
+``base_year`` and ``discount_rate``. With no plant or case file, the member
+uses these explicit DCF inputs. Run the manifest with ``--dcf`` or
+``--dcf-csv``. In Python, use
+``PortfolioEntry(dcf_project=project)`` with ``include_dcf=True``.
+
+A valid plant case with zero lifetime generation can still have project
+receipts, such as contracted capacity payments. When its DCF is enabled,
+the batch reports the project NPV and leaves LCOE unavailable. The CLI
+shows “LCOE not calculated” for both this case and a DCF-only member.
+Positive generation with zero discounted costs produces a numeric zero.
+
+In Python, ``PortfolioResult.lcoe_status`` gives ``"calculated"``,
+``"not_requested"`` (DCF-only) or ``"unavailable"`` (zero generation).
+The last two have ``result=None``. JSON uses ``"lcoe_gbp_per_mwh": null``
+with the corresponding ``lcoe_status`` when the value is absent. Calculated
+members retain their existing numeric fields. LCOE CSV and inflation audit
+exports contain rows only for calculated LCOE results. The DCF CSV still
+includes the project ledger whenever DCF was evaluated. Replay preserves
+the member inputs and recorded request, reproducing the same reports.
+
+.. code-block:: console
+
+   $ lconrg portfolio samples/portfolio/annual-metric-status.json --dcf
+   $ lconrg portfolio samples/portfolio/annual-metric-status.json --json --dcf-csv dcf.csv
+   $ lconrg portfolio samples/portfolio/annual-metric-status.json --dcf --replay-manifest replay.json
+   $ lconrg replay replay.json --json
+
+See :ref:`annual-metric-status` for the sample's expected results.
+
 .. _shared-market-forecast:
 
 Share an annual market forecast

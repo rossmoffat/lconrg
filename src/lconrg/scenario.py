@@ -501,6 +501,10 @@ def calculate_lcoe(
     return _value_lcoe(pricing, annual, include_inflation_audit=include_inflation_audit)
 
 
+class _ZeroGenerationError(ValueError):
+    """A valid annual ledger has no physical generation to levelise."""
+
+
 def _value_lcoe(
     pricing: "ResolvedPricing",
     annual_ledger: pd.DataFrame,
@@ -524,7 +528,16 @@ def _value_lcoe(
     discounted_costs = ledger[cost_columns].multiply(discount, axis=0).sum()
     discounted_generation = ledger.discounted_generation_mwh.sum()
     if not np.isfinite(discounted_generation) or discounted_generation <= 0:
-        raise ValueError("Lifetime discounted generation must be positive and finite.")
+        message = "Lifetime discounted generation must be positive and finite."
+        if (
+            ledger.generation_mwh.eq(0).all()
+            and np.isfinite(ledger[cost_columns].to_numpy()).all()
+            and np.isfinite(ledger.discounted_cost_gbp).all()
+            and np.isfinite(discounted_costs).all()
+            and np.isfinite(ledger.discounted_cost_gbp.sum())
+        ):
+            raise _ZeroGenerationError(message)
+        raise ValueError(message)
 
     breakdown = discounted_costs / discounted_generation
     lcoe = float(ledger.discounted_cost_gbp.sum() / discounted_generation)

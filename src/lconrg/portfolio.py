@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, fields
 from pathlib import Path
+from typing import Literal
 
 import pandas as pd
 
@@ -17,6 +18,7 @@ from .scenario import (
     LCOEResult,
     PlantSpec,
     _value_lcoe,
+    _ZeroGenerationError,
     calculate_lcoe,
 )
 from .shared_costs import SharedAnnualCosts, _resolve_shared_costs
@@ -24,9 +26,9 @@ from .shared_costs import SharedAnnualCosts, _resolve_shared_costs
 
 @dataclass(frozen=True)
 class PortfolioEntry:
-    """Resolved case and the sources of its explicitly supplied inputs."""
+    """Resolved inputs and their sources. Omit the case for DCF-only work."""
 
-    case: Case
+    case: Case | None = None
     case_file: str | None = None
     market: str | None = None
     market_profile: MarketProfile | None = None
@@ -42,14 +44,23 @@ class PortfolioResult:
     """One portfolio member with its inputs, full result and effective finance."""
 
     entry: PortfolioEntry
-    result: LCOEResult
-    finance: FinanceDescription
+    result: LCOEResult | None
+    finance: FinanceDescription | None
     dcf: DCFResult | None = None
     annual_project_costs: pd.DataFrame | None = None
 
     @property
-    def hurdle_source(self) -> str:
+    def lcoe_status(self) -> Literal["calculated", "not_requested", "unavailable"]:
+        """Describe whether the member has a numeric LCOE result."""
+        if self.result is not None:
+            return "calculated"
+        return "not_requested" if self.entry.case is None else "unavailable"
+
+    @property
+    def hurdle_source(self) -> str | None:
         """Identify the layer that supplied the applied discount rate."""
+        if self.finance is None:
+            return None
         if self.finance.rate_source == "plant":
             return "plant"
         return (self.entry.financial_sources or {}).get("discount_rate", "financial")
@@ -61,8 +72,8 @@ class PortfolioResult:
         if self.dcf is None or project is None or project.cash_flow_basis is None:
             return None
         source = self.entry.dcf_discount_rate_source
-        if source is not None and source != "dcf":
-            case = self.entry.case
+        case = self.entry.case
+        if source is not None and source != "dcf" and case is not None:
             finance = _effective_rate(case.plant, case.financial)
             if (
                 project.discount_rate == finance.discount_rate
@@ -113,8 +124,6 @@ def _base_case(
     entry: dict, root: Path, read_text: Callable[[Path], str]
 ) -> tuple[dict, Path | None]:
     if "case_file" not in entry:
-        if "plant" not in entry:
-            raise ValueError("Expected plant or case_file.")
         return {}, None
     if "plant" in entry:
         raise ValueError("Choose either plant or case_file.")
@@ -147,6 +156,9 @@ def _resolve(
             "shared_annual_costs",
         },
     )
+    if "plant" not in entry and "case_file" not in entry:
+        return _resolve_dcf_only(entry)
+
     base, path = _base_case(entry, root, read_text)
     source = str(path) if path else None
     market_root = path.parent if path else root
@@ -225,6 +237,15 @@ def _resolve(
     )
 
 
+def _resolve_dcf_only(entry: dict) -> PortfolioEntry:
+    if "dcf" not in entry:
+        raise ValueError("Expected plant or case_file, or a DCF-only member.")
+    if entry.keys() != {"dcf"}:
+        raise ValueError("A DCF-only member accepts only the dcf section.")
+    project, rate_source = _resolve_dcf(entry["dcf"], None, {})
+    return PortfolioEntry(dcf_project=project, dcf_discount_rate_source=rate_source)
+
+
 def _resolve_shared_inputs(
     entry: dict, plant: dict, financial: dict
 ) -> SharedAnnualCosts:
@@ -272,7 +293,7 @@ def _validate_shared_market(profile: MarketProfile, financial: dict) -> None:
 
 
 def _resolve_dcf(
-    raw: object, case: Case, financial_sources: Mapping[str, str]
+    raw: object, case: Case | None, financial_sources: Mapping[str, str]
 ) -> tuple[DCFProject, str | None]:
     allowed = {field.name for field in fields(DCFProject)}
     project = _object(raw, "dcf", allowed).copy()
@@ -286,6 +307,15 @@ def _resolve_dcf(
         "discount_rate_basis",
     }
     _year_keys(project, frozenset(allowed - scalar_fields))
+    if case is None:
+        if not {"base_year", "discount_rate"} <= project.keys():
+            raise ValueError(
+                "A DCF-only member requires dcf.base_year and discount_rate."
+            )
+        resolved = DCFProject(**project)
+        resolved._validate_basis()
+        return resolved, "dcf" if resolved.cash_flow_basis is not None else None
+
     finance = _effective_rate(case.plant, case.financial)
     if finance.dated is not None and "base_year" not in project:
         raise ValueError("The dcf section requires a base_year for a dated case.")
@@ -383,9 +413,11 @@ def calculate_portfolio(
     """Calculate named cases from a manifest path, resolved entries or Python cases.
 
     Return results in input order. A failing member raises ValueError with
-    its identifier. Requesting the inflation audit requires all cases to be dated.
+    its identifier. Requesting the inflation audit requires plant cases to be dated.
     Set ``include_dcf`` to calculate each supplied DCF project alongside LCOE.
     At least one member must supply a project when DCF is requested.
+    A member without a case requires a DCF project and ``include_dcf=True``.
+    A valid zero-generation case evaluated alongside its DCF has no LCOE.
     Members configured with ``shared_annual_costs`` use the same resolved,
     unvalued annual GBP costs and net generation for both calculations.
     """
@@ -400,45 +432,65 @@ def calculate_portfolio(
     for name, item in entries.items():
         _name(name)
         entry = PortfolioEntry(item) if isinstance(item, Case) else item
-        if not isinstance(entry, PortfolioEntry) or not isinstance(entry.case, Case):
+        if not isinstance(entry, PortfolioEntry):
             raise ValueError(f"Case {name!r}: expected Case or PortfolioEntry.")
-        case = entry.case
-        shared = entry.shared_annual_costs
-        project = entry.dcf_project if include_dcf or shared is not None else None
-        if project is not None and not isinstance(project, DCFProject):
-            raise ValueError(f"Case {name!r}: expected a DCFProject.")
         try:
-            annual = None
-            if shared is None:
-                result = calculate_lcoe(
-                    case.plant,
-                    case.scenario,
-                    case.financial,
-                    include_inflation_audit=include_inflation_audit,
-                )
-                project_result = calculate_dcf(project) if project is not None else None
-            else:
-                if not isinstance(shared, SharedAnnualCosts) or project is None:
-                    raise ValueError(
-                        "Provide SharedAnnualCosts and a DCFProject to share costs."
-                    )
-                pricing = resolve_pricing(case.plant, case.financial)
-                annual, dcf_ledger = _resolve_shared_costs(
-                    case, project, shared, pricing
-                )
-                result = _value_lcoe(
-                    pricing,
-                    annual.copy(),
-                    include_inflation_audit=include_inflation_audit,
-                )
-                project_result = (
-                    _calculate_dcf(project, dcf_ledger) if include_dcf else None
-                )
-            results[name] = PortfolioResult(
-                entry, result, describe_finance(case, result), project_result, annual
+            results[name] = _calculate_member(
+                entry, include_dcf, include_inflation_audit
             )
         except (ValueError, TypeError, OverflowError) as exc:
             raise ValueError(f"Case {name!r}: {exc}") from exc
     if include_dcf and all(member.dcf is None for member in results.values()):
         raise ValueError("DCF requires at least one portfolio member with a project.")
     return results
+
+
+def _calculate_member(
+    entry: PortfolioEntry, include_dcf: bool, include_inflation_audit: bool
+) -> PortfolioResult:
+    case = entry.case
+    shared = entry.shared_annual_costs
+    project = entry.dcf_project if include_dcf or shared is not None else None
+    if project is not None and not isinstance(project, DCFProject):
+        raise ValueError("Expected a DCFProject.")
+    if case is None:
+        if project is None or shared is not None:
+            raise ValueError("A DCF-only member requires a DCFProject and DCF enabled.")
+        return PortfolioResult(entry, None, None, calculate_dcf(project))
+    if not isinstance(case, Case):
+        raise ValueError("Expected a Case for LCOE.")
+
+    annual = None
+    dcf_ledger = None
+    result = None
+    try:
+        if shared is None:
+            result = calculate_lcoe(
+                case.plant,
+                case.scenario,
+                case.financial,
+                include_inflation_audit=include_inflation_audit,
+            )
+        else:
+            if not isinstance(shared, SharedAnnualCosts) or project is None:
+                raise ValueError(
+                    "Provide SharedAnnualCosts and a DCFProject to share costs."
+                )
+            pricing = resolve_pricing(case.plant, case.financial)
+            annual, dcf_ledger = _resolve_shared_costs(case, project, shared, pricing)
+            result = _value_lcoe(
+                pricing, annual.copy(), include_inflation_audit=include_inflation_audit
+            )
+    except _ZeroGenerationError:
+        if not include_dcf or project is None:
+            raise
+
+    return PortfolioResult(
+        entry,
+        result,
+        describe_finance(case, result) if result is not None else None,
+        _calculate_dcf(project, dcf_ledger)
+        if include_dcf and project is not None
+        else None,
+        annual,
+    )

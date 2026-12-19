@@ -1,0 +1,50 @@
+{
+  "financial": {
+    "base_year": 2030,
+    "discount_rate": 0.1,
+    "discount_rate_basis": "real",
+    "price_base_year": 2030,
+    "reporting_price_base_year": 2030
+  },
+  "cases": {
+    "dcf-only": {
+      "dcf": {
+        "currency": "GBP",
+        "base_year": 2030,
+        "discount_rate": 0.1,
+        "discount_rate_basis": "real",
+        "cash_flow_basis": "real",
+        "capex": {"2030": 100},
+        "revenue": {"2031": 132}
+      }
+    },
+    "zero-dispatch": {
+      "plant": {"capacity_mw": 1, "efficiency": 1, "start_year": 2031, "lifetime_years": 1},
+      "scenario": {"load_factor": 0, "hours_in_year": 60},
+      "dcf": {
+        "currency": "GBP",
+        "cash_flow_basis": "real",
+        "capex": {"2030": 100},
+        "revenue": {"2031": 132}
+      }
+    },
+    "zero-lcoe": {
+      "plant": {"capacity_mw": 1, "efficiency": 1, "start_year": 2031, "lifetime_years": 1},
+      "scenario": {"load_factor": 1, "hours_in_year": 60}
+    },
+    "shared-costs": {
+      "plant": {
+        "capacity_mw": 1, "efficiency": 1, "start_year": 2031, "lifetime_years": 1,
+        "capital_cost_gbp": {"2030": 120},
+        "fixed_opex_gbp": 12
+      },
+      "scenario": {"load_factor": 1, "hours_in_year": 60},
+      "dcf": {
+        "currency": "GBP",
+        "cash_flow_basis": "real",
+        "revenue": {"2031": 165}
+      },
+      "shared_annual_costs": {"dcf_real_price_base_year": 2030}
+    }
+  }
+}

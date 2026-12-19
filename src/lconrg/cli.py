@@ -513,7 +513,10 @@ def run(
             inputs, manifest = capture_replay(
                 case, compare=compare, include_inflation_audit=audit_path is not None
             )
-            base = inputs.entries["Base"].case
+            replayed_base = inputs.entries["Base"].case
+            if replayed_base is None:
+                raise ValueError("A replay of run requires a plant case.")
+            base = replayed_base
             comparison = inputs.entries["Comparison"].case if compare else None
             snapshot = (replay_manifest, manifest)
     except (ValueError, TypeError) as exc:
@@ -526,20 +529,28 @@ def run(
 def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -> None:
     table = Table(title="Portfolio", highlight=False)
     for heading in ("Case", "GBP/net MWh", "Hurdle", "Source", "Price basis"):
-        table.add_column(heading)
+        table.add_column(heading, no_wrap=heading == "GBP/net MWh")
     if include_dcf:
         table.add_column("Project NPV", justify="right")
     for name, member in members.items():
         finance = member.finance
-        basis = finance.basis or "unspecified"
+        basis = (
+            f"{finance.basis or 'unspecified'} {finance.reporting_period or ''}".strip()
+            if finance is not None
+            else ""
+        )
         project = member.dcf
         dcf = f"{project.currency} {project.npv:,.2f}" if project is not None else ""
         table.add_row(
             Text(name),
-            f"{member.result.lcoe_gbp_per_mwh:,.2f}",
-            f"{finance.rate:.2%} {finance.rate_basis}",
-            member.hurdle_source,
-            f"{basis} {finance.reporting_period or ''}".strip(),
+            (
+                f"{member.result.lcoe_gbp_per_mwh:,.2f}"
+                if member.result is not None
+                else "LCOE not calculated"
+            ),
+            f"{finance.rate:.2%} {finance.rate_basis}" if finance is not None else "",
+            member.hurdle_source or "",
+            basis,
             *([dcf] if include_dcf else []),
         )
     console = Console(highlight=False)
@@ -570,13 +581,13 @@ def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -
     "--csv",
     "csv_path",
     type=click.Path(dir_okay=False, path_type=Path),
-    help="Save all annual cashflows to a new CSV.",
+    help="Save annual ledgers for calculated LCOE results to a new CSV.",
 )
 @click.option(
     "--inflation-audit-csv",
     "audit_path",
     type=click.Path(dir_okay=False, path_type=Path),
-    help="Save CPI factors to a new CSV. All members must be dated.",
+    help="Save CPI factors to a new CSV. Members with a plant must be dated.",
 )
 @click.option(
     "--replay-manifest",
@@ -656,7 +667,14 @@ def _portfolio_report(
                 write_dcf_cashflows(output, members)
 
             exports[dcf_path] = write_dcf
-        _publish_exports(exports, {k: v.result for k, v in members.items()})
+        _publish_exports(
+            exports,
+            {
+                name: member.result
+                for name, member in members.items()
+                if member.result is not None
+            },
+        )
     except (OSError, ValueError, TypeError) as exc:
         raise click.ClickException(str(exc)) from exc
     if output is not None:
@@ -715,9 +733,12 @@ def replay(
             dcf_path=dcf_path,
         )
     else:
+        base = inputs.entries["Base"].case
+        if base is None:
+            raise click.ClickException("A replay of run requires a plant case.")
         comparison = inputs.entries.get("Comparison")
         _report(
-            inputs.entries["Base"].case,
+            base,
             comparison.case if comparison else None,
             csv_path,
             as_json,

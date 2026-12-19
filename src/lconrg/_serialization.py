@@ -54,6 +54,9 @@ def write_cashflows(output: IO[str], results: dict[str, LCOEResult]) -> None:
         label: result.annual_cashflows.join(result.annual_lcoe_gbp_per_mwh)
         for label, result in results.items()
     }
+    if not ledgers:
+        csv.writer(output).writerow(["case", "year", "annual_lcoe_gbp_per_mwh"])
+        return
     with np.errstate(invalid="ignore"):
         pd.concat(ledgers, names=["case"]).to_csv(output)
 
@@ -78,9 +81,14 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
     for name, member in results.items():
         entry = member.entry
         profile = entry.market_profile
+        case = entry.case
         summaries[name] = {
-            **_summary(member.result),
-            "finance": asdict(member.finance),
+            **(
+                _summary(member.result)
+                if member.result is not None
+                else {"lcoe_gbp_per_mwh": None, "lcoe_status": member.lcoe_status}
+            ),
+            "finance": asdict(member.finance) if member.finance is not None else None,
             "provenance": {
                 "case_file": entry.case_file,
                 "hurdle_source": member.hurdle_source,
@@ -91,9 +99,11 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
                 "market_price_basis": profile.price_basis if profile else None,
                 "market_price_base_year": profile.price_base_year if profile else None,
                 "market_price_base_date": profile.price_base_date if profile else None,
-                "start_year": entry.case.plant.start_year,
-                "lifetime_years": entry.case.plant.lifetime_years,
-                "load_factor": entry.case.scenario.load_factor,
+                "start_year": case.plant.start_year if case is not None else None,
+                "lifetime_years": case.plant.lifetime_years
+                if case is not None
+                else None,
+                "load_factor": case.scenario.load_factor if case is not None else None,
             },
         }
         project = entry.dcf_project

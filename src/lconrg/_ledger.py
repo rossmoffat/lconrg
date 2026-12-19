@@ -179,7 +179,7 @@ def _operating_costs(
     scenario: Scenario,
     inputs: _PlantInputs,
     operating_years: pd.RangeIndex,
-) -> tuple[pd.Series, dict[str, pd.Series]]:
+) -> tuple[pd.Series, dict[str, pd.Series], bool]:
     loads = _fraction(
         _profile(scenario.load_factor, operating_years, "Load factor"), "Load factor"
     )
@@ -222,7 +222,7 @@ def _operating_costs(
             "CO₂ storage price",
         ),
     }
-    return production, costs
+    return production, costs, bool((loads.gt(0) & availability.gt(0)).any())
 
 
 def _check_real_sources(
@@ -425,7 +425,7 @@ def _resolve_annual_ledger(
     capital, lifecycle = _lifecycle_schedules(plant, development)
     ledger_years = _ledger_years(start_year, lifetime, capital, lifecycle)
     operating_years = pd.RangeIndex(start_year, start_year + lifetime, name="year")
-    production, operating_costs = _operating_costs(
+    production, operating_costs, generation_expected = _operating_costs(
         plant, scenario, inputs, operating_years
     )
 
@@ -437,6 +437,8 @@ def _resolve_annual_ledger(
         production.iloc[0] *= fraction
         for operating_amounts in operating_costs.values():
             operating_amounts.iloc[0] *= fraction
+    if generation_expected and production.eq(0).all():
+        raise ValueError("Lifetime discounted generation must be positive and finite.")
 
     ledger = pd.DataFrame(index=ledger_years)
     ledger["capacity_mw"] = pd.Series(inputs.capacity, index=operating_years).reindex(
