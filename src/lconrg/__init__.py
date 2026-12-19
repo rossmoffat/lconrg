@@ -42,6 +42,7 @@ from .reporting import (
     annualised_fixed_cost_breakdown,
     describe_finance,
 )
+from .returns import IRRResult, ProjectReturns, calculate_returns
 from .revenue import calculate_annual_revenue
 from .scenario import (
     COST_LABELS,
@@ -101,6 +102,8 @@ __all__ = [
     "DiscountCurve",
     "DCFProject",
     "DCFResult",
+    "IRRResult",
+    "ProjectReturns",
     "DiscountedPayment",
     "PaymentAmount",
     "discount_payment",
@@ -119,6 +122,7 @@ __all__ = [
     "calculate_annual_cashflows",
     "calculate_annual_revenue",
     "calculate_dcf",
+    "calculate_returns",
     "calculate_lcoe",
     "load_case",
     "load_market_profile",
