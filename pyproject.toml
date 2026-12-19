@@ -30,7 +30,7 @@ docs = [
     "sphinx>=8.1,<9",
     "sphinx-autodoc-typehints>=2.5,<4",
     "sphinx-click>=6,<7",
-    "sphinx-rtd-theme>=3,<4",
+    "pydata-sphinx-theme>=0.16,<1",
 ]
 lint = [
     "ruff>=0.17,<0.18",

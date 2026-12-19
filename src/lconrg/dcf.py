@@ -19,20 +19,70 @@ from .scenario import (
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DCFProject:
-    """Annual project receipts and outlays in one currency's major units.
+    """Annual inputs for a single-currency, pre-tax, unlevered project DCF.
 
-    Schedules accept year mappings or Series. Unscheduled amounts are zero.
-    Use the total from :func:`lconrg.calculate_annual_revenue` for operating
-    revenue. Revenue and operating costs may be signed. Positive operating
-    costs reduce EBITDA. Enter capex, major maintenance, decommissioning and
-    residual value as nonnegative amounts. Residual value is a receipt.
+    Use one price basis for every receipt and outlay. For a real calculation,
+    express all cash amounts in the same year's purchasing power and supply a
+    real rate. For a nominal calculation, use payment-year money and a nominal
+    rate. This class does not inflate amounts, translate currency, or calculate
+    tax, debt service or equity returns.
 
-    The base year has a discount factor of one. Match the discount rate to
-    the price basis of all schedules, using either nominal amounts and a
-    nominal rate or a common real price base and a real rate.
-    Provide both ``cash_flow_basis`` and ``discount_rate_basis`` to check this
-    convention. With both omitted, the calculation uses the supplied rate
-    and the basis remains unspecified.
+    Parameters
+    ----------
+    currency : {"GBP", "EUR", "USD"}
+        Currency of every input and output. Use major units, for example
+        1_000_000 for GBP 1 million, not 1_000.
+    base_year : int
+        Discount valuation year. Its discount factor is one; earlier years
+        compound forward. Set the purchasing-power year of real prices
+        separately. The two years can coincide.
+    discount_rate : float
+        Annual rate as a fraction, for example 0.08 for 8%, greater than -1.
+    revenue : mapping or pandas.Series, optional
+        Total receipts by year, default empty. Negative values are allowed.
+        Include each revenue stream once. A break-even calculation must exclude
+        the specific stream being priced, while keeping all other receipts.
+    operating_costs : mapping or pandas.Series, optional
+        Operating cash outlays by year, default empty. Positive costs reduce
+        EBITDA; negative amounts are operating credits.
+    capex : mapping or pandas.Series, optional
+        Nonnegative investment cash outlays by year, default empty.
+    major_maintenance : mapping or pandas.Series, optional
+        Nonnegative major maintenance outlays by year, default empty.
+    decommissioning : mapping or pandas.Series, optional
+        Nonnegative closure costs by year, default empty.
+    residual_value : mapping or pandas.Series, optional
+        Nonnegative terminal or disposal receipts by year, default empty.
+        Enter receipts as positive amounts, not as negative capex.
+    cash_flow_basis : {"real", "nominal"} or None, optional
+        Basis of the supplied cash amounts, default None. With an explicit
+        basis, also supply a matching ``discount_rate_basis``.
+    discount_rate_basis : {"real", "nominal"} or None, optional
+        Basis of the supplied rate, default None. If both basis fields are
+        omitted, no real/nominal consistency check is made.
+
+    Notes
+    -----
+    Schedules can be sparse: an omitted year has no cash in that category.
+    Integer calendar years are simplest. Date-like keys map to calendar years,
+    with at most one entry per calendar year in each schedule. For
+    ``SharedAnnualCosts`` portfolio members, leave the independent DCF cost
+    schedules out; the portfolio calculation resolves those costs from the
+    plant and scenario instead.
+
+    Examples
+    --------
+    GBP 100 of capex in the valuation year and GBP 110 of receipts in the
+    following year break even at 10%:
+
+    >>> from lconrg import DCFProject, calculate_dcf
+    >>> project = DCFProject(
+    ...     currency="GBP", base_year=2029, discount_rate=0.10,
+    ...     capex={2029: 100}, revenue={2030: 110},
+    ...     cash_flow_basis="real", discount_rate_basis="real",
+    ... )
+    >>> abs(calculate_dcf(project).npv) < 1e-10
+    True
     """
 
     currency: str
@@ -307,27 +357,84 @@ def calculate_dcf_break_even_capacity_rates(
     *,
     index_multiplier: Profile = 1.0,
 ) -> DCFBreakEvenCapacityRates:
-    """Solve flat and index-linked rates for zero annual pre-tax project NPV.
+    """Find flat and index-linked capacity rates that make project NPV zero.
 
-    Supply the full unlevered project DCF before the capacity stream being
-    priced. Include achieved energy receipts, all energy and other costs,
-    separate receipts (including any other capacity receipts), and residual
-    value. Include each receipt once.
+    Use the full project cash flows, including years before and after the
+    capacity contract. Remove only the capacity receipt being priced. Keep
+    market revenue, ancillary receipts, other contracts and any forecast
+    capacity receipts outside the replacement period. The function does not
+    identify or subtract a receipt embedded in total project revenue.
 
-    Supply paid or de-rated kW for each annual billing period of the capacity
-    contract. One full year at 1 billed kW contributes 1 billed kW-year. Omitted
-    and zero capacity years earn no capacity receipts. Billed capacity is
-    independent of generation and must be nonnegative and positive in at
-    least one year. The DCF base year and discount rate apply to all cash and
-    capacity years, including when a year appears only in the capacity schedule.
+    Parameters
+    ----------
+    project : DCFProject
+        Annual, pre-tax, unlevered cash flows in one currency, with the target
+        capacity receipt excluded. Pass the resolved annual costs. The
+        original DCF input object from a shared-cost portfolio does not
+        contain those costs.
+    billed_capacity_kw : mapping or pandas.Series
+        Eligible billed capacity by calendar year, in kW, after de-rating
+        and any contractual proration. For 700 MW at 90% eligibility, enter
+        630_000. Supply only years covered by the target contract. Missing
+        or zero billed capacity in a year gives it no denominator weight.
+        At least one year must have positive billed capacity. Net electrical
+        generation can be zero. The project discount rate and base year
+        also apply to years found only in the capacity schedule.
+    index_multiplier : float, mapping or pandas.Series, optional
+        Positive, dimensionless multiplier, default 1.0. Pass one value for
+        all billed years or a value for each supplied capacity year. The
+        multiplier converts one unit of indexed quote into that year's
+        cash-flow price basis. It does not inflate other project amounts.
 
-    The flat rate is in the cash-flow price basis, with nominal cash and a
-    nominal discount rate or a common real price base and a real rate. Supply
-    positive dimensionless index multipliers as a scalar or for each supplied
-    capacity year. The indexed rate uses the caller's index reference basis.
-    Multiply it by the same year's multiplier to express the annual rate in
-    the cash-flow basis, then by billed kW to get annual receipts. Either
-    rate can be negative, which is an NPV result rather than a bid floor.
+    Returns
+    -------
+    DCFBreakEvenCapacityRates
+        The flat price uses the project's cash-flow basis: a real project
+        returns a constant real rate and a nominal project a constant nominal
+        rate. The indexed price uses the multiplier's reference basis. Both
+        are in project currency per billed kW-year. The result also exposes
+        the remaining cost PV and both discounted billed-capacity weights.
+        Negative rates are valid when retained receipts already exceed costs.
+
+    Raises
+    ------
+    ValueError
+        If project inputs, the capacity schedule or index factors are invalid,
+        capacity weight is nonpositive, or putting the quote back into the
+        project cannot represent the receipt or bring NPV to zero within the
+        solver's numerical tolerance.
+
+    See Also
+    --------
+    calculate_dcf_break_even_tariffs : Price a replacement energy stream.
+
+    Examples
+    --------
+    Price a contract that covers 2030 only. The GBP 24.20 receipt in 2031
+    stays in the DCF. The project has a GBP 40 shortfall at the 2029 valuation
+    year, so 1,000 billed kW in 2030 need GBP 44 of additional cash:
+
+    >>> from dataclasses import replace
+    >>> from lconrg import DCFProject, calculate_dcf
+    >>> from lconrg import calculate_dcf_break_even_capacity_rates
+    >>> project = DCFProject(
+    ...     currency="GBP", base_year=2029, discount_rate=0.10,
+    ...     cash_flow_basis="real", discount_rate_basis="real",
+    ...     capex={2029: 100}, revenue={2030: 44, 2031: 24.2},
+    ... )
+    >>> quote = calculate_dcf_break_even_capacity_rates(
+    ...     project, {2030: 1_000}, index_multiplier=1.10
+    ... )
+    >>> round(quote.flat_rate_per_kw_year, 3)
+    0.044
+    >>> round(quote.indexed_rate_per_kw_year, 3)
+    0.04
+    >>> annual_payment = 1_000 * quote.flat_rate_per_kw_year
+    >>> repriced = replace(
+    ...     project, revenue={2030: 44 + annual_payment, 2031: 24.2}
+    ... )
+    >>> abs(calculate_dcf(repriced).npv) < 1e-10
+    True
     """
     capacity = _dated_values(billed_capacity_kw, "Billed capacity in kW")
     if any(kw < 0 for kw in capacity.values()):

@@ -85,3 +85,21 @@ without validation errors, because they occur in some markets. They reduce
 the LCOE, which can then be negative. The CLI prints a note and the app
 shows an information message when a case uses a negative price in any
 year.
+
+
+Validation and conventions
+--------------------------
+
+.. toctree::
+   :maxdepth: 1
+
+   ledger-conventions
+   architecture/project-case
+   architecture/monthly-cash-periods
+   architecture/metered-settlement
+   architecture/dated-fx
+   architecture/currency-curves
+   architecture/cash-reconciliation
+   architecture/calculation-replay
+   international-reference-cases
+   license

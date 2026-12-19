@@ -1,6 +1,8 @@
 Metered generation and monthly cash
 ===================================
 
+These examples use a development checkout with the metered settlement Python API.
+
 :func:`lconrg.settle_metered_intervals` accepts ordered
 :class:`lconrg.MeteredInterval` records from a metering and pricing source.
 Each record supplies the UTC start (inclusive) and end (exclusive),

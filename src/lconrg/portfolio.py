@@ -26,7 +26,35 @@ from .shared_costs import SharedAnnualCosts, _resolve_shared_costs
 
 @dataclass(frozen=True)
 class PortfolioEntry:
-    """Resolved inputs and their sources. Omit the case for DCF-only work."""
+    """Resolved inputs for one named portfolio case.
+
+    Use a plant ``case`` for LCOE, a ``dcf_project`` for annual project value,
+    or both. A DCF-only entry omits the plant case and needs
+    ``calculate_portfolio(..., include_dcf=True)``.
+
+    Parameters
+    ----------
+    case : Case or None, optional
+        Plant, operating scenario and finance settings used to calculate LCOE.
+    case_file : str or None, optional
+        Source label for a loaded case file. For Python construction, pass
+        the resolved ``case``; this attribute is not a file-loading instruction.
+    market : str or None, optional
+        Name of a selected market input, for provenance.
+    market_profile : MarketProfile or None, optional
+        Market profile retained from loading, for provenance. For Python
+        construction, pass market prices through the resolved case.
+    financial_sources, scenario_sources : mapping or None, optional
+        Source labels for applied financial and scenario settings.
+    dcf_project : DCFProject or None, optional
+        Annual project assumptions and receipts. If sharing costs, leave
+        its independent cost schedules empty.
+    dcf_discount_rate_source : str or None, optional
+        Label identifying where the explicit DCF hurdle came from.
+    shared_annual_costs : SharedAnnualCosts or None, optional
+        Opt in to resolve one annual cost schedule for LCOE and DCF. This
+        requires both a plant case and a DCF project.
+    """
 
     case: Case | None = None
     case_file: str | None = None
@@ -41,7 +69,31 @@ class PortfolioEntry:
 
 @dataclass(frozen=True)
 class PortfolioResult:
-    """One portfolio member with its inputs, full result and effective finance."""
+    """The results and input provenance for one named case.
+
+    Attributes
+    ----------
+    entry : PortfolioEntry
+        Resolved input settings and source labels. In shared-cost mode,
+        ``entry.dcf_project`` keeps the original DCF inputs; its cost
+        schedules do not contain the calculated plant costs.
+    result : LCOEResult or None
+        LCOE and its annual ledger. None means LCOE was not requested or was
+        unavailable. An actual calculated zero remains a numeric result.
+    finance : FinanceDescription or None
+        Effective LCOE discount rate and price-basis details, if LCOE was
+        calculated.
+    dcf : DCFResult or None
+        Annual project cash flows and NPV, if DCF was calculated. In
+        shared-cost mode, its ledger includes the resolved costs used to
+        value the project.
+    annual_project_costs : pandas.DataFrame or None
+        Undiscounted GBP costs and net MWh by year for a shared-cost case.
+        This is an input-cost breakdown; do not add it to the DCF totals.
+    lcoe_status : {"calculated", "not_requested", "unavailable"}
+        Distinguishes numeric LCOE, absence of a plant request, and a
+        plant case with no LCOE result in the combined DCF workflow.
+    """
 
     entry: PortfolioEntry
     result: LCOEResult | None
@@ -410,16 +462,73 @@ def calculate_portfolio(
     include_inflation_audit: bool = False,
     include_dcf: bool = False,
 ) -> dict[str, PortfolioResult]:
-    """Calculate named cases from a manifest path, resolved entries or Python cases.
+    """Calculate named cases with optional annual DCF and shared costs.
 
-    Return results in input order. A failing member raises ValueError with
-    its identifier. Requesting the inflation audit requires plant cases to be dated.
-    Set ``include_dcf`` to calculate each supplied DCF project alongside LCOE.
-    At least one member must supply a project when DCF is requested.
-    A member without a case requires a DCF project and ``include_dcf=True``.
-    A valid zero-generation case evaluated alongside its DCF has no LCOE.
-    Members configured with ``shared_annual_costs`` use the same resolved,
-    unvalued annual GBP costs and net generation for both calculations.
+    Parameters
+    ----------
+    portfolio : str, pathlib.Path or mapping
+        Path to a portfolio manifest or a mapping of case names to ``Case``
+        or ``PortfolioEntry`` objects. If a manifest references a market file,
+        preserve its relative path. The name is the key used to get a result.
+    include_inflation_audit : bool, default False
+        Ask dated LCOE cases to expose their inflation audit. Plant cases
+        must use dated settings when this is requested.
+    include_dcf : bool, default False
+        Calculate each supplied annual DCF beside LCOE. At least one entry
+        must supply a project when True. DCF-only entries require True.
+
+    Returns
+    -------
+    dict of str to PortfolioResult
+        Results in input order. A DCF-only entry has no LCOE; a plant with
+        zero generation can still have a DCF without an LCOE. Inspect
+        ``lcoe_status`` rather than treating a missing LCOE as zero.
+
+    Raises
+    ------
+    ValueError
+        If an entry or its required inputs are invalid. Invalid members
+        identify the case that failed.
+
+    See Also
+    --------
+    load_portfolio : Load and resolve a portfolio JSON file.
+    SharedAnnualCosts : Share one undiscounted cost schedule between measures.
+
+    Examples
+    --------
+    Use one set of costs for both calculations. The synthetic case has
+    60 net MWh, GBP 120 of capex in 2030 and GBP 12 of fixed operating
+    costs in 2031. Revenue is GBP 165 in 2031. All inputs are real 2030
+    GBP, discounted to 2030 at 10% real:
+
+    >>> from lconrg import (
+    ...     Case, DCFProject, FinancialAssumptions, PlantSpec, PortfolioEntry,
+    ...     Scenario, SharedAnnualCosts, calculate_portfolio,
+    ... )
+    >>> plant = PlantSpec(
+    ...     capacity_mw=1, efficiency=1, start_year=2031, lifetime_years=1,
+    ...     capital_cost_gbp={2030: 120}, fixed_opex_gbp=12,
+    ... )
+    >>> scenario = Scenario(load_factor=1, hours_in_year=60)
+    >>> finance = FinancialAssumptions(
+    ...     base_year=2030, discount_rate=0.10, discount_rate_basis="real",
+    ...     price_base_year=2030, reporting_price_base_year=2030,
+    ... )
+    >>> project = DCFProject(
+    ...     currency="GBP", base_year=2030, discount_rate=0.10,
+    ...     cash_flow_basis="real", discount_rate_basis="real",
+    ...     revenue={2031: 165},
+    ... )
+    >>> entry = PortfolioEntry(
+    ...     case=Case(plant, scenario, finance), dcf_project=project,
+    ...     shared_annual_costs=SharedAnnualCosts(dcf_real_price_base_year=2030),
+    ... )
+    >>> result = calculate_portfolio({"example": entry}, include_dcf=True)["example"]
+    >>> round(result.result.lcoe_gbp_per_mwh, 2)
+    2.4
+    >>> round(result.dcf.npv, 2)
+    19.09
     """
     entries = (
         load_portfolio(portfolio) if isinstance(portfolio, str | Path) else portfolio

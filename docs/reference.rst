@@ -1,5 +1,9 @@
-Reference
-=========
+.. _reference:
+
+Python API
+==========
+
+For input files, commands and exports, start with :doc:`cli-and-json`.
 
 .. contents::
    :local:
@@ -215,6 +219,34 @@ Annual project break-even capacity rates
 .. autofunction:: lconrg.calculate_dcf_break_even_capacity_rates
 
 .. autoclass:: lconrg.DCFBreakEvenCapacityRates
+
+.. list-table:: Inputs for a capacity quote
+   :header-rows: 1
+   :widths: 24 54 22
+
+   * - Input
+     - What to pass
+     - Example
+   * - ``project``
+     - The full annual DCF, with the capacity receipt you are replacing
+       excluded. Keep energy income, ancillary income and any other capacity
+       contracts. If you used shared portfolio costs, use the resolved costs,
+       not the cost-free DCF input object.
+     - Annual cash flows in real 2026 GBP, with a real discount rate.
+   * - ``billed_capacity_kw``
+     - A year-to-kW schedule after de-rating and any contractual proration.
+       Include only paid years. The project cash flows still cover the full
+       project life.
+     - ``{2030: 630_000}`` for 700 MW billed at 90% for one year.
+   * - ``index_multiplier``
+     - Optional positive scaling factor for the indexed quote, as a single
+       value or a mapping with exactly the years supplied in
+       ``billed_capacity_kw``. It does not change other receipts. The
+       default is 1.0.
+     - ``{2030: 1.02}`` for the one-year example above.
+
+Available through **Python**. The released CLI exports project cash flows
+but does not select this quote directly from a portfolio JSON.
 
 Start with all project cash flows before the capacity stream being priced.
 Keep achieved energy receipts and their costs, other receipts including
@@ -538,6 +570,9 @@ All other schedules, annual timing and the discount rate stay fixed.
 
 Metered generation and monthly cash
 -----------------------------------
+
+Available in the development Python API. This feature is outside the
+v2026.12.19.1 release and has no CLI command.
 
 See :doc:`architecture/metered-settlement` for calendars, units and reference
 cases.
