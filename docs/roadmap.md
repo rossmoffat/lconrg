@@ -1,0 +1,27 @@
+# Infrastructure finance delivery
+
+[Coordinator and current queue](https://github.com/rossmoffat/lconrg/issues/136)
+· [Operating procedure](coordinator.md) · [Acceptance evidence](validation.md)
+
+The baseline is [v2026.12.19](https://github.com/rossmoffat/lconrg/tree/v2026.12.19).
+Preserve annual LCOE, dated CPI, tariffs, comparisons, CLI, independent portfolio
+batches and provenance. Target GB and Republic of Ireland projects in GBP and EUR
+with USD financing. Import external market paths. Simulate asset risks conditionally.
+Keep the Python API independent of the application.
+
+| Gate | Required outcome |
+| --- | --- |
+| [M0](https://github.com/rossmoffat/lconrg/issues/147) | Reproducible dated multi-currency ledgers |
+| [M1](https://github.com/rossmoffat/lconrg/issues/154) | Revenue, DCF, returns, indexed and flat break-even prices |
+| [M2](https://github.com/rossmoffat/lconrg/issues/160) | Power contracts, storage schedules and concession settlements |
+| [M3](https://github.com/rossmoffat/lconrg/issues/167) | Construction, jurisdictional tax, debt, hedges and waterfalls |
+| [M4](https://github.com/rossmoffat/lconrg/issues/172) | Constrained sizing, covenants, defaults and frozen terms |
+| [M5](https://github.com/rossmoffat/lconrg/issues/177) | Reproducible conditional risk and failure accounting |
+| [M6](https://github.com/rossmoffat/lconrg/issues/182) | Feasible rolling dispatch and storage optimisation |
+| [M7](https://github.com/rossmoffat/lconrg/issues/186) | Consolidation, ownership and joint portfolio stress |
+| [M8](https://github.com/rossmoffat/lconrg/issues/191) | Independently verified coverage and limitations |
+| [M9](https://github.com/rossmoffat/lconrg/issues/195) | Studio workflows reconciled to public APIs |
+
+Defer Studio features through M8. Maintain security, compatibility and regression
+coverage throughout. Track financial conventions in docs/architecture and case
+evidence in docs/validation as decisions are made.

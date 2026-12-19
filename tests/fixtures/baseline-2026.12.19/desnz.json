@@ -1,0 +1,395 @@
+{
+  "2020/large_scale_solar__2020_high.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 51.33615708477958,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 42.69007584555789,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 10.58530510585305,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 0.0
+    },
+    "discounted_generation_mwh": 252450.77793096192,
+    "lcoe_gbp_per_mwh": 53.275380951410945
+  },
+  "2020/large_scale_solar__2020_low.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 38.801916219781354,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 29.68235390180713,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 10.58530510585305,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 0.0
+    },
+    "discounted_generation_mwh": 252450.77793096192,
+    "lcoe_gbp_per_mwh": 40.267659007660185
+  },
+  "2020/large_scale_solar__2020_medium.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 41.244784509015346,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 32.21750156601841,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 10.58530510585305,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 0.0
+    },
+    "discounted_generation_mwh": 252450.77793096192,
+    "lcoe_gbp_per_mwh": 42.80280667187147
+  },
+  "2020/offshore_wind__2020_high.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 273.5583864163911,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 39.76595631130613,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 21.465663891127225,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 2.9999999999999996
+    },
+    "discounted_generation_mwh": 41289144.903222024,
+    "lcoe_gbp_per_mwh": 64.23162020243335
+  },
+  "2020/offshore_wind__2020_low.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 228.98197822951275,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 29.788248327852273,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 21.465663891127225,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 2.9999999999999996
+    },
+    "discounted_generation_mwh": 41289144.903222024,
+    "lcoe_gbp_per_mwh": 54.253912218979494
+  },
+  "2020/offshore_wind__2020_medium.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 251.27018232295194,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 34.77710231957919,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 21.465663891127225,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 2.9999999999999996
+    },
+    "discounted_generation_mwh": 41289144.903222024,
+    "lcoe_gbp_per_mwh": 59.24276621070642
+  },
+  "2020/onshore_wind__2020_high.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 133.30057591841455,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 34.95184525866725,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 9.80392156862745,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 5.999999999999997
+    },
+    "discounted_generation_mwh": 1628724.8722941452,
+    "lcoe_gbp_per_mwh": 50.7557668272947
+  },
+  "2020/onshore_wind__2020_low.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 104.59634596996533,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 25.314378851049327,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 9.80392156862745,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 5.999999999999997
+    },
+    "discounted_generation_mwh": 1628724.8722941452,
+    "lcoe_gbp_per_mwh": 41.11830041967678
+  },
+  "2020/onshore_wind__2020_medium.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 118.94846094418992,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 30.133112054858287,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 9.80392156862745,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 5.999999999999997
+    },
+    "discounted_generation_mwh": 1628724.8722941452,
+    "lcoe_gbp_per_mwh": 45.93703362348573
+  },
+  "2023/ccgt_h_class__2023_medium.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 81.55494172196701,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 7.531170732308026,
+      "carbon_emissions_gbp": 28.658690192542988,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 2.47950115382727,
+      "fuel_gbp": 40.99256593183236,
+      "variable_opex_gbp": 2.0
+    },
+    "discounted_generation_mwh": 81600033.22440822,
+    "lcoe_gbp_per_mwh": 81.66192801051064
+  },
+  "2023/market-csv-example/ccgt_h_class__2023_medium.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 81.55494172196701,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 7.531170732308026,
+      "carbon_emissions_gbp": 28.658690192542988,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 2.47950115382727,
+      "fuel_gbp": 40.99256593183236,
+      "variable_opex_gbp": 2.0
+    },
+    "discounted_generation_mwh": 81600033.22440822,
+    "lcoe_gbp_per_mwh": 81.66192801051064
+  },
+  "2023/offshore_wind__2023_medium.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 224.606863751887,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 25.066627566969917,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 17.10451213650565,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 1.0
+    },
+    "discounted_generation_mwh": 49223137.45325291,
+    "lcoe_gbp_per_mwh": 43.17113970347557
+  },
+  "2025/2030-portfolio/fixed-offshore-wind__2030-central.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 431.92927489601146,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 69.04710685312297,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "decommissioning_gbp": 0.4328883878298856,
+      "fixed_opex_gbp": 33.67579908675798,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 0.0
+    },
+    "discounted_generation_mwh": 36899651.03951585,
+    "lcoe_gbp_per_mwh": 103.15579432771084
+  },
+  "2025/2030-portfolio/gas-ccgt__2030-central.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 138.840660523595,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 47.26869721281596,
+      "carbon_emissions_gbp": 36.52248006039126,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 9.336268754076974,
+      "fuel_gbp": 43.076421555824695,
+      "variable_opex_gbp": 4.999999999999999
+    },
+    "discounted_generation_mwh": 26421130.156373374,
+    "lcoe_gbp_per_mwh": 141.20386758310892
+  },
+  "2025/2030-portfolio/gas-ccgt__2030-high-load.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 138.840660523595,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 15.389808394870315,
+      "carbon_emissions_gbp": 36.52248006039126,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 3.039715408304131,
+      "fuel_gbp": 43.07642155582471,
+      "variable_opex_gbp": 5.0
+    },
+    "discounted_generation_mwh": 81150614.0517182,
+    "lcoe_gbp_per_mwh": 103.02842541939042
+  },
+  "2025/2030-portfolio/gas-ccgt__2030-low-load.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 138.840660523595,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 264.7047043917694,
+      "carbon_emissions_gbp": 36.522480060391274,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 52.28310502283105,
+      "fuel_gbp": 43.07642155582471,
+      "variable_opex_gbp": 4.999999999999999
+    },
+    "discounted_generation_mwh": 4718058.956495245,
+    "lcoe_gbp_per_mwh": 401.58671103081645
+  },
+  "2025/2030-portfolio/gas-ocgt-300mw__2030-central.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 87.80435927653713,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 28.107526089016346,
+      "carbon_emissions_gbp": 56.34896923603224,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 6.4556762714533145,
+      "fuel_gbp": 66.46076468612954,
+      "variable_opex_gbp": 5.0
+    },
+    "discounted_generation_mwh": 4911199.185086466,
+    "lcoe_gbp_per_mwh": 162.37293628263143
+  },
+  "2025/2030-portfolio/gas-ocgt-300mw__2030-high-load.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 87.80435927653713,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 9.262707461153113,
+      "carbon_emissions_gbp": 56.34896923603225,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 2.127438771274387,
+      "fuel_gbp": 66.46076468612956,
+      "variable_opex_gbp": 4.999999999999999
+    },
+    "discounted_generation_mwh": 14902949.251296867,
+    "lcoe_gbp_per_mwh": 139.1998801545893
+  },
+  "2025/2030-portfolio/gas-ocgt-300mw__2030-low-load.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 87.80435927653713,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 163.0236513162948,
+      "carbon_emissions_gbp": 56.34896923603225,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 37.442922374429216,
+      "fuel_gbp": 66.46076468612956,
+      "variable_opex_gbp": 5.0
+    },
+    "discounted_generation_mwh": 846758.4801873219,
+    "lcoe_gbp_per_mwh": 328.2763076128858
+  },
+  "2025/2030-portfolio/gas-ocgt-760mw__2030-central.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 82.91173877816209,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 27.323153353079086,
+      "carbon_emissions_gbp": 54.783720090586904,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 5.314123760037789,
+      "fuel_gbp": 64.61463233373705,
+      "variable_opex_gbp": 5.0
+    },
+    "discounted_generation_mwh": 12394618.411592802,
+    "lcoe_gbp_per_mwh": 157.03562953744083
+  },
+  "2025/2030-portfolio/gas-ocgt-760mw__2030-high-load.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 82.91173877816209,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 9.004220991355607,
+      "carbon_emissions_gbp": 54.78372009058692,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 1.751245330012453,
+      "fuel_gbp": 64.61463233373708,
+      "variable_opex_gbp": 5.0
+    },
+    "discounted_generation_mwh": 37611255.869660914,
+    "lcoe_gbp_per_mwh": 135.15381874569206
+  },
+  "2025/2030-portfolio/gas-ocgt-760mw__2030-low-load.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 82.91173877816209,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 158.47428944785872,
+      "carbon_emissions_gbp": 54.78372009058691,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 30.821917808219176,
+      "fuel_gbp": 64.61463233373708,
+      "variable_opex_gbp": 5.0
+    },
+    "discounted_generation_mwh": 2137003.174412552,
+    "lcoe_gbp_per_mwh": 313.6945596804019
+  },
+  "2025/2030-portfolio/gas-reciprocating-engine__2030-central.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 54.143522439251484,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 29.5794057783229,
+      "carbon_emissions_gbp": 49.3053480815282,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": -8.266414737836561,
+      "fuel_gbp": 58.153169100363364,
+      "variable_opex_gbp": 6.999999999999998
+    },
+    "discounted_generation_mwh": 328508.3066947469,
+    "lcoe_gbp_per_mwh": 135.77150822237792
+  },
+  "2025/2030-portfolio/gas-reciprocating-engine__2030-high-load.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 54.143522439251484,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 9.747758722401864,
+      "carbon_emissions_gbp": 49.305348081528216,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": -2.7241594022415936,
+      "fuel_gbp": 58.153169100363364,
+      "variable_opex_gbp": 6.999999999999998
+    },
+    "discounted_generation_mwh": 996852.7927288873,
+    "lcoe_gbp_per_mwh": 121.48211650205184
+  },
+  "2025/2030-portfolio/gas-reciprocating-engine__2030-low-load.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 54.143522439251484,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 171.56055351427278,
+      "carbon_emissions_gbp": 49.30534808152821,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": -47.94520547945204,
+      "fuel_gbp": 58.15316910036336,
+      "variable_opex_gbp": 6.999999999999998
+    },
+    "discounted_generation_mwh": 56639.36322323224,
+    "lcoe_gbp_per_mwh": 238.07386521671228
+  },
+  "2025/2030-portfolio/large-scale-solar__2030-central.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 61.24154624936401,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 51.19591288096465,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "decommissioning_gbp": 0.07357434599282614,
+      "fixed_opex_gbp": 8.934963397301647,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 0.0
+    },
+    "discounted_generation_mwh": 453276.15250137774,
+    "lcoe_gbp_per_mwh": 60.20445062425914
+  },
+  "2025/2030-portfolio/onshore-wind__2030-central.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 188.82222684384442,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 47.222928349773106,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "decommissioning_gbp": 0.05961572852282399,
+      "fixed_opex_gbp": 12.652207001522072,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 0.0
+    },
+    "discounted_generation_mwh": 1370176.1528674918,
+    "lcoe_gbp_per_mwh": 59.93475107981799
+  },
+  "2025/annex-b/ccgt_h_class__2025_medium.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 135.5448792055349,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 46.09176517241468,
+      "carbon_emissions_gbp": 33.11253298798318,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 9.367588686578987,
+      "fuel_gbp": 39.773814929151065,
+      "variable_opex_gbp": 4.55449142095977
+    },
+    "discounted_generation_mwh": 28669851.41621813,
+    "lcoe_gbp_per_mwh": 132.90019319708767
+  },
+  "2025/annex-b/market-csv-example/ccgt_h_class__2025_medium.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 135.5448792055349,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 46.09176517241468,
+      "carbon_emissions_gbp": 33.11253298798318,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 9.367588686578987,
+      "fuel_gbp": 39.773814929151065,
+      "variable_opex_gbp": 4.55449142095977
+    },
+    "discounted_generation_mwh": 28669851.41621813,
+    "lcoe_gbp_per_mwh": 132.90019319708767
+  },
+  "2025/annex-b/onshore_wind__2025_medium.json": {
+    "annualised_fixed_cost_gbp_per_kw_year": 185.66599014618546,
+    "cost_breakdown_gbp_per_mwh": {
+      "capital_gbp": 45.692691471609706,
+      "carbon_emissions_gbp": 0.0,
+      "carbon_transport_storage_gbp": 0.0,
+      "fixed_opex_gbp": 12.534637466804648,
+      "fuel_gbp": 0.0,
+      "variable_opex_gbp": 0.0
+    },
+    "discounted_generation_mwh": 1033537.4127554228,
+    "lcoe_gbp_per_mwh": 58.227328938414345
+  }
+}

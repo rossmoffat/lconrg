@@ -1,0 +1,712 @@
+{
+  "cli": {
+    "biomass": {
+      "annualised_fixed_cost_gbp_per_kw_year": 283.17877722976726,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 43.684249233272745,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 65.78947368421052,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 3672305.0801943894,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.07,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 109.47372291748327,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "case",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "case",
+        "lifetime_years": 20,
+        "load_factor": 0.74,
+        "market": null,
+        "market_data_csv": null,
+        "market_price_base_date": null,
+        "market_price_base_year": null,
+        "market_price_basis": null,
+        "scenario_sources": {
+          "fuel_price_gbp_per_mwh": "case",
+          "load_factor": "case"
+        },
+        "start_year": 2030
+      }
+    },
+    "combined-cycle": {
+      "annualised_fixed_cost_gbp_per_kw_year": 69.7476455814812,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 14.476472723429058,
+        "carbon_emissions_gbp": 35.49621029908913,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 42.232229646240036,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 20647520.625840772,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 92.20491266875821,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "shared",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "shared",
+        "lifetime_years": 20,
+        "load_factor": 0.55,
+        "market": "gas",
+        "market_data_csv": "samples/portfolio/../desnz/2025/2030-portfolio/gas-and-traded-carbon-2024-gbp.csv",
+        "market_price_base_date": null,
+        "market_price_base_year": 2024,
+        "market_price_basis": "real",
+        "scenario_sources": {
+          "carbon_price_gbp_per_tonne": "market",
+          "fuel_price_gbp_per_mwh": "market",
+          "load_factor": "case"
+        },
+        "start_year": 2030
+      }
+    },
+    "gas-engine": {
+      "annualised_fixed_cost_gbp_per_kw_year": 261.8768689533861,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 188.6726286506905,
+        "carbon_emissions_gbp": 22.740127688172045,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 57.359331250951186,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 138621.2522577067,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 268.77208758981374,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "shared",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "shared",
+        "lifetime_years": 3,
+        "load_factor": {
+          "2030": 0.12,
+          "2031": 0.16,
+          "2032": 0.2
+        },
+        "market": "gas",
+        "market_data_csv": "samples/portfolio/../desnz/2025/2030-portfolio/gas-and-traded-carbon-2024-gbp.csv",
+        "market_price_base_date": null,
+        "market_price_base_year": 2024,
+        "market_price_basis": "real",
+        "scenario_sources": {
+          "carbon_price_gbp_per_tonne": "market",
+          "fuel_price_gbp_per_mwh": "market",
+          "load_factor": "case"
+        },
+        "start_year": 2030
+      }
+    },
+    "hydro": {
+      "annualised_fixed_cost_gbp_per_kw_year": 190.33285912159874,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 52.993891057355704,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 423025.08343308495,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 52.993891057355704,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "shared",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "shared",
+        "lifetime_years": 50,
+        "load_factor": 0.41,
+        "market": null,
+        "market_data_csv": null,
+        "market_price_base_date": null,
+        "market_price_base_year": null,
+        "market_price_basis": null,
+        "scenario_sources": {
+          "load_factor": "case"
+        },
+        "start_year": 2030
+      }
+    },
+    "nuclear": {
+      "annualised_fixed_cost_gbp_per_kw_year": 464.06791137451336,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 58.86198774410366,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 6.06060606060606,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 114255800.95990224,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 64.92259380470972,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "shared",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "shared",
+        "lifetime_years": 60,
+        "load_factor": 0.9,
+        "market": null,
+        "market_data_csv": null,
+        "market_price_base_date": null,
+        "market_price_base_year": null,
+        "market_price_basis": null,
+        "scenario_sources": {
+          "fuel_price_gbp_per_mwh": "case",
+          "load_factor": "case"
+        },
+        "start_year": 2030
+      }
+    },
+    "offshore-wind": {
+      "annualised_fixed_cost_gbp_per_kw_year": 281.0363371559045,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 66.83702843319648,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 24438544.18982118,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.08,
+        "rate_basis": "real",
+        "rate_source": "plant",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 66.83702843319648,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "shared",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "plant",
+        "lifetime_years": 25,
+        "load_factor": 0.48,
+        "market": null,
+        "market_data_csv": null,
+        "market_price_base_date": null,
+        "market_price_base_year": null,
+        "market_price_basis": null,
+        "scenario_sources": {
+          "load_factor": "case"
+        },
+        "start_year": 2030
+      }
+    },
+    "onshore-wind": {
+      "annualised_fixed_cost_gbp_per_kw_year": 109.51740549718363,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 39.0687091528195,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 2677747.6520157326,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 39.0687091528195,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "shared",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "shared",
+        "lifetime_years": 25,
+        "load_factor": 0.32,
+        "market": null,
+        "market_data_csv": null,
+        "market_price_base_date": null,
+        "market_price_base_year": null,
+        "market_price_basis": null,
+        "scenario_sources": {
+          "load_factor": "case"
+        },
+        "start_year": 2030
+      }
+    },
+    "open-cycle": {
+      "annualised_fixed_cost_gbp_per_kw_year": 56.629520175422016,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 80.80696372063643,
+        "carbon_emissions_gbp": 49.491828176489165,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 64.52849897070253,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 959640.8017068069,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 194.8272908678281,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "shared",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "shared",
+        "lifetime_years": 15,
+        "load_factor": 0.08,
+        "market": "gas",
+        "market_data_csv": "samples/portfolio/../desnz/2025/2030-portfolio/gas-and-traded-carbon-2024-gbp.csv",
+        "market_price_base_date": null,
+        "market_price_base_year": 2024,
+        "market_price_basis": "real",
+        "scenario_sources": {
+          "carbon_price_gbp_per_tonne": "market",
+          "fuel_price_gbp_per_mwh": "market",
+          "load_factor": "case"
+        },
+        "start_year": 2031
+      }
+    },
+    "solar": {
+      "annualised_fixed_cost_gbp_per_kw_year": 50.854238043033085,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 52.77525741286124,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 198229.52900605503,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 52.77525741286124,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "shared",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "shared",
+        "lifetime_years": 30,
+        "load_factor": 0.11,
+        "market": null,
+        "market_data_csv": null,
+        "market_price_base_date": null,
+        "market_price_base_year": null,
+        "market_price_basis": null,
+        "scenario_sources": {
+          "load_factor": "case"
+        },
+        "start_year": 2030
+      }
+    },
+    "tidal": {
+      "annualised_fixed_cost_gbp_per_kw_year": 348.7382279074059,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 113.74371425551402,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 131393.3130735322,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 113.74371425551402,
+      "provenance": {
+        "case_file": null,
+        "financial_sources": {
+          "base_year": "shared",
+          "discount_rate": "shared",
+          "discount_rate_basis": "shared",
+          "price_base_year": "shared"
+        },
+        "hurdle_source": "shared",
+        "lifetime_years": 20,
+        "load_factor": 0.35,
+        "market": null,
+        "market_data_csv": null,
+        "market_price_base_date": null,
+        "market_price_base_year": null,
+        "market_price_basis": null,
+        "scenario_sources": {
+          "load_factor": "case"
+        },
+        "start_year": 2030
+      }
+    }
+  },
+  "cli_order": [
+    "combined-cycle",
+    "open-cycle",
+    "gas-engine",
+    "solar",
+    "onshore-wind",
+    "offshore-wind",
+    "hydro",
+    "tidal",
+    "nuclear",
+    "biomass"
+  ],
+  "python": {
+    "biomass": {
+      "annualised_fixed_cost_gbp_per_kw_year": 283.17877722976726,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 43.684249233272745,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 65.78947368421052,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 3672305.0801943894,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.07,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 109.47372291748327
+    },
+    "combined-cycle": {
+      "annualised_fixed_cost_gbp_per_kw_year": 69.7476455814812,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 14.476472723429058,
+        "carbon_emissions_gbp": 35.49621029908913,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 42.232229646240036,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 20647520.625840772,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 92.20491266875821
+    },
+    "gas-engine": {
+      "annualised_fixed_cost_gbp_per_kw_year": 261.8768689533861,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 188.6726286506905,
+        "carbon_emissions_gbp": 22.740127688172045,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 57.359331250951186,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 138621.2522577067,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 268.77208758981374
+    },
+    "hydro": {
+      "annualised_fixed_cost_gbp_per_kw_year": 190.33285912159874,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 52.993891057355704,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 423025.08343308495,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 52.993891057355704
+    },
+    "nuclear": {
+      "annualised_fixed_cost_gbp_per_kw_year": 464.06791137451336,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 58.86198774410366,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 6.06060606060606,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 114255800.95990224,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 64.92259380470972
+    },
+    "offshore-wind": {
+      "annualised_fixed_cost_gbp_per_kw_year": 281.0363371559045,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 66.83702843319648,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 24438544.18982118,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.08,
+        "rate_basis": "real",
+        "rate_source": "plant",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 66.83702843319648
+    },
+    "onshore-wind": {
+      "annualised_fixed_cost_gbp_per_kw_year": 109.51740549718363,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 39.0687091528195,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 2677747.6520157326,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 39.0687091528195
+    },
+    "open-cycle": {
+      "annualised_fixed_cost_gbp_per_kw_year": 56.629520175422016,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 80.80696372063643,
+        "carbon_emissions_gbp": 49.491828176489165,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 64.52849897070253,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 959640.8017068069,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 194.8272908678281
+    },
+    "solar": {
+      "annualised_fixed_cost_gbp_per_kw_year": 50.854238043033085,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 52.77525741286124,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 198229.52900605503,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 52.77525741286124
+    },
+    "tidal": {
+      "annualised_fixed_cost_gbp_per_kw_year": 348.7382279074059,
+      "cost_breakdown_gbp_per_mwh": {
+        "capital_gbp": 113.74371425551402,
+        "carbon_emissions_gbp": 0.0,
+        "carbon_transport_storage_gbp": 0.0,
+        "fixed_opex_gbp": 0.0,
+        "fuel_gbp": 0.0,
+        "variable_opex_gbp": 0.0
+      },
+      "discounted_generation_mwh": 131393.3130735322,
+      "finance": {
+        "basis": "inflation-linked",
+        "inflation_applied": false,
+        "nominal_equivalent": null,
+        "rate": 0.06,
+        "rate_basis": "real",
+        "rate_source": "portfolio",
+        "reporting_period": "2024",
+        "valuation_date": "2024-01-01"
+      },
+      "lcoe_gbp_per_mwh": 113.74371425551402
+    }
+  },
+  "python_order": [
+    "combined-cycle",
+    "open-cycle",
+    "gas-engine",
+    "solar",
+    "onshore-wind",
+    "offshore-wind",
+    "hydro",
+    "tidal",
+    "nuclear",
+    "biomass"
+  ]
+}

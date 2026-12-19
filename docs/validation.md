@@ -1,0 +1,30 @@
+# Acceptance evidence
+
+Run these checks from the repository root. Use the full applicable matrix in
+.github/workflows/tests.yml before merging, including Studio compatibility checks
+when library changes affect it.
+
+```sh
+python -m unittest discover -s .github/scripts
+uv run --locked pytest tests
+uv run --locked --group lint ruff check . .github/scripts
+uv run --locked --group lint ruff format --check . .github/scripts
+uv run --locked --group quality mypy src noxfile.py docs/conf.py
+```
+
+Record commit, package and dependency versions, command, fixture source, timing,
+expected and observed results, tolerances and exceptions. Verify clean installed
+wheel behaviour without importing the checkout. Keep release regressions separate
+from independent financial validation. Never regenerate expected values to clear CI.
+
+For material changes, derive a hand or spreadsheet reference independently, cite
+applicable dated rules and record the review. Test boundaries, sign and unit errors,
+zero production, negative prices, irregular dates and missing inputs as applicable.
+Reconcile sources and uses, volume, cash, debt, restricted balances and tax pools
+per entity, period and currency. Record solver convergence and infeasible cases.
+For stochastic changes, report seeds, replay, sampling error and failed probability
+weight separately from economic defaults. Compare benchmarks on matched hardware.
+
+Document discrepancies, resolution and exclusions. Require external specialist
+review of applicable legal and tax interpretations and independent validation
+before any lender suitability claim. Agent review alone is insufficient.

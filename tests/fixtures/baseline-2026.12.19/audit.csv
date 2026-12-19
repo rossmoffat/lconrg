@@ -1,0 +1,7 @@
+case,period_start,payment_date,price_basis,price_base_month,payment_month,base_cpi,payment_cpi,base_cpi_source,payment_cpi_source,applied_multiplier,treatment,cost_lines,actuals_vintage
+Base,2022-04-01,2023-03-31,real,2023-12,2023-03,101.66391026269781,100.16515813019203,forecast,forecast,0.9852577760521601,indexed,capital_gbp,
+Base,2023-04-01,2024-03-31,real,2023-06,2024-03,100.66227095601131,102.41795878232126,forecast,forecast,1.0174413691409483,indexed,fixed_opex_gbp,
+Base,2023-04-01,2024-03-31,nominal,,2024-03,,,,,1.0,nominal_no_uplift,fuel_gbp,
+Base,2024-04-01,2025-03-31,real,2023-06,2025-03,100.66227095601131,104.97463613483225,forecast,forecast,1.042839935338886,indexed,fixed_opex_gbp,
+Base,2024-04-01,2025-03-31,nominal,,2025-03,,,,,1.0,nominal_no_uplift,fuel_gbp,
+Base,2025-04-01,2026-03-31,real,2023-06,2026-03,100.66227095601131,106.28585028289562,forecast,forecast,1.0558658102333274,indexed,decommissioning_gbp; residual_value_gbp,
