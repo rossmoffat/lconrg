@@ -10,6 +10,13 @@ except PackageNotFoundError:  # pragma: no cover
 
 from .case import Case, load_case, load_json_without_duplicates, parse_case
 from .comparison import ComparisonDecision, ComparisonMeasure, compare_results
+from .curves import (
+    DiscountCurve,
+    DiscountedPayment,
+    InflationCurve,
+    PaymentAmount,
+    discount_payment,
+)
 from .dated import (
     CashflowDates,
     InflationAuditRow,
@@ -79,6 +86,11 @@ __all__ = [
     "FinancialAssumptions",
     "CashflowDates",
     "InflationAuditRow",
+    "InflationCurve",
+    "DiscountCurve",
+    "DiscountedPayment",
+    "PaymentAmount",
+    "discount_payment",
     "MonthlyPeriod",
     "FxCurrencies",
     "FxQuote",
