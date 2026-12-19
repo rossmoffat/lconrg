@@ -25,6 +25,7 @@ from lconrg import (
     Scenario,
     calculate_lcoe,
     calendar_year,
+    compare_results,
     load_json_without_duplicates,
     parse_case,
 )
@@ -32,7 +33,6 @@ from lconrg import (
 from .evaluation import ValidCase
 from .intake import _validate_years
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
-from .studio_finance import constant_money_year
 
 SCHEMA_VERSION = 1
 FOCUS_SCHEMA_VERSION = 2
@@ -63,8 +63,8 @@ _DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
 @dataclass(frozen=True)
-class Snapshot:
-    """Keep the canonical artifact and its integrity identifier as immutable values."""
+class BriefRecord:
+    """Preserve the original artifact and its integrity identifier."""
 
     data: bytes
     content_hash: str
@@ -72,6 +72,16 @@ class Snapshot:
     def details(self) -> dict[str, Any]:
         """Return a detached view of the frozen payload."""
         return json.loads(self.data)["payload"]
+
+
+@dataclass(frozen=True)
+class Snapshot(BriefRecord):
+    """A current-engine Brief verified against its evaluated results."""
+
+
+@dataclass(frozen=True)
+class HistoricalSnapshot(BriefRecord):
+    """Read-only historical evidence without current-engine replay."""
 
 
 def _canonical(value: object) -> bytes:
@@ -195,6 +205,26 @@ def _result(result: LCOEResult) -> dict[str, Any]:
     }
 
 
+def _stored_result(stored: dict[str, Any]) -> LCOEResult:
+    ledger = pd.DataFrame(
+        stored["ledger"]["rows"], columns=stored["ledger"]["columns"]
+    ).set_index("year")
+    annual = ledger.pop("annual_lcoe_gbp_per_mwh").astype(float)
+    return LCOEResult(
+        stored["lcoe"],
+        pd.Series(stored["components"], dtype=float),
+        ledger,
+        annual,
+        stored["annualised_fixed_cost"],
+    )
+
+
+def recorded_evaluation(line: dict[str, Any]) -> tuple[Case, LCOEResult]:
+    """Adapt frozen inputs and results for comparison without calculating a case."""
+    case = _case(line["inputs"])
+    return case, _stored_result(line["result"])
+
+
 def _reject_market(reference: str, plant: object) -> MarketProfile:
     raise ValueError("Snapshot inputs must be portable and cannot reference any file.")
 
@@ -245,52 +275,6 @@ def _freeze_case(
     }
 
 
-def _dated_key(finance: dict[str, Any]) -> tuple[str, str | None] | None:
-    dated = finance.get("dated")
-    if dated is None:
-        valuation = f"{finance['base_year']:04d}-01-01"
-        if finance["inflation_rate"] is not None:
-            return valuation, None
-        return None
-    nominal = (
-        dated.get("inflation_actuals") is not None
-        or dated.get("inflation_forecast") is not None
-    )
-    return dated["valuation_date"], None if nominal else dated["reporting_price_date"]
-
-
-def _compatible(active: dict[str, Any], comparator: dict[str, Any]) -> bool:
-    a, b = active["inputs"]["financial"], comparator["inputs"]["financial"]
-    if a.get("dated") is not None or b.get("dated") is not None:
-        return _dated_key(a) == _dated_key(b) and _dated_key(a) is not None
-    source_a, source_b = (
-        a.get("reporting_price_base_year"),
-        b.get("reporting_price_base_year"),
-    )
-    if source_a is not None or source_b is not None:
-        if a["base_year"] != b["base_year"]:
-            return False
-        nominal_a, nominal_b = (
-            a["inflation_rate"] is not None,
-            b["inflation_rate"] is not None,
-        )
-        if nominal_a or nominal_b:
-            return nominal_a and nominal_b
-        year_a = source_a or constant_money_year(FinancialAssumptions(**a))
-        year_b = source_b or constant_money_year(FinancialAssumptions(**b))
-        return year_a is not None and year_a == year_b
-    converted = a["inflation_rate"] is not None and b["inflation_rate"] is not None
-    real_year = constant_money_year(FinancialAssumptions(**a))
-    same_real = real_year is not None and real_year == constant_money_year(
-        FinancialAssumptions(**b)
-    )
-    return (
-        (converted or same_real)
-        and a["base_year"] == b["base_year"]
-        and a["price_base_year"] == b["price_base_year"]
-    )
-
-
 def _digest_sources(digests: Sequence[str]) -> list[str]:
     if len(digests) > 128 or any(not _DIGEST.fullmatch(item) for item in digests):
         raise ValueError("Source digests must be bounded SHA-256 hex strings.")
@@ -335,7 +319,14 @@ def freeze_snapshot(
         else _freeze_case(comparator, comparator_label, comparator_role)
     )
     comparable = (
-        pin is not None and comparability is not False and _compatible(primary, pin)
+        comparator is not None
+        and comparability is not False
+        and compare_results(
+            active.effective_inputs,
+            active.result,
+            comparator.effective_inputs,
+            comparator.result,
+        ).comparable
     )
     payload = {
         "schema": SCHEMA_VERSION,
@@ -369,7 +360,7 @@ def freeze_snapshot(
     return Snapshot(data, digest)
 
 
-def _check_case(loaded: object) -> dict[str, Any]:
+def _portable_case(loaded: object) -> Case:
     if not isinstance(loaded, dict) or loaded.keys() != _CASE_KEYS:
         raise ValueError("Unknown snapshot case fields.")
     for name, limit in (
@@ -382,7 +373,13 @@ def _check_case(loaded: object) -> dict[str, Any]:
     case = _case(loaded["inputs"])
     if _canonical(loaded["inputs"]) != _canonical(_inputs(case)):
         raise ValueError("Snapshot inputs are not canonical.")
-    expected = _evaluate(case)
+    return case
+
+
+def _check_case(loaded: dict[str, Any]) -> tuple[Case, LCOEResult]:
+    case = _portable_case(loaded)
+    result = calculate_lcoe(case.plant, case.scenario, case.financial)
+    expected = _result(result)
     stored = loaded["result"]
     if isinstance(stored, dict) and "tariffs" not in stored:
         # Older snapshots did not record the additive pair.
@@ -391,17 +388,25 @@ def _check_case(loaded: object) -> dict[str, Any]:
         raise ValueError(
             "Snapshot result does not reconcile with unrounded engine outputs."
         )
-    return loaded
+    return case, result
 
 
-def _check_metadata(payload: dict[str, Any]) -> None:
+def _check_metadata(payload: dict[str, Any], *, installed_engine: bool = True) -> None:
     schema = payload.get("schema")
     if type(schema) is not int or schema not in (SCHEMA_VERSION, FOCUS_SCHEMA_VERSION):
         raise ValueError("Unsupported snapshot schema.")
     keys = _META_KEYS | _FOCUS_KEYS if schema == FOCUS_SCHEMA_VERSION else _META_KEYS
     if payload.keys() != keys:
         raise ValueError("Unexpected fields for this snapshot schema.")
-    if payload["engine"] != _engine():
+    engine = payload["engine"]
+    if (
+        not isinstance(engine, dict)
+        or engine.keys() != {"name", "version"}
+        or engine["name"] != "lconrg-uk"
+    ):
+        raise ValueError("Unsupported snapshot engine.")
+    _text(engine["version"], "engine version", 80)
+    if installed_engine and engine != _engine():
         raise ValueError("Snapshot engine version differs from the installed engine.")
     if payload["units"] != UNITS:
         raise ValueError("Snapshot units are not supported.")
@@ -436,35 +441,41 @@ def _check_focus_context(
             raise ValueError("The delivery year must be an operating year.")
 
 
-def load_snapshot(data: bytes) -> Snapshot:
-    """Reject unsupported or inconsistent replay files; never reinterpret them."""
+def _read_envelope(data: bytes) -> tuple[dict[str, Any], str]:
     if not isinstance(data, bytes) or len(data) > MAX_SNAPSHOT_BYTES:
         raise ValueError("Invalid or oversized Studio snapshot.")
+    envelope = load_json_without_duplicates(data)
+    if not isinstance(envelope, dict) or envelope.keys() != {"sha256", "payload"}:
+        raise ValueError("Unexpected snapshot envelope.")
+    payload, digest = envelope["payload"], envelope["sha256"]
+    if (
+        not isinstance(payload, dict)
+        or not isinstance(digest, str)
+        or not _DIGEST.fullmatch(digest)
+    ):
+        raise ValueError("Invalid snapshot hash or payload.")
+    if not compare_digest(digest, sha256(_canonical(payload)).hexdigest()):
+        raise ValueError("Snapshot hash does not match its content.")
+    return envelope, digest
+
+
+def load_snapshot(data: bytes) -> Snapshot:
+    """Reject unsupported or inconsistent replay files; never reinterpret them."""
     try:
-        envelope = load_json_without_duplicates(data)
-        if not isinstance(envelope, dict) or envelope.keys() != {"sha256", "payload"}:
-            raise ValueError("Unexpected snapshot envelope.")
-        payload, digest = envelope["payload"], envelope["sha256"]
-        if not isinstance(payload, dict) or not isinstance(digest, str):
-            raise ValueError("Invalid snapshot hash or payload.")
-        if not compare_digest(digest, sha256(_canonical(payload)).hexdigest()):
-            raise ValueError("Snapshot hash does not match its content.")
+        envelope, digest = _read_envelope(data)
+        payload = envelope["payload"]
         _check_metadata(payload)
-        active = _check_case(payload["active"])
+        active, pin = payload["active"], payload["comparator"]
+        primary = _check_case(active)
         if payload["schema"] == FOCUS_SCHEMA_VERSION:
-            _check_focus_context(
-                payload, active, _check_case(payload["pricing_baseline"])
-            )
-        pin = (
-            None
-            if payload["comparator"] is None
-            else _check_case(payload["comparator"])
-        )
-        modes = (
-            {"withheld", "comparable"}
-            if pin is not None and _compatible(active, pin)
-            else {"withheld"}
-        )
+            anchor = payload["pricing_baseline"]
+            _check_case(anchor)
+            _check_focus_context(payload, active, anchor)
+        modes = {"withheld"}
+        if pin is not None:
+            peer = _check_case(pin)
+            if compare_results(*primary, *peer).comparable:
+                modes.add("comparable")
         if payload["comparison"] not in modes:
             raise ValueError("Snapshot contains an incompatible comparison.")
         return Snapshot(_canonical(envelope), digest)
@@ -479,7 +490,7 @@ def load_snapshot(data: bytes) -> Snapshot:
         raise ValueError(f"Invalid Studio snapshot: {exc}") from exc
 
 
-def reopen_snapshot(snapshot: Snapshot) -> Portfolio:
+def reopen_snapshot(snapshot: BriefRecord) -> Portfolio:
     """Return the saved selected case as a new draft, not the frozen comparator."""
     selected = snapshot.details()["active"]
     key = CaseKey(
@@ -493,7 +504,7 @@ def export_cli_case(snapshot: Snapshot) -> bytes:
     return _canonical(snapshot.details()["active"]["inputs"]) + b"\n"
 
 
-def export_ledger(snapshot: Snapshot) -> bytes:
+def export_ledger(snapshot: BriefRecord) -> bytes:
     """Export the same unrounded ledger recorded in the frozen snapshot."""
     ledger = snapshot.details()["active"]["result"]["ledger"]
     output = StringIO(newline="")

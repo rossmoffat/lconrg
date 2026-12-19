@@ -5,7 +5,7 @@ description = "Streamlit application for LCONRG"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "altair>=5.5,<6",
-    "lconrg-uk>=2026.12.11",
+    "lconrg-uk>=2026.12.18",
     "pandas>=2.2,<4",
     "streamlit>=1.51,<2",
 ]

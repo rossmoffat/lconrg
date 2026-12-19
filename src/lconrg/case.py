@@ -38,10 +38,33 @@ def _unique_json_keys(pairs: Iterable[tuple[str, Any]]) -> dict[str, Any]:
     return values
 
 
-def _year_keys(section: dict[str, Any]) -> None:
+_PLANT_YEAR_FIELDS = frozenset(
+    {
+        "capital_cost_gbp",
+        "fixed_opex_gbp",
+        "variable_opex_gbp_per_hour",
+        "variable_opex_gbp_per_mwh",
+        "major_maintenance_gbp",
+        "decommissioning_gbp",
+        "residual_value_gbp",
+        "availability",
+    }
+)
+_SCENARIO_YEAR_FIELDS = frozenset(
+    {
+        "load_factor",
+        "fuel_price_gbp_per_mwh",
+        "carbon_price_gbp_per_tonne",
+        "co2_transport_storage_gbp_per_tonne",
+        "hours_in_year",
+    }
+)
+
+
+def _year_keys(section: dict[str, Any], fields: frozenset[str]) -> None:
     """Convert year keys in inline plant schedules or operating profiles."""
     for field, value in section.items():
-        if isinstance(value, dict):
+        if field in fields and isinstance(value, dict):
             years = {}
             for key, item in value.items():
                 try:
@@ -60,14 +83,8 @@ def _plant_from_data(data: dict[str, Any]) -> PlantSpec:
     for field in LIFECYCLE_COSTS:
         if field in data and not isinstance(data[field], dict):
             raise ValueError(f"{field} must be a year-to-amount object.")
-    profile_keys = {
-        "price_basis_overrides",
-        "price_base_year_overrides",
-        "price_base_date_overrides",
-    }
-    profiles = {name: value for name, value in data.items() if name not in profile_keys}
-    _year_keys(profiles)
-    plant = PlantSpec(**(data | profiles))
+    _year_keys(data, _PLANT_YEAR_FIELDS)
+    plant = PlantSpec(**data)
     if not isinstance(plant.capital_cost_gbp, dict):
         raise ValueError("capital_cost_gbp must map years to amounts.")
     return plant
@@ -121,7 +138,7 @@ def parse_case(
         reference = None
 
     plant = _plant_from_data(data["plant"])
-    _year_keys(inputs)
+    _year_keys(inputs, _SCENARIO_YEAR_FIELDS)
     scenario = Scenario(**inputs)
     financial_inputs = data["financial"]
     if (

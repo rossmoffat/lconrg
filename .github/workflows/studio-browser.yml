@@ -2,6 +2,11 @@ name: Studio browser smoke
 
 on:
   workflow_dispatch:
+    inputs:
+      repeat_chromium:
+        description: Run ten consecutive smoke and polish journeys per Chromium lane
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
@@ -10,7 +15,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: ${{ inputs.repeat_chromium && 60 || 15 }}
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +30,7 @@ jobs:
     continue-on-error: ${{ matrix.browser == 'webkit' }}
     env:
       BROWSER_ENGINE: ${{ matrix.browser }}
+      JOURNEYS: ${{ inputs.repeat_chromium && matrix.browser == 'chromium' && 10 || 1 }}
       STREAMLIT_TRACK: ${{ matrix.streamlit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,19 +40,35 @@ jobs:
         with:
           version: '0.13.13'
           python-version: '3.12'
-      - name: Run browser smoke against the real entry point
+      - name: Install browser dependencies
         shell: bash
         run: |
-          args=(--locked --group app)
-          if [[ "$STREAMLIT_TRACK" == 'floor' ]]; then
-            args+=(--with 'streamlit==1.51.0')
-          fi
           studio_qa() (
             cd apps/studio
             UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/studio-browser-venv" \
               uv run --locked --package lconrg-studio --group browser "$@"
           )
+          # Playwright invokes apt through sudo. Limit that invocation to the
+          # runner's signed Ubuntu archives, excluding unrelated vendor mirrors.
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          config=/etc/apt/apt.conf.d/99-lconrg-browser
+          test ! -e "$config"
+          trap 'sudo unlink "$config"' EXIT
+          printf '%s\n' 'Dir::Etc::sourcelist "sources.list.d/ubuntu.sources";' \
+            'Dir::Etc::sourceparts "-";' | sudo tee "$config" >/dev/null
           studio_qa python -m playwright install --with-deps "$BROWSER_ENGINE"
+      - name: Run browser smoke against the real entry point
+        shell: bash
+        run: |
+          studio_qa() (
+            cd apps/studio
+            UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/studio-browser-venv" \
+              uv run --locked --package lconrg-studio --group browser "$@"
+          )
+          args=(--locked --group app)
+          if [[ "$STREAMLIT_TRACK" == 'floor' ]]; then
+            args+=(--with 'streamlit==1.51.0')
+          fi
           mkdir -p studio-qa-artifacts
           uv run "${args[@]}" streamlit run streamlit_app.py \
             --server.address=127.0.0.1 --server.port=8502 --server.headless=true \
@@ -56,10 +78,15 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --silent --show-error --fail --retry 45 --retry-connrefused \
             --retry-delay 1 http://127.0.0.1:8502/_stcore/health
-          studio_qa python -m qa.studio_browser smoke \
-            --browser "$BROWSER_ENGINE" --out "$GITHUB_WORKSPACE/studio-qa-artifacts"
-          studio_qa python -m qa.studio_polish \
-            --browser "$BROWSER_ENGINE" --out "$GITHUB_WORKSPACE/studio-qa-artifacts"
+          for ((i=1; i<=JOURNEYS; i++)); do
+            out="$GITHUB_WORKSPACE/studio-qa-artifacts/run-$i"
+            echo "Browser smoke $i of $JOURNEYS"
+            studio_qa python -m qa.studio_browser smoke \
+              --browser "$BROWSER_ENGINE" --out "$out"
+            echo "Studio polish $i of $JOURNEYS"
+            studio_qa python -m qa.studio_polish \
+              --browser "$BROWSER_ENGINE" --out "$out"
+          done
       - name: Check 400% Chromium tab zoom
         if: matrix.browser == 'chromium' && matrix.streamlit == 'locked'
         shell: bash

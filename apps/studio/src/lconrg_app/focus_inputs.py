@@ -14,9 +14,9 @@ from .focus_import import CaseSource
 from .focus_sources import SOURCE_TAGS
 from .revisions import driver_values
 from .studio_finance import (
-    discount_label,
     inflation_label,
     price_basis,
+    result_discount_label,
     valuation_label,
 )
 
@@ -89,7 +89,7 @@ def _financial_rows(case: ValidCase) -> dict[str, str]:
     f = inputs.financial
     metadata = case.result.pricing_metadata
     rows = {
-        "Discount rate": discount_label(inputs.plant, f),
+        "Discount rate": result_discount_label(case),
         "Valuation date": valuation_label(f),
         "Default financial input basis": f.price_basis.title(),
         "Default financial input base year": str(f.price_base_year or "Not specified"),

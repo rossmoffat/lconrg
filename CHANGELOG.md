@@ -7,6 +7,31 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+## [2026.12.18] - 2026-12-18
+
+### Added
+
+- Specify price bases by cost and market source, choose plant or shared
+  hurdles, and value annual fiscal periods using monthly actual and forecast
+  CPI. Export cost-line inflation factors with `--inflation-audit-csv`.
+- Read flat nominal and inflation-linked break-even tariffs for indexed
+  cases. Compare evaluated cases with `compare_results`, inspect financial
+  terms with `describe_finance` and reconcile annualised fixed costs with
+  `annualised_fixed_cost_breakdown`.
+- Studio can inspect a historical Brief without recalculating it and open
+  its archived inputs as a separate draft.
+
+### Fixed
+
+- A cost-specific year takes precedence over the plant default price month.
+  An explicit month on that field still wins.
+- Focus includes stub fractions when splitting fixed costs. Focus and Brief
+  show the selected hurdle, its basis and the actual valuation date.
+- CLI and Studio withhold incompatible deltas. Dispatch comparisons require
+  matching delivery intervals, including first-period stubs. Different source
+  dates alone no longer prevent comparison after conversion to the same basis.
+- Stage ledger and audit exports together and refuse existing destinations.
+
 ### Removed
 
 - **Breaking (Python only):** Removed the deprecated `lconrg.lconrg.Plant`
@@ -142,5 +167,6 @@ command is still `lconrg`. Releases up to 2024.5.26 remain on PyPI as
   It previously rejected values such as `20.5` as not an integer.
 - The Read the Docs badge in the README now points to the `lconrg` project.
 
+[2026.12.18]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.18
 [2026.12.11]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.11
 [2026.12.10]: https://github.com/rossmoffat/lconrg/releases/tag/2026.12.10

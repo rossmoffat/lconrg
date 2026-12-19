@@ -503,6 +503,12 @@ class Workspace:
         with self._lock:
             return self._state.revision.number
 
+    @property
+    def pricing_revision_number(self) -> int:
+        """Read the pricing revision identity without copying any case ledgers."""
+        with self._lock:
+            return self._pricing.revision.number
+
     def fork_for_refresh(self) -> Self:
         """Take a private, fast copy with exact working, pricing and Undo state.
 

@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from math import isfinite
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 import streamlit as st
 
@@ -45,6 +45,17 @@ def mount_focus(data: dict[str, Any], on_action: Callable[[], None]) -> object:
     return draw(data=data, key=FOCUS_KEY, on_action_change=on_action).get("action")
 
 
+class DriverCurve(TypedDict):
+    """One editable driver and its displayed annual values."""
+
+    kind: str
+    label: str
+    unit: str
+    scope: str
+    terms: str
+    rows: list[list[float]]
+
+
 def driver_payload(
     active: ValidCase,
     baseline: ValidCase,
@@ -53,10 +64,10 @@ def driver_payload(
     *,
     technology_label: Callable[[TechnologyId], str] | None = None,
     scenario_label: Callable[[ScenarioId], str] | None = None,
-) -> dict[str, Any]:
+) -> dict[str, DriverCurve]:
     """Send display curves and scope, never a copy of the calculation engine."""
     fuelled = active.key in fuelled_pairs
-    payload: dict[str, Any] = {}
+    payload: dict[str, DriverCurve] = {}
     for kind, (title, unit, field) in DRIVERS.items():
         if kind != "load" and not fuelled:
             continue

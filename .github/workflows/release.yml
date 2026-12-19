@@ -2,11 +2,6 @@ name: Release
 on:
   release:
     types: [published]
-  # One-shot intent for the approved 2026.12.14 release. Other versions
-  # continue to use the ordinary GitHub Release workflow.
-  push:
-    branches: [master]
-    paths: ['.github/releases/2026.12.14.md']
 
 permissions:
   contents: read
@@ -30,15 +25,12 @@ jobs:
       - name: Compare the release tag with project.version
         id: version
         env:
-          TAG: ${{ github.event_name == 'push' && 'v2026.12.14' || github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           version="$(uv version --short)"
           if [ "${TAG#v}" != "$version" ]; then
             echo "::error::Release tag '$TAG' does not match project version '$version'."
             exit 1
-          fi
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            test -s .github/releases/2026.12.14.md
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Releasing version $version."
@@ -48,35 +40,8 @@ jobs:
     uses: ./.github/workflows/tests.yml
     secrets: inherit
 
-  prepare:
-    name: Prepare the GitHub Release for the approved master commit
-    needs: [verify, test]
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Prepare the GitHub Release for the approved master commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
-        run: |
-          if gh release view "$RELEASE_TAG" --json isDraft,targetCommitish > "$RUNNER_TEMP/release.json"; then
-            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' "$RUNNER_TEMP/release.json"
-          else
-            gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" \
-              --title "$RELEASE_TAG" --notes-file .github/releases/2026.12.14.md
-          fi
-
   publish:
-    needs: [verify, test, prepare]
-    if: >-
-      ${{ !cancelled() && needs.verify.result == 'success' &&
-      needs.test.result == 'success' &&
-      (github.event_name != 'push' || needs.prepare.result == 'success') }}
+    needs: [verify, test]
     runs-on: ubuntu-latest
     name: Build and publish to PyPI
     environment:
@@ -102,44 +67,7 @@ jobs:
           uv venv "$RUNNER_TEMP/lconrg-release-smoke"
           smoke="$RUNNER_TEMP/lconrg-release-smoke/bin"
           uv pip install --python "$smoke/python" dist/*.whl
-          test "$("$smoke/lconrg" --version)" != ""
           project="$PWD"
           cd "$RUNNER_TEMP"
-          "$smoke/python" -I - "$project" "${RELEASE_TAG#v}" <<'PY'
-          import importlib.util
-          import json
-          from pathlib import Path
-          import subprocess
-          import sys
-
-          import lconrg
-
-          root = Path(sys.argv[1])
-          assert lconrg.__version__ == sys.argv[2]
-          assert importlib.util.find_spec("streamlit") is None
-          assert importlib.util.find_spec("lconrg_app") is None
-          sample = root / "samples/desnz/2025/2030-portfolio/gas-ccgt__2030-central.json"
-          case = lconrg.load_case(sample)
-          api = lconrg.calculate_lcoe(case.plant, case.scenario, case.financial)
-          cli = json.loads(subprocess.check_output([
-              str(Path(sys.executable).with_name("lconrg")), "run", str(sample), "--json"
-          ]))
-          assert round(api.lcoe_gbp_per_mwh, 2) == 141.20
-          assert cli["Base"]["lcoe_gbp_per_mwh"] == api.lcoe_gbp_per_mwh
-          PY
+          "$smoke/python" -I "$project/.github/scripts/verify_wheel.py" "$project" "${RELEASE_TAG#v}"
       - run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/ dist/*
-
-  finalize:
-    name: Publish the prepared GitHub Release
-    needs: [verify, publish]
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Publish release notes after PyPI succeeds
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
-        run: gh release edit "$RELEASE_TAG" --draft=false

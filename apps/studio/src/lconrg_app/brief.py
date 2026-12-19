@@ -4,14 +4,23 @@ from html import escape
 from math import isclose
 from typing import Any
 
-import pandas as pd
+from pandas import DataFrame
 
-from lconrg import FinancialAssumptions, PlantSpec
+from lconrg import (
+    ComparisonMeasure,
+    FinancialAssumptions,
+    compare_results,
+    describe_finance,
+)
 
 from .focus_attribution import display_delta
 from .focus_metrics import _dispatch_cost
-from .snapshot import FOCUS_SCHEMA_VERSION, Snapshot, _compatible
-from .studio_finance import discount_label, inflation_label, valuation_label
+from .snapshot import (
+    FOCUS_SCHEMA_VERSION,
+    Snapshot,
+    recorded_evaluation,
+)
+from .studio_finance import format_discount, inflation_label, valuation_label
 
 _STYLE = """
 *{box-sizing:border-box}
@@ -90,36 +99,21 @@ def _assumption(value: int | float | dict[str, int | float], fmt: str) -> str:
 
 
 def _basis(line: dict[str, Any]) -> str:
-    fin = line["inputs"]["financial"]
-    if (dated := fin.get("dated")) is not None:
-        nominal = (
-            dated.get("inflation_actuals") is not None
-            or dated.get("inflation_forecast") is not None
-        )
-        basis = "Flat nominal" if nominal else f"Real {dated['reporting_price_date']}"
-        return f"{basis} GBP/net MWh · valuation date {dated['valuation_date']}"
-    if fin["inflation_rate"] is None:
-        if (year := fin.get("reporting_price_base_year")) is not None:
-            return f"Real {year} GBP/net MWh · discount base {fin['base_year']}"
-        if (
-            fin["price_basis"] == "real"
-            and fin["price_base_year"] is not None
-            and fin["discount_rate_basis"] == "real"
-            and set(fin["price_basis_overrides"].values()) <= {"real"}
-        ):
-            return (
-                f"Real {fin['price_base_year']} GBP/net MWh · "
-                f"discount base {fin['base_year']}"
-            )
-        return f"GBP/net MWh · inflation not applied · discount base {fin['base_year']}"
-    return f"Flat nominal GBP/net MWh · discount base {fin['base_year']}"
+    terms = describe_finance(*recorded_evaluation(line))
+    finance = line["inputs"]["financial"]
+    if terms.basis == "flat nominal":
+        label = "Flat nominal GBP/net MWh"
+    elif terms.basis == "inflation-linked":
+        label = f"Real {terms.reporting_period} GBP/net MWh"
+    else:
+        label = "GBP/net MWh · inflation not applied"
+    if finance.get("dated") is not None:
+        return f"{label} · valuation date {terms.valuation_date}"
+    return f"{label} · discount base {finance['base_year']}"
 
 
 def _discount(line: dict[str, Any]) -> str:
-    inputs = line["inputs"]
-    return discount_label(
-        PlantSpec(**inputs["plant"]), FinancialAssumptions(**inputs["financial"])
-    )
+    return format_discount(describe_finance(*recorded_evaluation(line)))
 
 
 def _comparison(active: dict[str, Any], pin: dict[str, Any] | None, mode: str) -> str:
@@ -243,12 +237,12 @@ def _ledger(active: dict[str, Any]) -> str:
     )
 
 
-def _dispatch_from_snapshot(case: dict[str, Any], year: int | None) -> float | None:
+def _dispatch_from_snapshot(
+    case: dict[str, Any], ledger: DataFrame, year: int | None
+) -> float | None:
     plant = case["inputs"]["plant"]
     start = plant["start_year"]
     years = range(start, start + plant["lifetime_years"])
-    frozen = case["result"]["ledger"]
-    ledger = pd.DataFrame(frozen["rows"], columns=frozen["columns"]).set_index("year")
     parts = _dispatch_cost(ledger, years, year)
     return sum(parts.values()) if parts else None
 
@@ -268,22 +262,25 @@ def frozen_cost_table(
     start = plant["start_year"]
     last = start + min(plant["lifetime_years"], 6) - 1
     period = f"{start}–{last} weighted average" if year is None else str(year)
-    basis_ok = _compatible(active, anchor)
+    working, baseline = recorded_evaluation(active), recorded_evaluation(anchor)
     rows = []
-    for measure, prefix, a, b in (
+    for measure, label, prefix, a, b in (
         (
+            ComparisonMeasure.LCOE,
             "Whole-life cost · LCOE",
             "MWh",
             active["result"]["lcoe"],
             anchor["result"]["lcoe"],
         ),
         (
+            ComparisonMeasure.SRMC,
             "Dispatch cost · SRMC",
             "MWh",
-            _dispatch_from_snapshot(active, year),
-            _dispatch_from_snapshot(anchor, year),
+            _dispatch_from_snapshot(active, working[1].annual_cashflows, year),
+            _dispatch_from_snapshot(anchor, baseline[1].annual_cashflows, year),
         ),
         (
+            ComparisonMeasure.FIXED_COST,
             "Annualised fixed cost",
             "kW/year",
             active["result"]["annualised_fixed_cost"],
@@ -291,12 +288,15 @@ def frozen_cost_table(
         ),
     ):
         delta = "Withheld"
-        if basis_ok and a is not None and b is not None:
+        decision = compare_results(
+            *working, *baseline, measure=measure, delivery_year=year
+        )
+        if decision.comparable and a is not None and b is not None:
             change = display_delta(a, b)
             delta = "Unchanged" if not change else f"{change:+,.2f} £/{prefix}"
         rows.append(
             (
-                measure,
+                label,
                 "Not available" if b is None else f"{_money(b)}/{prefix}",
                 "Not available" if a is None else f"{_money(a)}/{prefix}",
                 delta,
@@ -342,6 +342,15 @@ def render_brief(snapshot: Snapshot) -> str:
     """Build a private-to-the-browser HTML document without external resources."""
     data = snapshot.details()
     active = data["active"]
+    pin = data["comparator"]
+    comparison = data["comparison"]
+    if (
+        comparison == "comparable"
+        and not compare_results(
+            *recorded_evaluation(active), *recorded_evaluation(pin)
+        ).comparable
+    ):
+        comparison = "withheld"
     gas = active["inputs"]["scenario"]["fuel_price_gbp_per_mwh"]
     context = (
         (
@@ -360,7 +369,7 @@ def render_brief(snapshot: Snapshot) -> str:
 <section class="grid" aria-label="Decision metrics"><div class="card">
 <h2>Levelised cost</h2><p class="headline">{_money(active["result"]["lcoe"])}</p>
 <p>per net MWh · operating role: {_s(active["role"])}.</p>{_tariffs(active)}</div>
-{_comparison(active, data["comparator"], data["comparison"])}</section>
+{_comparison(active, data["comparator"], comparison)}</section>
 <p class="note" style="margin-top:.52rem">LCOE compares cost, not equivalent
 system services or operating roles.</p>
 {context}

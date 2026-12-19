@@ -31,6 +31,7 @@ def main() -> None:
     """Test real browser zoom, not CSS zoom, page scale, or only a small viewport."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", default="http://127.0.0.1:8502")
+    parser.add_argument("--executable", help="Optional compatible Chromium binary")
     parser.add_argument("--out", default="studio-qa-artifacts", type=Path)
     args = parser.parse_args()
     location = urlsplit(args.base_url)
@@ -44,6 +45,7 @@ def main() -> None:
         context = playwright.chromium.launch_persistent_context(
             str(root / "profile"),
             channel="chromium",
+            executable_path=args.executable,
             no_viewport=True,
             ignore_default_args=["--disable-extensions"],
             args=[

@@ -42,3 +42,50 @@ Studio and other integrations may use the exported ``Profile`` and
 
 .. autoclass:: lconrg.MarketProfile
    :members: apply
+
+Financial reporting and comparisons
+------------------------------------
+
+Pass each result with the exact effective case used to calculate it.
+The helpers read the ledger without recalculating the project.
+
+.. autofunction:: lconrg.describe_finance
+
+.. autoclass:: lconrg.FinanceDescription
+
+.. autofunction:: lconrg.annualised_fixed_cost_breakdown
+
+.. autoclass:: lconrg.AnnualisedFixedCostBreakdown
+
+.. autofunction:: lconrg.compare_results
+
+.. autoclass:: lconrg.ComparisonMeasure
+   :members:
+
+.. autoclass:: lconrg.ComparisonDecision
+
+For example, compare indexed quotes at a common reporting period::
+
+    from lconrg import ComparisonMeasure, compare_results
+
+    decision = compare_results(
+        case_a, result_a, case_b, result_b,
+        measure=ComparisonMeasure.INDEXED_TARIFF,
+    )
+    if not decision.comparable:
+        print(decision.reasons)
+
+A single measure fixes both units. Blocking reasons include
+``unknown_basis``, ``tariff_basis_mismatch``, ``reporting_period_mismatch``,
+``valuation_date_mismatch``, ``delivery_period_mismatch`` and
+``metric_unavailable``. Warnings distinguish ``discount_rate_difference``,
+``discount_basis_difference`` and ``discount_source_difference``. A rate
+difference does not reprice a case. Only describe a shared hurdle when
+both cases have opted in and the applied rate and basis agree.
+
+Flat nominal tariffs have no common price month requirement. Indexed
+tariffs and real costs require matching reporting periods. For SRMC the
+delivery year selects an actual operating interval. A different valuation
+date gives a warning for that undiscounted interval. With no delivery year,
+the discounted first six operating periods (or shorter lifetime) and
+valuation date must match. No generation means no SRMC comparison.

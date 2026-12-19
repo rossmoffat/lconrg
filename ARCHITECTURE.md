@@ -19,3 +19,24 @@ Library releases keep the existing version/tag check and PyPI Trusted
 Publishing workflow. App changes do not require a PyPI release. The
 [Studio rollout decision](https://github.com/rossmoffat/lconrg/issues/79)
 is separate from the workspace layout: Classic remains the default.
+
+## Calculation and presentation boundaries
+
+`calculate_lcoe` orchestrates a single evaluation. Market CSV loading applies
+metadata only to supplied columns. The private pricing module selects the
+hurdle and resolves price periods. The ledger module validates active inputs,
+builds annual quantities and applies monetary conversion and discounting.
+Calendar dates and CPI levels belong to `dated`. The tariff solver uses
+discounted generation and index weights from that same ledger.
+
+Callers pair a result with its effective case when calling `describe_finance`
+or `compare_results`. These functions never run the engine. A confirmed
+reporting basis permits comparisons across different source dates.
+`annualised_fixed_cost_breakdown` shares its discounted kW-year denominator
+with the headline. Studio presenters construct display data separately from
+widget callbacks, revisions and session state.
+
+A frozen Brief can be replayed strictly on the same engine or opened as a
+read-only historical record. Only an explicit draft import starts a new
+calculation from archived inputs. See [migration](docs/legacy-migration.md)
+and [Studio rollout](apps/studio/docs/rollout-review.md).

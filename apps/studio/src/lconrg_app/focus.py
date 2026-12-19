@@ -17,10 +17,9 @@ from .evaluation import (
 )
 from .focus_attribution import (
     CostAttribution,
-    MetricAttribution,
     cost_attribution,
 )
-from .focus_component import FOCUS_KEY, driver_payload, mount_focus, validated_edit
+from .focus_component import FOCUS_KEY, mount_focus, validated_edit
 from .focus_drafts import MAX_DRAFT_BYTES, FocusDraft, dump_draft, load_draft
 from .focus_evidence import render_evidence
 from .focus_examples import (
@@ -34,8 +33,14 @@ from .focus_examples import (
 from .focus_import import CaseSource, ImportCommit, render_intake
 from .focus_inputs import render_model_inputs
 from .focus_metrics import operating_years
+from .focus_presenters import (
+    FocusPayload,
+    comparison_rows,
+    focus_details,
+    movement_rows,
+)
 from .focus_profile_editor import Driver, render_profile_edits
-from .focus_readout import cost_payload, render_calculation
+from .focus_readout import render_calculation
 from .focus_refresh import (
     WORKSPACE_PARAM,
     forget_refresh_binding,
@@ -52,7 +57,12 @@ from .focus_sources import (
 from .portfolio import CaseKey, Portfolio, ScenarioId, TechnologyId
 from .revisions import Edit, Revision, Workspace, driver_values
 from .studio_context import StudioContext
-from .studio_finance import comparable, nominal_rate, price_basis
+from .studio_finance import (
+    comparable,
+    comparison_decision,
+    price_basis,
+    result_discount_label,
+)
 from .studio_style import load_style, masthead
 from .studio_terms import revision_label
 from .studio_theme import DEFAULT_THEME, StudioTheme, theme_controls
@@ -294,45 +304,18 @@ def _comparison(
             tech for tech in order if tech not in first
         ]
     cases = [_case_at(revision, CaseKey(tech, scenario)) for tech in order]
-    anchor = (
-        active
-        if isinstance(active, ValidCase) and price_basis(active) is not None
-        else next(
-            (
-                cell
-                for cell in cases
-                if isinstance(cell, ValidCase) and price_basis(cell)
-            ),
-            None,
-        )
-    )
-    rows = []
-    for cell in cases:
-        eligible = (
-            anchor is not None
-            and isinstance(cell, ValidCase)
-            and comparable(anchor, cell)
-        )
-        if eligible and isinstance(cell, ValidCase):
-            status = "Selected" if cell.key == active.key else "Comparable"
-            value = cell.result.lcoe_gbp_per_mwh
-        else:
-            value = None
-            status = (
-                "Not loaded"
-                if isinstance(cell, MissingCase)
-                else (
-                    "Invalid"
-                    if isinstance(cell, InvalidCase)
-                    else "Monetary basis not comparable"
-                )
-            )
-        rows.append((technologies[cell.key.technology_id], value, status))
-    return scenarios[scenario], rows
+    return scenarios[scenario], comparison_rows(active, cases, technologies)
 
 
-def _update(workspace: Workspace, notice: str, *, rerun: bool = True) -> None:
-    revision = workspace.current
+def _update(
+    workspace: Workspace,
+    notice: str,
+    *,
+    rerun: bool = True,
+    revision: Revision | None = None,
+) -> None:
+    if revision is None:
+        revision = workspace.current
     st.session_state.studio_working = revision
     st.session_state.studio_change = notice
     st.session_state.pop("studio_draft_download", None)
@@ -343,17 +326,14 @@ def _update(workspace: Workspace, notice: str, *, rerun: bool = True) -> None:
 def _apply(workspace: Workspace, edit: Edit, *, rerun: bool = True) -> None:
     previous = _working()
     applied = workspace.apply(edit)
+    current = workspace.current
     if not applied:
         draft = workspace.draft
         message = f"Edit not applied: {draft.error}" if draft else "Edit not applied."
     else:
-        changed = (
-            len(workspace.current.changed_keys)
-            if workspace.current.number != previous.number
-            else 0
-        )
+        changed = len(current.changed_keys) if current.number != previous.number else 0
         message = f"{changed} affected {'case' if changed == 1 else 'cases'}."
-    _update(workspace, message, rerun=rerun)
+    _update(workspace, message, rerun=rerun, revision=current)
 
 
 def _case_options(
@@ -407,35 +387,6 @@ def _undo(workspace: Workspace) -> None:
     _update(workspace, notice)
 
 
-def _metric_bridge(label: str, metric: MetricAttribution) -> list[str]:
-    headline = (
-        f"{label}: Baseline £{metric.baseline:,.2f} → "
-        f"Working £{metric.working:,.2f}/MWh."
-    )
-    drivers = [
-        f"{driver.label}: {driver.delta:+,.2f} £/MWh" for driver in metric.drivers
-    ]
-    return [
-        headline,
-        " · ".join([*drivers, f"Total vs baseline: {metric.delta:+,.2f} £/MWh"]),
-    ]
-
-
-def _movement_headline(metric: MetricAttribution) -> str:
-    if not metric.delta:
-        return "LCOE unchanged against the pricing baseline"
-    direction = "+" if metric.delta > 0 else "−"
-    headline = f"LCOE {direction}£{abs(metric.delta):,.2f}/MWh"
-    if metric.drivers:
-        primary = max(metric.drivers, key=lambda entry: abs(entry.delta))
-        if (
-            primary.delta * metric.delta > 0
-            and abs(primary.delta) > sum(abs(row.delta) for row in metric.drivers) / 2
-        ):
-            headline += f", mainly {primary.label.lower()}"
-    return headline
-
-
 def _movement(
     active: ValidCase, base: ValidCase, revision: int, anchor: int, year: int | None
 ) -> list[str]:
@@ -447,16 +398,7 @@ def _movement(
     else:
         bridge = cost_attribution(base, active, year)
         st.session_state.studio_attribution = (context, bridge)
-    if bridge is None or bridge.lcoe is None or not bridge.lcoe.drivers:
-        return []
-    rows = [_movement_headline(bridge.lcoe), *_metric_bridge("LCOE", bridge.lcoe)]
-    if bridge.srmc is not None and bridge.srmc.drivers:
-        rows += _metric_bridge("SRMC", bridge.srmc)
-    rows.append(
-        "Compared with the locked pricing baseline. Drivers are applied in order "
-        "(gas, carbon, load); interactions go to the later driver."
-    )
-    return rows
+    return movement_rows(bridge)
 
 
 def _apply_component_edit(
@@ -488,8 +430,8 @@ def _apply_component_edit(
             state.studio_widget_epoch,
             str(state.get("studio_technology")),
             str(state.get("studio_scenario")),
-            workspace.current.number,
-            workspace.pricing_baseline.number,
+            workspace.revision_number,
+            workspace.pricing_revision_number,
         ]
     ):
         state.studio_widget_error = "Case changed. Review the edit and retry."
@@ -582,13 +524,13 @@ def _widget_data(
     revision = _working()
     scenario, rows = _comparison(revision, active)
     key = active.key
-    data: dict[str, Any] = {
+    data: FocusPayload = {
         "context": [
             st.session_state.studio_widget_epoch,
             str(key.technology_id),
             str(key.scenario_id),
             revision.number,
-            workspace.pricing_baseline.number,
+            workspace.pricing_revision_number,
         ],
         "ack": st.session_state.studio_widget_ack,
         "scenario": scenario,
@@ -616,40 +558,23 @@ def _widget_data(
             if pair.scenario_id == key.scenario_id
             and pair.technology_id in st.session_state.studio_fuelled
         )
-        drivers = driver_payload(active, base, fuelled, _label)
-        driver = st.session_state.get("studio_active_driver")
-        if driver not in drivers:
-            driver = next(iter(drivers))
-        st.session_state.studio_active_driver = driver
-        basis = price_basis(active)
-        short_basis = (
-            "Nominal GBP"
-            if basis == "Flat nominal GBP per net MWh"
-            else basis.removesuffix(" per net MWh")
-            if basis
-            else "Price basis unconfirmed"
-        )
-        data.update(
-            price_basis=basis,
-            price_basis_short=short_basis,
-            movement=_movement(
-                active, base, revision.number, workspace.pricing_baseline.number, year
+        details = focus_details(
+            active,
+            base,
+            pin[0] if pin else None,
+            _label,
+            fuelled,
+            year,
+            st.session_state.get("studio_active_driver"),
+            _movement(
+                active, base, revision.number, workspace.pricing_revision_number, year
             ),
-            year=year,
-            years=list(years),
-            drivers=drivers,
-            driver=driver,
-            quotes=cost_payload(
-                active,
-                base,
-                pin[0] if pin else None,
-                _label,
-                year,
-                known_unfuelled=st.session_state.studio_example
-                and key.technology_id == WIND,
-            ),
+            known_unfuelled=st.session_state.studio_example
+            and key.technology_id == WIND,
         )
-    return data
+        st.session_state.studio_active_driver = details["driver"]
+        data.update(details)
+    return dict(data)
 
 
 def _context(active: ValidCase) -> None:
@@ -664,15 +589,13 @@ def _context(active: ValidCase) -> None:
     )
     end_year = plant.start_year + plant.lifetime_years - 1
     metadata = active.result.pricing_metadata
-    rate_basis = ""
     discount_base = str(finance.base_year)
     if metadata is not None and metadata.valuation_date is not None:
-        rate_basis = f"{metadata.discount_rate_basis} "
         discount_base = metadata.valuation_date
     st.caption(
         f"{plant.capacity_mw:,.0f} MW net · {plant.efficiency:.1%} HHV · "
         f"{load_label} load · {plant.start_year}–{end_year} · "
-        f"{nominal_rate(active):.2%} {rate_basis}discount rate · "
+        f"Discount rate {result_discount_label(active)} · "
         f"discount base {discount_base} "
         f"· {price_basis(active) or 'Monetary basis unconfirmed'}."
     )
@@ -768,13 +691,21 @@ def _show_focus(workspace: Workspace) -> None:
     if caption := _pin_caption(pin):
         with st.expander("Comparison benchmark"):
             st.caption(caption)
-            if (
-                isinstance(active, ValidCase)
-                and pin
-                and comparable(active, pin[0])
-                and abs(nominal_rate(active) - nominal_rate(pin[0])) > 1e-10
-            ):
-                st.caption("Discount rates differ. Financing affects the comparison.")
+            if isinstance(active, ValidCase) and pin:
+                decision = comparison_decision(active, pin[0])
+                if decision.common_hurdle:
+                    st.caption("Common-rate benchmark with matching portfolio hurdles.")
+                if (
+                    decision.comparable
+                    and "discount_rate_difference" in decision.warnings
+                ):
+                    st.caption(
+                        "Discount rates differ. Financing affects the comparison."
+                    )
+                elif decision.comparable and decision.warnings:
+                    st.caption(
+                        "Discount assumptions differ. Financing affects the comparison."
+                    )
 
 
 def _show_matrix(workspace: Workspace) -> None:

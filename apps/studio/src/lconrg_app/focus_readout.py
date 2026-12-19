@@ -1,17 +1,31 @@
 """Native Streamlit readout and evidence for the three Focus costs."""
 
 from collections.abc import Callable
-from typing import Any
+from typing import TypedDict
 
 import streamlit as st
 
-from lconrg import COST_LABELS
+from lconrg import COST_LABELS, ComparisonMeasure
 
 from .evaluation import ValidCase
 from .focus_attribution import display_delta, pricing_comparable
 from .focus_metrics import focus_metrics
 from .portfolio import CaseKey
 from .studio_finance import comparable
+
+
+class CostQuote(TypedDict):
+    """One cost card and its expanded evidence."""
+
+    label: str
+    value: float | None
+    delta: float | None
+    unit: str
+    context: str
+    fold: str
+    basis: str
+    parts: list[tuple[str, float]]
+    note: str
 
 
 def _inapplicable_costs(active: ValidCase, known_unfuelled: bool) -> set[str]:
@@ -36,12 +50,14 @@ def cost_payload(
     year: int | None,
     *,
     known_unfuelled: bool = False,
-) -> list[dict[str, Any]]:
+) -> list[CostQuote]:
     """Prepare the three readouts from a single Python ledger."""
     omitted = _inapplicable_costs(active, known_unfuelled)
     omitted_labels = {COST_LABELS[cost] for cost in omitted}
     current, baseline = focus_metrics(active, year), focus_metrics(pricing, year)
     basis_ok = pricing_comparable(pricing, active)
+    srmc_ok = pricing_comparable(pricing, active, ComparisonMeasure.SRMC, year)
+    fixed_ok = pricing_comparable(pricing, active, ComparisonMeasure.FIXED_COST)
     peer_note = ""
     if peer is not None:
         if comparable(active, peer):
@@ -73,7 +89,7 @@ def cost_payload(
         _quote(
             "Dispatch cost · SRMC",
             current.srmc,
-            baseline.srmc if basis_ok else None,
+            baseline.srmc if srmc_ok else None,
             "£/MWh",
             "",
             "SRMC breakdown",
@@ -93,7 +109,7 @@ def cost_payload(
         _quote(
             "Annualised fixed cost",
             current.fixed,
-            baseline.fixed if basis_ok else None,
+            baseline.fixed if fixed_ok else None,
             "£/kW/year",
             "Per installed kW",
             "Annualised fixed cost breakdown",
@@ -115,13 +131,13 @@ def _quote(
     basis: str,
     parts: dict[str, float],
     note: str,
-) -> dict[str, Any]:
+) -> CostQuote:
     delta = (
         display_delta(value, baseline)
         if value is not None and baseline is not None
         else None
     )
-    return dict(
+    return CostQuote(
         label=label,
         value=value,
         delta=delta,
@@ -143,6 +159,8 @@ def render_calculation(active: ValidCase, pricing: ValidCase) -> None:
             f"**{current.pv_net_mwh:,.2f} MWh** discounted net generation = "
             f"**£{current.lcoe:,.2f}/MWh**."
         )
+        if not pricing_comparable(pricing, active):
+            return
         st.caption(
             f"Pricing baseline → working: £{baseline.pv_cost / 1e9:,.3f}bn → "
             f"£{current.pv_cost / 1e9:,.3f}bn; {baseline.pv_net_mwh / 1e6:,.3f} → "

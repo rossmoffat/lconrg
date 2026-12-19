@@ -237,3 +237,20 @@ def test_boolean_edits_are_not_treated_as_numbers():
     assert workspace.current.number == 0
     assert workspace.apply(LoadEdit(ACTIVE, 1.0))
     assert _inputs(workspace.current).scenario.load_factor == 1.0
+
+
+def test_widget_identity_checks_do_not_copy_ledgers(monkeypatch):
+    workspace = Workspace(_book(), fuelled_technologies=FUELLED)
+    assert workspace.apply(GasEdit(REF, 1.25))
+    workspace.rebase()
+    assert workspace.apply(GasEdit(REF, 1.5))
+    working = workspace.current.number
+    pricing = workspace.pricing_baseline.number
+    assert pricing != working
+
+    def unexpected_copy(*args):
+        pytest.fail("Reading the revision number should not copy the portfolio")
+
+    monkeypatch.setattr(revisions, "deepcopy", unexpected_copy)
+    assert workspace.revision_number == working
+    assert workspace.pricing_revision_number == pricing
