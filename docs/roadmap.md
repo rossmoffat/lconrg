@@ -28,3 +28,5 @@ evidence in docs/validation as decisions are made.
 
 M0 records the existing [ledger and pricing conventions](ledger-conventions.rst)
 and their regression coverage in [#138](https://github.com/rossmoffat/lconrg/issues/138).
+The [versioned project format](architecture/project-case.rst) and dated annual
+adapter are tracked in [#139](https://github.com/rossmoffat/lconrg/issues/139).

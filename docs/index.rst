@@ -8,6 +8,7 @@ The LCONRG Project
    usage
    methodology
    ledger-conventions
+   architecture/project-case
    reference
    license
 
