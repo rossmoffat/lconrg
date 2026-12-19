@@ -56,3 +56,7 @@ and Irish infrastructure costs and USD flows against independently derived total
 [Project returns and payback](reference.rst#project-returns-and-payback) for
 [#150](https://github.com/rossmoffat/lconrg/issues/150) document periodic and
 dated IRR diagnostics, observed recovery and levelised margin.
+
+[Annual project break-even tariffs](reference.rst#annual-project-break-even-tariffs) for
+[#151](https://github.com/rossmoffat/lconrg/issues/151) offset non-energy receipts
+and reconcile both flat and index-linked prices to zero NPV.
