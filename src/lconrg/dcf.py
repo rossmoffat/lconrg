@@ -436,6 +436,15 @@ def calculate_dcf_break_even_capacity_rates(
     >>> abs(calculate_dcf(repriced).npv) < 1e-10
     True
     """
+    return _calculate_capacity_rates(project, billed_capacity_kw, index_multiplier)
+
+
+def _calculate_capacity_rates(
+    project: DCFProject,
+    billed_capacity_kw: YearMapping | pd.Series,
+    index_multiplier: Profile = 1.0,
+    shared_ledger: pd.DataFrame | None = None,
+) -> DCFBreakEvenCapacityRates:
     capacity = _dated_values(billed_capacity_kw, "Billed capacity in kW")
     if any(kw < 0 for kw in capacity.values()):
         raise ValueError("Billed capacity must be nonnegative.")
@@ -453,7 +462,7 @@ def calculate_dcf_break_even_capacity_rates(
     revenue = dict.fromkeys(capacity, 0.0)
     revenue.update(_dated_values(project.revenue, "Revenue"))
     project = replace(project, revenue=revenue)
-    result = calculate_dcf(project)
+    result = _calculate_dcf(project, shared_ledger)
     discount = result.annual_cashflows.loc[years, "discount_factor"].to_numpy()
     billed_kw = pd.Series(capacity, dtype=float).reindex(years).to_numpy()
     factors = multipliers.to_numpy()
@@ -477,10 +486,24 @@ def calculate_dcf_break_even_capacity_rates(
         factors[eligible],
         "capacity rate",
     )
-    for receipts in (flat_receipts, indexed_receipts):
-        _check_break_even_repricing(
-            project, revenue, years[eligible], receipts, result.npv, "capacity rate"
-        )
+    _check_break_even_repricing(
+        project,
+        revenue,
+        years[eligible],
+        flat_receipts,
+        result.npv,
+        "capacity rate",
+        shared_ledger,
+    )
+    _check_break_even_repricing(
+        project,
+        revenue,
+        years[eligible],
+        indexed_receipts,
+        result.npv,
+        "capacity rate",
+        shared_ledger,
+    )
     return DCFBreakEvenCapacityRates(
         result.currency,
         flat_rate,
@@ -498,6 +521,7 @@ def _check_break_even_repricing(
     receipts: np.ndarray,
     baseline_npv: float,
     label: str,
+    shared_ledger: pd.DataFrame | None = None,
 ) -> None:
     if baseline_npv == 0:
         return
@@ -509,13 +533,20 @@ def _check_break_even_repricing(
         if combined_revenue[year] == existing:
             raise ValueError(range_error)
     try:
-        repriced = calculate_dcf(replace(project, revenue=combined_revenue))
+        repriced = _calculate_dcf(
+            replace(project, revenue=combined_revenue), shared_ledger
+        )
     except ValueError as exc:
         raise ValueError(range_error) from exc
+    _validate_repriced_npv(repriced.npv, baseline_npv, range_error)
+
+
+def _validate_repriced_npv(npv: float, baseline_npv: float, range_error: str) -> None:
     # Allow cancellation noise in large gross cash flows with a small net PV,
     # while bounding the error relative to even a very small amount being priced.
-    relative_tolerance = max(1e-12, min(1e-4, 1e-7 / abs(baseline_npv)))
-    if abs(repriced.npv / baseline_npv) > relative_tolerance:
+    scale = abs(baseline_npv)
+    tolerance = max(1e-12, min(1e-4, 1e-7 / scale)) * scale if scale else 0.0
+    if abs(npv) > tolerance:
         raise ValueError(range_error)
 
 

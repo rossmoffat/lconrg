@@ -42,6 +42,7 @@ from .dcf import (
 )
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
 from .market import MarketProfile, load_market_profile
+from .measures import CapacityQuote, ProjectMeasure, calculate_measure
 from .metered import (
     IntervalSettlement,
     MeteredInterval,
@@ -96,6 +97,9 @@ __all__ = [
     "PortfolioResult",
     "SharedAnnualCosts",
     "calculate_portfolio",
+    "CapacityQuote",
+    "ProjectMeasure",
+    "calculate_measure",
     "load_portfolio",
     "ComparisonDecision",
     "ComparisonMeasure",
