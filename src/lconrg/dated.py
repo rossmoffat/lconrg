@@ -274,7 +274,33 @@ def _extend_inflation_levels(
 
 @dataclass(frozen=True)
 class InflationAuditRow:
-    """Effective CPI conversion for one group of nonzero annual costs."""
+    """Effective CPI conversion for nonzero costs sharing a price base.
+
+    Attributes
+    ----------
+    period_start, payment_date : str
+        Financial period start and end (YYYY-MM-DD). The period end is the
+        payment date used for this calculation.
+    price_basis : {'real', 'nominal'}
+        Basis of the grouped input cost lines.
+    price_base_month : str or None
+        Input purchasing-power month (YYYY-MM), or None for nominal costs.
+    payment_month : str
+        Month containing the payment date (YYYY-MM).
+    base_cpi, payment_cpi : float or None
+        CPI levels at the price base and payment months when indexed.
+    base_cpi_source, payment_cpi_source : str or None
+        Provenance of each level: ``actual``, ``forecast`` or
+        ``forecast_anchor``. None means no CPI level was used.
+    applied_multiplier : float
+        Payment CPI divided by base CPI for an indexed row, otherwise one.
+    treatment : str
+        One of ``indexed``, ``nominal_no_uplift`` or ``no_cpi_required``.
+    cost_lines : tuple of str
+        Cost column names in the LCOE ledger to which this row applies.
+    actuals_vintage : str or None
+        CPI snapshot vintage, if available and used.
+    """
 
     period_start: str
     payment_date: str

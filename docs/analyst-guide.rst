@@ -111,6 +111,60 @@ Keep GBP and EUR NPVs separate unless you translate them on an explicit
 common valuation basis. Standalone DCF expects already translated cash.
 See :doc:`architecture/dated-fx` for a separate workflow using dated FX.
 
+.. _analyst-plant-ledger:
+
+Check the plant ledger
+----------------------
+
+Open a Python session with the released v2026.12.19.1 package. This command
+creates an isolated environment and needs no repository checkout.
+
+.. code-block:: console
+
+   uv run --no-project --with 'lconrg-uk==2026.12.19.1' --python 3.12 python
+
+Start with the one-year example in :func:`lconrg.calculate_lcoe`. At 1 MW,
+100 hours, default full availability and 50% load, the plant generates
+50 net MWh. At 50% efficiency it uses 100 MWh of fuel. Fuel at £20/MWh
+and £2,000 of capital give £4,000 of cost in the valuation year, when the
+discount factor is one. LCOE is £80/net MWh. In the same Python session,
+reduce availability to 80% and raise load to 62.5% of the available hours.
+This keeps the generation and all costs in this example the same.
+
+.. code-block:: python
+
+   from dataclasses import replace
+
+   result = calculate_lcoe(
+       replace(plant, availability=0.8),
+       replace(scenario, load_factor=0.625),
+       finance,
+   )
+   ledger = result.annual_cashflows
+   assert ledger.loc[2030, "generation_mwh"] == 50
+   assert ledger.loc[2030, "total_cost_gbp"] == 4_000
+   assert result.lcoe_gbp_per_mwh == 80
+
+To reconcile lifetime LCOE in Excel, sum ``discounted_cost_gbp`` and
+``discounted_generation_mwh`` over the whole ledger for a single case,
+then divide the two totals. Keep construction, idle and post-operation
+rows in the sums. The ``--csv`` export described in :doc:`cli-and-json`
+contains the annual LCOE column alongside the ledger. A blank annual LCOE
+cell means no generation for that row. Zero is a valid calculated result.
+The CLI's separate ``--dcf-csv`` export contains project cash flows for
+NPV. For a wholly idle plant, use :func:`lconrg.calculate_annual_cashflows`
+when you need the cost ledger without an LCOE.
+
+Use the :class:`lconrg.FinancialAssumptions` definition to choose annual
+or dated valuation. Dated cases assign costs to each financial period end
+and discount from the exact valuation date using actual days divided by
+365.25. A 31 March year end labels the period ending in March, so the
+period labelled 2030 starts on 1 April 2029. The first operating stub
+prorates output and operating costs. Scheduled capital and lifecycle cash
+flows keep their full amounts. See the
+:ref:`dated input setup and tariff labels <analyst-dated-setup>` for a
+worked financial block, index inputs and the inflation-audit export.
+
 .. _annual-sample-arithmetic:
 
 Check the annual sample by hand

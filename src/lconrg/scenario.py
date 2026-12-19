@@ -88,9 +88,11 @@ class PlantSpec:
         Net electrical MWh per MWh of fuel on a higher heating value (HHV)
         basis, above zero and at most one. Enter 55% as 0.55.
     start_year : int
-        First operating calendar year.
+        First operating calendar year. In dated mode it labels the year
+        in which the first financial period ends.
     lifetime_years : int
-        Positive number of operating years, including the start year.
+        Positive whole number of operating periods, including the first
+        period even when it is a stub.
     availability : float, mapping or pandas.Series, optional
         Fraction of each year's hours when the plant is available, from zero
         to one. Defaults to 1. The scenario load factor applies only to those
@@ -126,13 +128,31 @@ class PlantSpec:
         Nonnegative residual values in GBP by year. Enter a positive amount
         for a credit; the ledger records it with a negative cost sign.
 
-    price_basis, price_base_year : str or int, optional
-        Defaults for monetary inputs entered on this plant. Use the shared
-        reporting price year to opt in to source-specific pricing.
+    price_basis : {'real', 'nominal'} or None, optional
+        Plant-wide price basis. Defaults to None, which inherits finance
+        settings. Applies to plant costs only. Scenario fuel, carbon and
+        storage prices retain their own settings.
+    price_base_year : int or None, optional
+        Plant-wide purchasing-power year for real plant costs. Defaults to
+        None. In a dated case a year-only base means December of that year.
     price_basis_overrides, price_base_year_overrides : mapping, optional
-        Plant cost input names mapped to their own basis or base year.
-    discount_rate, discount_rate_basis : float or str, optional
-        Plant hurdle and its real/nominal convention. Supply both together.
+        Plant cost input names mapped to their own basis or year. Defaults to
+        empty mappings. Precedence is field override, plant-wide default,
+        then the financial settings for that input.
+    price_base_date : str or None, optional
+        Default purchasing-power month (YYYY-MM) for real plant costs in
+        dated mode. Defaults to None. A field-specific year takes precedence
+        over this plant-wide month.
+    price_base_date_overrides : mapping, optional
+        Plant cost input names mapped to purchasing-power months (YYYY-MM)
+        in dated mode. Defaults to empty. An explicit month for a field
+        takes precedence over a year for the same field.
+    discount_rate : float or None, optional
+        Plant hurdle as an annual fraction greater than -1. Defaults to None.
+    discount_rate_basis : {'real', 'nominal'} or None, optional
+        Basis of the plant hurdle. Defaults to None. Supply the rate and
+        basis together. Finance settings take precedence when
+        ``use_common_discount_rate`` is true.
 
     Notes
     -----
@@ -140,6 +160,9 @@ class PlantSpec:
     availability and O&M profiles. Capital and lifecycle mappings can be
     sparse and include years before, during or after operations. Missing
     schedule entries mean zero for that year, not missing operating data.
+    The ledger spans the operating periods and scheduled costs. Its maximum
+    span is 1,000 annual rows, including gaps. For plant-specific price
+    overrides use source-aware or dated :class:`FinancialAssumptions`.
     """
 
     capacity_mw: float
@@ -186,7 +209,9 @@ class Scenario:
         Defaults to zero.
     hours_in_year : float, mapping or pandas.Series, optional
         Positive hours in each operating year. The default is 8760 hours
-        every year; supply a dated profile if year lengths differ.
+        every year, including leap years. Supply an explicit annual profile
+        when year lengths differ. Dated mode prorates a first stub from
+        the supplied full-period hours.
 
     Notes
     -----
@@ -198,6 +223,9 @@ class Scenario:
     and extra years are outside the plant's modelled operating span. A
     longer shared market forecast can be trimmed with
     :func:`lconrg.load_market_profile` instead.
+    If a load factor is already expressed as a fraction of all hours and
+    incorporates outages, use availability 1 to avoid counting outages
+    twice. Zero availability or load gives zero generation for the period.
 
     Examples
     --------
@@ -251,27 +279,27 @@ class FinancialAssumptions:
     Parameters
     ----------
     base_year : int
-        Calendar year to whose start costs and generation are discounted.
-        Earlier years are compounded forward. This is independent of the
-        price base year.
+        Valuation year for the annual model. Its factor is one and earlier
+        costs and generation compound forward to that year. For dated
+        inputs, the exact valuation date must fall in this calendar year.
     discount_rate : float
         Annual rate as a fraction (0.08 for 8%), greater than -1. The rate
         is interpreted as real or nominal when inflation handling is enabled.
     inflation_rate : float or None, optional
         Annual inflation as a fraction (0.02 for 2%), greater than -1.
-        None (the default) leaves monetary inputs as supplied and uses the
-        supplied discount rate without conversion. A numeric rate, including
-        zero, enables inflation handling and requires a price base year.
+        None (the default) disables the annual inflation conversion.
+        In an undated case a numeric rate, including zero, enables it.
+        Use the inflation settings in ``dated`` for dated calculations.
     price_base_year : int or None, optional
-        Calendar year whose purchasing power is used for real inputs, not
-        the discounting date. Required whenever inflation handling is
-        enabled; otherwise unused.
+        Default purchasing-power year of real inputs. Defaults to None.
+        Required for the legacy annual inflation path. In source-aware
+        cases a real cost that contributes to the ledger needs a default
+        or its own price year or month. The valuation year is independent.
     price_basis : {'real', 'nominal'}, optional
-        Default basis for monetary inputs when inflation handling is enabled.
-        Defaults to 'real'. Real inputs are escalated once from the price
-        base year to the cashflow year, whether a scalar or annual profile.
-        Nominal inputs already reflect the cashflow year's prices and are
-        not escalated.
+        Default basis for monetary inputs when using inflation or
+        source-aware pricing. Defaults to 'real'. With inflation, real
+        costs are escalated once from their price base to their payment
+        period. Nominal inputs are already in payment-period money.
     price_basis_overrides : mapping, optional
         Input names mapped to 'real' or 'nominal' to override the default.
         Supported keys are ``capital_cost_gbp``, ``fixed_opex_gbp``,
@@ -291,16 +319,29 @@ class FinancialAssumptions:
         the required common purchasing-power year of contributing costs.
         A flat nominal result has no single output price year.
     price_base_year_overrides : mapping, optional
-        Per-input base years, including real market price bases from CSV.
+        Per-input integer base years in source-aware mode. Defaults to
+        empty. An explicit price month takes precedence in dated mode.
+    dated : mapping or None, optional
+        Defaults to None for annual valuation. To use dated valuation,
+        supply ``valuation_date`` (YYYY-MM-DD) and ``reporting_price_date``
+        (YYYY-MM). Optional keys are ``year_end`` (MM-DD, default 12-31),
+        ``first_operating_date`` (YYYY-MM-DD within the first operating
+        period), ``inflation_actuals`` and ``inflation_forecast``. See
+        :ref:`analyst-plant-ledger` for timing and the dated workflow.
+    price_base_date_overrides : mapping, optional
+        Cost input names mapped to real purchasing-power months (YYYY-MM).
+        Defaults to empty. Requires ``dated``. Plant price settings apply
+        to their own cost lines.
     use_common_discount_rate : bool, optional
-        Use the shared hurdle and convention instead of a plant's hurdle.
+        Default False applies a plant hurdle and basis when both are
+        supplied. Set True to apply this financial hurdle and basis.
 
     Notes
     -----
     With inflation enabled, lifetime LCOE is the constant nominal price in
-    GBP per net MWh which, if paid on all generation, has a discounted
-    revenue equal to discounted lifecycle cost. It is not a real tariff
-    expressed in price-base-year pounds.
+    GBP per net MWh that recovers discounted lifecycle costs. For a
+    source-aware case without inflation, use a real hurdle and express all
+    contributing costs in the common real reporting year or month.
     """
 
     base_year: int
@@ -319,10 +360,48 @@ class FinancialAssumptions:
 
 @dataclass(frozen=True)
 class PricingMetadata:
-    """Effective annual valuation assumptions for a source-aware case.
+    """Resolved price and hurdle conventions for source-aware LCOE.
 
-    Input prices retain their own bases. The reporting year is separate
-    from the valuation year and does not relabel a flat nominal result.
+    Attributes
+    ----------
+    valuation_year : int
+        Annual discount base year or the year containing the valuation date.
+    reporting_price_base_year : int
+        Common real reporting year, or the year of the reporting price
+        month. A flat nominal tariff has no single purchasing-power year.
+    tariff_basis : {'flat nominal', 'inflation-linked'}
+        Convention of the headline LCOE. An inflation-linked heading in
+        a case without an index describes a real result in one price base.
+    applied_discount_rate : float
+        Effective annual hurdle fraction. For undated inflated cases this
+        is the nominal rate after conversion. Dated cases show the selected
+        hurdle in its stated basis. The ledger gives each period's factor.
+    discount_rate_basis : {'real', 'nominal'}
+        Basis of the reported hurdle.
+    discount_rate_source : {'plant', 'portfolio'}
+        Whether the hurdle came from the plant or from the shared
+        ``FinancialAssumptions``, including for a single-plant calculation.
+    input_price_bases : mapping
+        Resolved real or nominal basis by monetary input name.
+    input_price_base_years : mapping
+        Resolved purchasing-power year by input. Nominal prices and real
+        inputs without a resolved year have None entries.
+    valuation_date : str or None
+        Exact dated valuation date (YYYY-MM-DD).
+    reporting_price_date : str or None
+        Dated reporting price month (YYYY-MM).
+    year_end : str or None
+        Dated financial year-end rule (MM-DD).
+    input_price_base_dates : mapping or None
+        Dated purchasing-power months by input. Entries without a resolved
+        month are None.
+    inflation_actuals_vintage : str or None
+        Vintage label of the supplied monthly CPI snapshot, if recorded.
+    last_actual_month : str or None
+        Last month (YYYY-MM) in that snapshot, if supplied.
+    inflation_forecast : object or None
+        Supplied annual inflation fraction or year-to-fraction mapping for
+        a dated case, if supplied.
     """
 
     valuation_year: int
@@ -345,7 +424,27 @@ class PricingMetadata:
 
 @dataclass(frozen=True)
 class BreakEvenTariffs:
-    """Two revenue conventions solved against one present value of costs."""
+    """Two energy tariffs solved against the same nominal cost ledger.
+
+    Attributes
+    ----------
+    flat_nominal_gbp_per_mwh : float
+        Fixed payment in GBP per net MWh in every period. Equals the
+        headline ``LCOEResult.lcoe_gbp_per_mwh`` in this case.
+    inflation_linked_gbp_per_mwh : float
+        Starting payment in GBP per net MWh at the reporting price year
+        or month. Each settlement applies its index ratio to this quote.
+    reporting_price_date : str
+        Quote reference year (YYYY) or dated reference month (YYYY-MM).
+    discounted_cost_gbp : float
+        Present value of signed lifecycle costs in GBP.
+    flat_revenue_weight_mwh : float
+        Sum of net MWh weighted by the ledger discount factor.
+    indexed_revenue_weight_mwh : float
+        Sum of net MWh weighted by the ledger discount factor and the
+        reporting-to-payment index ratio. Multiplying either tariff by
+        its own weight recovers the same discounted cost.
+    """
 
     flat_nominal_gbp_per_mwh: float
     inflation_linked_gbp_per_mwh: float
@@ -370,19 +469,30 @@ class LCOEResult:
         net generation, in GBP per net MWh. The signed components sum to
         lifetime LCOE, subject to floating-point rounding.
     annual_cashflows : pandas.DataFrame
-        Ledger indexed by integer calendar year, including operating years
-        and any earlier or later scheduled costs. Cost columns use GBP,
-        capacity uses net MW, and generation uses net MWh. Separate
-        columns report discount factors, discounted costs and generation.
+        Ledger indexed by integer year, including operating years and any
+        earlier or later scheduled costs. Dated rows use the financial
+        period end year. Cost columns use GBP, capacity uses net MW and
+        generation uses net MWh. Use the discounted columns to reconcile
+        lifetime LCOE. A residual credit reduces total cost.
     annual_lcoe_gbp_per_mwh : pandas.Series
         Annual cost in GBP per net MWh after allocation of capital and
-        costs in zero-generation years. Has the same integer year index
-        as the ledger. NaN means no generation that year, not zero cost.
+        costs in zero-generation years. Has the same year index as the
+        ledger. A no-generation year has NaN. A producing year with no
+        allocated net cost can have a calculated zero.
     annualised_fixed_cost_gbp_per_kw_year : float
         Discounted capital and fixed O&M divided by discounted rated net
         capacity-years, in GBP per net kW-year. Excludes major maintenance,
         decommissioning, residual value, variable O&M, fuel, carbon and
         CO2 transport and storage.
+    pricing_metadata : PricingMetadata or None
+        Source-aware or dated pricing provenance. None means no explicit
+        source-aware reporting convention was configured.
+    tariffs : BreakEvenTariffs or None
+        Flat nominal and indexed quotes for a source-aware case with an
+        inflation path. None means a tariff pair was not calculated.
+    inflation_audit : tuple of InflationAuditRow
+        Opt-in dated audit records for nonzero costs. An empty tuple
+        indicates no audit rows, including when the audit was not requested.
     """
 
     lcoe_gbp_per_mwh: float
@@ -417,14 +527,26 @@ def calculate_annual_cashflows(
 ) -> pd.DataFrame:
     """Build the annual GBP cost and net generation ledger.
 
-    Accepts the same annual and dated inputs as :func:`calculate_lcoe`
-    and returns the same ledger columns, including undiscounted and
-    discounted costs and generation. Rows include operating years and
-    any earlier or later scheduled costs. A positive residual value
-    input appears as a negative cost.
+    Parameters
+    ----------
+    plant : PlantSpec
+        Capacity, operating window and cost schedules.
+    scenario : Scenario
+        Operating assumptions for the plant's operating years.
+    financial : FinancialAssumptions
+        Price and valuation conventions.
 
-    Zero lifetime generation is valid. The ledger requires valid inputs
-    and finite numeric amounts.
+    Returns
+    -------
+    pandas.DataFrame
+        Year-indexed ledger with the same cost and generation columns as
+        :attr:`LCOEResult.annual_cashflows`. Zero lifetime generation is valid.
+
+    Raises
+    ------
+    ValueError
+        If inputs or pricing conventions are invalid or the numeric
+        ledger contains nonfinite values.
     """
     from ._ledger import _build_ledger
     from ._pricing import resolve_pricing
@@ -463,7 +585,8 @@ def calculate_lcoe(
     -------
     LCOEResult
         Lifetime LCOE, signed cost breakdown, annual cashflows, annual LCOE
-        and annualised capital plus fixed O&M.
+        and annualised capital plus fixed O&M, with optional pricing,
+        tariff and audit details as applicable.
 
     Raises
     ------
@@ -474,11 +597,11 @@ def calculate_lcoe(
 
     Notes
     -----
-    Discount costs and production to the start of the discount base year;
-    earlier years are compounded forward. For annual LCOE, capital and the
-    net non-capital costs of zero-generation years are allocated to
-    producing years in proportion to their discounted generation. Annual
-    LCOE is undefined in years with no generation. Use
+    Annual mode discounts costs and production to the discount base year.
+    Dated mode uses period ends and the exact valuation date. For annual
+    LCOE, capital and net non-capital costs of zero-generation years are
+    allocated to producing years in proportion to their discounted generation.
+    Annual LCOE is undefined in years with no generation. Use
     :func:`calculate_annual_cashflows` for a ledger without LCOE metrics.
 
     Examples
