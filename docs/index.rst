@@ -13,6 +13,7 @@ The LCONRG Project
    architecture/dated-fx
    architecture/currency-curves
    architecture/cash-reconciliation
+   architecture/calculation-replay
    reference
    license
 

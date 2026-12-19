@@ -27,7 +27,8 @@ from ._serialization import (
 from .case import Case, load_case
 from .comparison import ComparisonDecision, compare_results
 from .dated import ONS_CPI_URL, ons_cpi_snapshot
-from .portfolio import PortfolioResult, calculate_portfolio
+from .portfolio import PortfolioEntry, PortfolioResult, calculate_portfolio
+from .replay import capture_replay, load_replay
 from .reporting import FinanceDescription, describe_finance
 from .scenario import (
     COST_LABELS,
@@ -311,12 +312,15 @@ def _publish_exports(
                 temporary.unlink(missing_ok=True)
 
 
-def _validate_export_paths(targets: list[Path]) -> None:
+def _validate_export_paths(targets: list[Path], *, replay_snapshot: bool) -> None:
     try:
         if len({p.resolve() for p in targets}) != len(targets):
-            raise click.ClickException(
-                "Use distinct cashflow and inflation audit paths."
+            message = (
+                "Use distinct paths for the replay manifest and CSV exports."
+                if replay_snapshot
+                else "Use distinct cashflow and inflation audit paths."
             )
+            raise click.ClickException(message)
         for path in targets:
             if not path.parent.is_dir():
                 raise click.ClickException(f"Missing output directory: {path.parent}")
@@ -329,14 +333,26 @@ def _validate_export_paths(targets: list[Path]) -> None:
 
 
 def _exports(
-    csv_path: Path | None, audit_path: Path | None
+    csv_path: Path | None,
+    audit_path: Path | None,
+    snapshot: tuple[Path, str] | None = None,
 ) -> dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]]:
+    targets = [path for path in (csv_path, audit_path) if path is not None]
+    if snapshot is not None:
+        targets.append(snapshot[0])
+    _validate_export_paths(targets, replay_snapshot=snapshot is not None)
     exports: dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]] = {}
     if csv_path is not None:
         exports[csv_path] = write_cashflows
     if audit_path is not None:
         exports[audit_path] = write_inflation_audit
-    _validate_export_paths([p for p in (csv_path, audit_path) if p is not None])
+    if snapshot is not None:
+        path, manifest = snapshot
+
+        def write_manifest(output: IO[str], _results: dict[str, LCOEResult]) -> None:
+            output.write(manifest)
+
+        exports[path] = write_manifest
     return exports
 
 
@@ -347,8 +363,10 @@ def _report(
     as_json: bool,
     *,
     audit_path: Path | None = None,
+    snapshot: tuple[Path, str] | None = None,
+    recorded_audit: bool = False,
 ) -> None:
-    exports = _exports(csv_path, audit_path)
+    exports = _exports(csv_path, audit_path, snapshot)
     cases = {"Base": base}
     if comparison is not None:
         cases["Comparison"] = comparison
@@ -356,7 +374,7 @@ def _report(
         label: _evaluate(
             case,
             "Base case" if label == "Base" else label,
-            audit=audit_path is not None,
+            audit=recorded_audit or audit_path is not None,
         )
         for label, case in cases.items()
     }
@@ -459,24 +477,41 @@ def example() -> None:
     type=click.Path(dir_okay=False, path_type=Path),
     help="Save dated cost-line CPI factors to a new file.",
 )
+@click.option(
+    "--replay-manifest",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save the input snapshot to a new JSON file.",
+)
 def run(
     case: Path,
     compare: Path | None,
     csv_path: Path | None,
     as_json: bool,
     audit_path: Path | None,
+    replay_manifest: Path | None,
 ) -> None:
     """Calculate LCOE from a saved JSON CASE.
 
     Set scenario.market_data_csv in the case to load a shared forecast.
     Relative paths are resolved against the JSON file's directory.
     """
+    snapshot = None
     try:
-        base = load_case(case)
-        comparison = load_case(compare) if compare else None
-    except ValueError as exc:
+        if replay_manifest is None:
+            base = load_case(case)
+            comparison = load_case(compare) if compare else None
+        else:
+            inputs, manifest = capture_replay(
+                case, compare=compare, include_inflation_audit=audit_path is not None
+            )
+            base = inputs.entries["Base"].case
+            comparison = inputs.entries["Comparison"].case if compare else None
+            snapshot = (replay_manifest, manifest)
+    except (ValueError, TypeError) as exc:
         raise click.ClickException(str(exc)) from exc
-    _report(base, comparison, csv_path, as_json, audit_path=audit_path)
+    _report(
+        base, comparison, csv_path, as_json, audit_path=audit_path, snapshot=snapshot
+    )
 
 
 def _show_portfolio(members: dict[str, PortfolioResult]) -> None:
@@ -517,14 +552,50 @@ def _show_portfolio(members: dict[str, PortfolioResult]) -> None:
     type=click.Path(dir_okay=False, path_type=Path),
     help="Save CPI factors to a new CSV. All members must be dated.",
 )
+@click.option(
+    "--replay-manifest",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save the input snapshot to a new JSON file.",
+)
 def portfolio(
-    manifest: Path, as_json: bool, csv_path: Path | None, audit_path: Path | None
+    manifest: Path,
+    as_json: bool,
+    csv_path: Path | None,
+    audit_path: Path | None,
+    replay_manifest: Path | None,
 ) -> None:
     """Calculate every named case in a JSON MANIFEST in declaration order."""
-    exports = _exports(csv_path, audit_path)
+    if replay_manifest is None:
+        _portfolio_report(manifest, csv_path, audit_path, as_json)
+        return
+    try:
+        inputs, document = capture_replay(
+            manifest, portfolio=True, include_inflation_audit=audit_path is not None
+        )
+    except (OSError, ValueError, TypeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    _portfolio_report(
+        inputs.entries,
+        csv_path,
+        audit_path,
+        as_json,
+        snapshot=(replay_manifest, document),
+    )
+
+
+def _portfolio_report(
+    inputs: Path | dict[str, PortfolioEntry],
+    csv_path: Path | None,
+    audit_path: Path | None,
+    as_json: bool,
+    *,
+    snapshot: tuple[Path, str] | None = None,
+    recorded_audit: bool = False,
+) -> None:
+    exports = _exports(csv_path, audit_path, snapshot)
     try:
         members = calculate_portfolio(
-            manifest, include_inflation_audit=audit_path is not None
+            inputs, include_inflation_audit=recorded_audit or audit_path is not None
         )
         output = portfolio_json(members) if as_json else None
         _publish_exports(exports, {k: v.result for k, v in members.items()})
@@ -534,6 +605,53 @@ def portfolio(
         click.echo(output)
     else:
         _show_portfolio(members)
+
+
+@main.command()
+@click.argument(
+    "manifest", type=click.Path(exists=True, dir_okay=False, path_type=Path)
+)
+@click.option(
+    "--json", "as_json", is_flag=True, help="Print the replayed results as JSON."
+)
+@click.option(
+    "--csv",
+    "csv_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save annual cashflows to a new CSV.",
+)
+@click.option(
+    "--inflation-audit-csv",
+    "audit_path",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save dated cost-line CPI factors to a new CSV.",
+)
+def replay(
+    manifest: Path, as_json: bool, csv_path: Path | None, audit_path: Path | None
+) -> None:
+    """Recalculate a saved replay MANIFEST without opening the original inputs."""
+    try:
+        inputs = load_replay(manifest)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if inputs.portfolio:
+        _portfolio_report(
+            inputs.entries,
+            csv_path,
+            audit_path,
+            as_json,
+            recorded_audit=inputs.include_inflation_audit,
+        )
+    else:
+        comparison = inputs.entries.get("Comparison")
+        _report(
+            inputs.entries["Base"].case,
+            comparison.case if comparison else None,
+            csv_path,
+            as_json,
+            audit_path=audit_path,
+            recorded_audit=inputs.include_inflation_audit,
+        )
 
 
 def _capital_schedule(value: str) -> dict[int, float]:
