@@ -10,7 +10,13 @@ except PackageNotFoundError:  # pragma: no cover
 
 from .case import Case, load_case, load_json_without_duplicates, parse_case
 from .comparison import ComparisonDecision, ComparisonMeasure, compare_results
-from .dated import InflationAuditRow
+from .dated import (
+    CashflowDates,
+    InflationAuditRow,
+    MonthlyPeriod,
+    act_365f,
+    monthly_periods,
+)
 from .market import MarketProfile, load_market_profile
 from .portfolio import (
     PortfolioEntry,
@@ -70,7 +76,11 @@ __all__ = [
     "ProjectCase",
     "BreakEvenTariffs",
     "FinancialAssumptions",
+    "CashflowDates",
     "InflationAuditRow",
+    "MonthlyPeriod",
+    "act_365f",
+    "monthly_periods",
     "LCOEResult",
     "MarketProfile",
     "PlantSpec",

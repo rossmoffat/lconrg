@@ -1,9 +1,9 @@
-"""Dated annual cashflow periods and a pinned monthly inflation index."""
+"""Dated cashflow periods and a pinned monthly inflation index."""
 
 from calendar import monthrange
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from math import isfinite
 from numbers import Real
 from re import fullmatch
@@ -67,6 +67,108 @@ def financial_period(year: int, year_end: str) -> Period:
     end = date(year, m, min(d, monthrange(year, m)[1]))
     previous = date(year - 1, m, min(d, monthrange(year - 1, m)[1]))
     return Period(previous + timedelta(days=1), end)
+
+
+@dataclass(frozen=True)
+class MonthlyPeriod(Period):
+    """Inclusive monthly dates and fiscal year and month labels.
+
+    The fiscal year is labelled by its closing calendar year. The fiscal
+    month is numbered from 1 (first) through 12 (close), including stubs.
+    """
+
+    fiscal_year: int
+    fiscal_month: int
+
+    @property
+    def days(self) -> int:
+        """Number of calendar days included in the period."""
+        return (self.end - self.start).days + 1
+
+
+def _require_date(value: date, label: str) -> None:
+    if not isinstance(value, date) or isinstance(value, datetime):
+        raise ValueError(f"{label} must be a date without a time.")
+
+
+def monthly_periods(
+    start: date, end: date, *, fiscal_year_end_month: int = 12
+) -> tuple[MonthlyPeriod, ...]:
+    """Partition an inclusive date range at calendar month ends.
+
+    The fiscal year closes on the last day of fiscal_year_end_month.
+    The start and end dates can clip the first and last months.
+    """
+    _require_date(start, "start")
+    _require_date(end, "end")
+    if start > end:
+        raise ValueError("start must be on or before end.")
+    if (
+        isinstance(fiscal_year_end_month, bool)
+        or not isinstance(fiscal_year_end_month, int)
+        or not 1 <= fiscal_year_end_month <= 12
+    ):
+        raise ValueError("fiscal_year_end_month must be an integer from 1 to 12.")
+    periods = []
+    while True:
+        year, month_number = start.year, start.month
+        month_end = date(year, month_number, monthrange(year, month_number)[1])
+        period_end = min(month_end, end)
+        periods.append(
+            MonthlyPeriod(
+                start=start,
+                end=period_end,
+                fiscal_year=year + (month_number > fiscal_year_end_month),
+                fiscal_month=(month_number - fiscal_year_end_month - 1) % 12 + 1,
+            )
+        )
+        if period_end == end:
+            return tuple(periods)
+        start = period_end + timedelta(days=1)
+
+
+def act_365f(start: date, end: date) -> float:
+    """Return signed actual elapsed days divided by 365, even in leap years."""
+    _require_date(start, "start")
+    _require_date(end, "end")
+    return (end - start).days / 365
+
+
+@dataclass(frozen=True)
+class CashflowDates:
+    """Accrual, settlement and valuation dates for a dated cash flow."""
+
+    accrual_date: date
+    settlement_date: date
+    valuation_date: date
+
+    def __post_init__(self) -> None:
+        """Require calendar dates for all three roles."""
+        _require_date(self.accrual_date, "accrual_date")
+        _require_date(self.settlement_date, "settlement_date")
+        _require_date(self.valuation_date, "valuation_date")
+
+    def discount_factor(self, annual_rate: float) -> float:
+        """Return the ACT/365F weight from settlement to the valuation date.
+
+        Supply an effective annual rate as a decimal. Use the contractual
+        day-count rule separately when calculating loan accrual amounts.
+        """
+        rate = _finite(annual_rate, "annual_rate")
+        if rate <= -1:
+            raise ValueError("annual_rate must be greater than -100%.")
+        years = act_365f(self.valuation_date, self.settlement_date)
+        try:
+            factor = (1 + rate) ** (-years)
+        except OverflowError as exc:
+            raise ValueError(
+                "annual_rate and dates produce an invalid discount factor."
+            ) from exc
+        if not isfinite(factor) or factor <= 0:
+            raise ValueError(
+                "annual_rate and dates produce an invalid discount factor."
+            )
+        return factor
 
 
 def ons_cpi_snapshot(data: object) -> dict:
