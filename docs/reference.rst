@@ -350,3 +350,66 @@ delivery year selects an actual operating interval. A different valuation
 date gives a warning for that undiscounted interval. With no delivery year,
 the discounted first six operating periods (or shorter lifetime) and
 valuation date must match. No generation means no SRMC comparison.
+
+Annual DCF comparisons and sensitivity
+--------------------------------------
+
+For annual project NPV, pass each result with a
+:class:`~lconrg.DCFComparisonBasis` that describes the inputs used to value
+it. Use the project's discount base year as the valuation year. Comparable
+results have the same reporting currency, nominal or real price basis,
+reference price year for real values, valuation year and full annual ledger
+horizon. The comparison returns the right NPV minus the left NPV in the
+common currency's major units. Incompatible results return no delta and list
+the blocking reasons. The caller supplies cash flows and matching discount
+assumptions. The comparison does no conversion, inflation adjustment or
+repricing.
+
+.. autoclass:: lconrg.DCFComparisonBasis
+
+.. autoclass:: lconrg.DCFComparisonDecision
+
+.. autoclass:: lconrg.DCFSensitivityAxis
+
+.. autoclass:: lconrg.DCFSensitivityPoint
+
+.. autofunction:: lconrg.calculate_dcf_sensitivity
+
+.. autofunction:: lconrg.calculate_dcf_switching_value
+
+The following example uses nominal GBP and a 10% annual discount rate.
+Capex of £100 falls in the 2025 valuation year. Revenue of £132 and
+operating costs of £11 fall in 2026. Residual value of £12.10 falls in
+2027. With revenue factor *r* and operating-cost factor *c*, project NPV
+is ``-100 + (132*r - 11*c)/1.1 + 12.1/1.1**2 = 120*r - 10*c - 90``.
+The baseline yields £20. With revenue factors 0, 1 and 2, the one-way
+sweep gives −£100, £20 and £140. The two-way sweep with operating-cost
+factors 1 and 2 gives the paired NPVs (−£100, −£110), (£20, £10) and
+(£140, £130). The switching revenue factor at original costs is 5/6,
+which gives annual revenue of £110 and NPV of zero.
+
+.. code-block:: python
+
+    from lconrg import (
+        DCFProject,
+        DCFSensitivityAxis,
+        calculate_dcf_sensitivity,
+        calculate_dcf_switching_value,
+    )
+
+    project = DCFProject(
+        currency="GBP", base_year=2025, discount_rate=0.10,
+        capex={2025: 100}, revenue={2026: 132},
+        operating_costs={2026: 11}, residual_value={2027: 12.10},
+    )
+    revenue = DCFSensitivityAxis("revenue", (0, 1, 2))
+    costs = DCFSensitivityAxis("operating_costs", (1, 2))
+    one_way = calculate_dcf_sensitivity(project, revenue)
+    two_way = calculate_dcf_sensitivity(project, revenue, costs)
+    switch = calculate_dcf_switching_value(
+        project, "revenue", lower_factor=0, upper_factor=2, npv_tolerance=1e-10,
+    )
+
+The sweeps match the reference within £1e-12 and the switching calculation
+requires a residual within £1e-10 here. Switches are schedule multipliers.
+All other schedules, annual timing and the discount rate stay fixed.

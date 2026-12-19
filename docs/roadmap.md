@@ -60,3 +60,7 @@ dated IRR diagnostics, observed recovery and levelised margin.
 [Annual project break-even tariffs](reference.rst#annual-project-break-even-tariffs) for
 [#151](https://github.com/rossmoffat/lconrg/issues/151) offset non-energy receipts
 and reconcile both flat and index-linked prices to zero NPV.
+
+[Annual DCF comparisons and sensitivity](reference.rst#annual-dcf-comparisons-and-sensitivity)
+for [#152](https://github.com/rossmoffat/lconrg/issues/152) cover comparable
+NPV deltas, one-way and two-way schedule sweeps and a zero-NPV switching factor.
