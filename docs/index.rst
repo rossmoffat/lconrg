@@ -11,6 +11,7 @@ The LCONRG Project
    architecture/project-case
    architecture/monthly-cash-periods
    architecture/dated-fx
+   architecture/currency-curves
    reference
    license
 

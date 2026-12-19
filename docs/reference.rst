@@ -100,6 +100,24 @@ See :doc:`architecture/dated-fx` for the quote conventions and worked examples.
 .. autoclass:: lconrg.FxRates
    :members: rate, convert, payment, closing_balance, remeasurement
 
+Currency-specific curves
+------------------------
+
+See :doc:`architecture/currency-curves` for the CPI and hurdle conventions
+and the real and nominal payment reconciliation.
+
+.. autoclass:: lconrg.InflationCurve
+   :members: factor
+
+.. autoclass:: lconrg.DiscountCurve
+   :members: factor
+
+.. autoclass:: lconrg.PaymentAmount
+
+.. autoclass:: lconrg.DiscountedPayment
+
+.. autofunction:: lconrg.discount_payment
+
 Financial reporting and comparisons
 ------------------------------------
 

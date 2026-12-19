@@ -37,3 +37,6 @@ are tracked in [#141](https://github.com/rossmoffat/lconrg/issues/141).
 
 [Dated FX quotes and currency valuation](architecture/dated-fx.rst) are tracked
 in [#142](https://github.com/rossmoffat/lconrg/issues/142).
+
+[Currency-specific CPI and hurdle curves](architecture/currency-curves.rst)
+and payment-date valuation are tracked in [#143](https://github.com/rossmoffat/lconrg/issues/143).

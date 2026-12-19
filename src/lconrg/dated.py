@@ -202,7 +202,10 @@ def _observations(raw: object) -> dict[int, float]:
         or not raw["vintage"]
     ):
         raise ValueError("Provide source uk_cpi and a non-empty CPI vintage.")
-    values = raw.get("months")
+    return _monthly_observations(raw.get("months"))
+
+
+def _monthly_observations(values: object) -> dict[int, float]:
     if not isinstance(values, Mapping) or not values:
         raise ValueError("CPI actuals require monthly index levels.")
     points = {
@@ -216,9 +219,15 @@ def _observations(raw: object) -> dict[int, float]:
 
 
 def _finite(value: object, label: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, Real):
         raise ValueError(f"{label} must be a finite number.")
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{label} must be a finite number.") from exc
+    if not isfinite(number):
+        raise ValueError(f"{label} must be a finite number.")
+    return number
 
 
 def _forecast_rate(forecast: object, year: int) -> float:
@@ -247,14 +256,20 @@ def inflation_levels(
     levels = _observations(actuals) if actuals is not None else {min(dates): 100.0}
     if min(dates) < min(levels):
         raise ValueError(f"CPI actuals do not cover {month_text(min(dates))}.")
+    _extend_inflation_levels(levels, max(dates), forecast)
+    return levels
+
+
+def _extend_inflation_levels(
+    levels: dict[int, float], last_month: int, forecast: object
+) -> None:
     cutoff = max(levels)
-    for point in range(cutoff + 1, max(dates) + 1):
+    for point in range(cutoff + 1, last_month + 1):
         levels[point] = levels[point - 1] * (
             1 + _forecast_rate(forecast, point // 12)
         ) ** (1 / 12)
         if not isfinite(levels[point]) or levels[point] <= 0:
             raise ValueError("Inflation forecast results in invalid price factors.")
-    return levels
 
 
 @dataclass(frozen=True)
