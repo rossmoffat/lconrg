@@ -1,6 +1,9 @@
 Usage
 =====
 
+Use the :doc:`quick-start` to run your first case. The :doc:`analyst-guide`
+explains how to choose and compare the metrics.
+
 Python API
 ----------
 
@@ -134,9 +137,16 @@ An invalid member stops the batch before any export is published.
 Add project DCFs to a portfolio
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Add a ``dcf`` object to each member that needs an annual pre-tax project
-valuation. Supply its ``currency`` and explicit year-to-amount schedules in
-that currency's major units. The accepted schedules are ``revenue``,
+The annual project DCF and shared-cost controls below require a checkout of
+``master`` after v2026.12.19. Start with the integrated
+:doc:`analyst-guide` example when both LCOE and project DCF should use the
+same plant costs. See :class:`~lconrg.SharedAnnualCosts` for the opt-in
+fields.
+
+For an independent DCF cost schedule, add a ``dcf`` object to each member
+that needs an annual pre-tax project valuation. Supply its ``currency``
+and explicit year-to-amount schedules in that currency's major units. The
+accepted schedules are ``revenue``,
 ``operating_costs``, ``capex``, ``major_maintenance``, ``decommissioning``
 and ``residual_value``. Omitted schedules contribute zero. Members without
 a project keep their LCOE results and have no DCF summary or ledger rows.
@@ -158,9 +168,8 @@ hurdle in ``dcf`` by supplying both fields there. A missing or incompatible
 basis raises an error. Legacy manifests that omit the DCF basis fields
 continue to use the supplied rate with an unspecified cash-flow basis.
 
-.. code-block:: console
-
-   $ lconrg portfolio samples/portfolio/project-dcf.json --dcf --json --dcf-csv dcf.csv
+The repository's ``samples/portfolio/project-dcf.json`` illustrates the
+independent-schedule format.
 
 ``--dcf`` adds a ``dcf`` object with currency, base year, rate and NPV to
 the JSON for each participating member. ``--dcf-csv`` also enables DCF and
@@ -174,20 +183,6 @@ layer that supplied the paired rate and basis. The text report shows the same
 conventions and decimal rate. In Python the resolved ``entry.dcf_project`` holds
 the rate and both basis fields, and the portfolio result exposes
 ``dcf_discount_rate_source``.
-
-.. code-block:: python
-
-   from lconrg import calculate_portfolio
-
-   results = calculate_portfolio("samples/portfolio/project-dcf.json", include_dcf=True)
-   project = results["gb-wind"].dcf
-   assert project is not None
-   print(project.currency, project.npv)
-   print(project.annual_cashflows)
-
-The example uses synthetic cash flows. The GBP project discounts
-:math:`-100 + 66/1.1 + 60.5/1.1^2 = 10`. The EUR member overrides the
-shared discount rate with zero, giving :math:`-80 + 100 - 15 = 5`.
 
 Run DCF without an LCOE
 ~~~~~~~~~~~~~~~~~~~~~~~
