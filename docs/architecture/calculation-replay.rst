@@ -52,6 +52,15 @@ field sources and market conventions. Replay resolves the embedded files
 again and checks the resolved entries against those recorded in the manifest.
 Recorded paths serve as identifiers and are never opened during replay.
 
+Schema version 2 records one portfolio project measure and its resolved
+quote terms. Schema version 3 records a portfolio comparison from an overlay
+or two complete manifests. It also records the selected measures, requested
+capacity terms, the original working directory and the resolved reference
+paths used in assumption reporting. During replay these paths act as recorded
+labels, including when the original reference was a symbolic link. Replaying
+a comparison regenerates its JSON and optional annual audit CSV from the
+same embedded source bytes. Versions 1 and 2 retain their existing options.
+
 Each embedded file has a SHA-256 checksum of its original bytes. The manifest
 checksum covers the version, the request, the runtime, the source snapshots
 and the resolved values as compact JSON with sorted keys and ASCII escaping

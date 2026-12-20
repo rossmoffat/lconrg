@@ -437,9 +437,14 @@ See :doc:`architecture/calculation-replay` for a capture and offline replay.
 
 .. autofunction:: lconrg.capture_replay
 
+.. autofunction:: lconrg.capture_comparison_replay
+
 .. autofunction:: lconrg.load_replay
 
 .. autoclass:: lconrg.ReplayInputs
+
+.. autoclass:: lconrg.ComparisonResult
+   :members: to_dict, write_audit_csv
 
 Case and market forecast files
 ------------------------------

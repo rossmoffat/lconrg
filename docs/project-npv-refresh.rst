@@ -32,7 +32,8 @@ capacity stream. The default quote basis is flat. Pass ``--quote-basis indexed``
 to request the stream's index convention. If the base has several members,
 pass ``--case NAME``. The alternative must contain that same ID. Choose one
 alternative mode. ``--audit-csv`` writes a comparison audit to a new path.
-The standalone portfolio CSV and replay flags apply to their existing workflows.
+Use ``--replay-manifest`` to save the comparison inputs and resolved result
+for offline use. The standalone portfolio CSV flags apply to their existing workflows.
 
 Python
 ------
@@ -125,6 +126,26 @@ Python and CLI generate the same CSV. Choose a new path for each run. The
 export preserves existing files and links, including the input files. If an
 audit cannot be completed, the destination does not receive a partial file.
 
+Replay a saved comparison
+-------------------------
+
+Capture the comparison by appending ``--replay-manifest fuel-replay.json``
+to the first command. Copy the manifest to a directory with the matching
+installed runtime. Regenerate the report and annual audit there:
+
+.. code-block:: sh
+
+   lconrg replay fuel-replay.json --json --audit-csv replay-audit.csv
+
+Python can capture a comparison with
+:func:`lconrg.capture_comparison_replay`. It accepts the same case, alternative
+and measure options as the comparison and returns the resolved replay inputs
+and manifest JSON. :func:`lconrg.load_replay` verifies a saved manifest entirely
+from its embedded inputs. Use ``inputs.comparison.to_dict()`` to obtain the
+report or ``inputs.comparison.write_audit_csv("replay-audit.csv")`` to export
+the audit to a new file. See :doc:`architecture/calculation-replay` for the
+runtime requirements and how the inputs and result are verified.
+
 Reconcile the examples
 ----------------------
 
@@ -161,5 +182,5 @@ changing the declared term. A forecast price missing inside the replacement
 window can leave NPV unavailable while the replacement itself still compares.
 Missing retained forecasts prevent repricing. These are annual pre-tax
 unlevered measures. The comparison exports JSON and an optional annual audit
-CSV. Comparison replay and the independent analyst checkpoint are later parts
-of the workflow.
+CSV and can be captured for offline replay. The independent analyst checkpoint
+follows completion of the comparison workflow.

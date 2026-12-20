@@ -4,10 +4,8 @@ import csv
 from collections.abc import Iterable
 from dataclasses import dataclass
 from math import isfinite
-from pathlib import Path
 from typing import IO
 
-from ._export_files import _publish_exports
 from ._refresh_results import _DECISIONS, _Valuation
 from .scenario import calendar_year
 
@@ -211,7 +209,7 @@ def _rows(
 
 
 def _write_audit(
-    path: Path,
+    output: IO[str],
     case: str,
     base: _Valuation,
     alternative: _Valuation,
@@ -229,10 +227,7 @@ def _write_audit(
     if not any(left.values or right.values for _, left, right, _ in views):
         raise ValueError("Selected comparison has no annual values to audit.")
 
-    def write(output: IO[str], _unused: None) -> None:
-        writer = csv.writer(output)
-        writer.writerow(_COLUMNS)
-        for label, left, right, reasons in views:
-            writer.writerows(_rows(case, label, left, right, reasons))
-
-    _publish_exports({path: write}, None)
+    writer = csv.writer(output)
+    writer.writerow(_COLUMNS)
+    for label, left, right, reasons in views:
+        writer.writerows(_rows(case, label, left, right, reasons))

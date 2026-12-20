@@ -29,8 +29,13 @@ from .comparison import ComparisonDecision, compare_results
 from .dated import ONS_CPI_URL, ons_cpi_snapshot
 from .measures import ProjectMeasure, calculate_measure
 from .portfolio import PortfolioEntry, PortfolioResult, calculate_portfolio
-from .refresh import compare_measures
-from .replay import MeasureRequest, capture_replay, load_replay
+from .refresh import ComparisonOptions, ComparisonResult, compare_measures
+from .replay import (
+    MeasureRequest,
+    capture_comparison_replay,
+    capture_replay,
+    load_replay,
+)
 from .reporting import FinanceDescription, describe_finance
 from .scenario import (
     COST_LABELS,
@@ -621,12 +626,20 @@ def portfolio(
         "quote_basis": quote_basis,
     }
     if overrides is not None or compare is not None:
-        if any((csv_path, audit_path, replay_manifest, dcf_path, include_dcf)):
+        if any((csv_path, audit_path, dcf_path, include_dcf)):
             raise click.ClickException(
-                "Comparison cannot be combined with DCF, CSV or replay."
+                "Use --audit-csv for comparison. "
+                "Standalone DCF or CSV options do not apply."
             )
         _refresh_report(
-            manifest, overrides, compare, measure, options, as_json, audit_csv
+            manifest,
+            overrides,
+            compare,
+            measure,
+            options,
+            as_json,
+            audit_csv,
+            replay_manifest,
         )
         return
     if audit_csv is not None:
@@ -686,42 +699,67 @@ def _refresh_report(
     options: MeasureRequest,
     as_json: bool,
     audit_csv: Path | None,
+    replay_manifest: Path | None,
 ) -> None:
+    request: ComparisonOptions = {
+        "overrides": overrides,
+        "compare": compare,
+        "measures": measures or ("project-npv",),
+        "case": options["case"],
+        "target": options["target"],
+        "start_year": options["start_year"],
+        "term_years": options["term_years"],
+        "quote_basis": options["quote_basis"],
+    }
     try:
-        report = compare_measures(
-            manifest,
-            overrides=overrides,
-            compare=compare,
-            measures=measures or ("project-npv",),
-            case=options["case"],
-            target=options["target"],
-            start_year=options["start_year"],
-            term_years=options["term_years"],
-            quote_basis=options["quote_basis"],
-            audit_csv=audit_csv,
-        )
-        if as_json:
-            click.echo(json.dumps(report, indent=2, allow_nan=False))
-            return
-        for name, result in report["measures"].items():
-            click.echo(name)
-            for side in ("base", "alternative"):
-                value = result[side]
-                if value is None:
-                    click.echo(f"  {side.capitalize()}: unavailable")
-                    continue
-                unit = "GBP/net MWh" if name == "lcoe" else report[side]["currency"]
-                if name == "capacity-break-even":
-                    unit += "/billed kW-year"
-                click.echo(f"  {side.capitalize()}: {value:,.8g} {unit}")
-            if result["comparable"]:
-                click.echo(f"  Change: {result['delta']:,.8g} {result['unit']}")
-            else:
-                click.echo(f"  Change unavailable ({', '.join(result['reasons'])})")
-            if result["warnings"]:
-                click.echo(f"  Warnings: {', '.join(result['warnings'])}")
+        if replay_manifest is None:
+            report = compare_measures(manifest, **request, audit_csv=audit_csv)
+        else:
+            inputs, document = capture_comparison_replay(manifest, **request)
+            result = inputs.comparison
+            if result is None:
+                raise ValueError("Replay capture did not resolve a comparison.")
+            targets = [replay_manifest]
+            if audit_csv is not None:
+                targets.append(audit_csv)
+            _validate_export_paths(targets, replay_snapshot=True, dcf_export=True)
+
+            def write_manifest(output: IO[str], _unused: None) -> None:
+                output.write(document)
+
+            exports: dict[Path, Callable[[IO[str], None], None]] = {
+                replay_manifest: write_manifest
+            }
+            if audit_csv is not None:
+                exports[audit_csv] = result._write_csv
+            _publish_exports(exports, None)
+            report = result.to_dict()
+        _show_refresh(report, as_json)
     except (OSError, ValueError, TypeError, OverflowError) as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+def _show_refresh(report: dict, as_json: bool) -> None:
+    if as_json:
+        click.echo(json.dumps(report, indent=2, allow_nan=False))
+        return
+    for name, result in report["measures"].items():
+        click.echo(name)
+        for side in ("base", "alternative"):
+            value = result[side]
+            if value is None:
+                click.echo(f"  {side.capitalize()}: unavailable")
+                continue
+            unit = "GBP/net MWh" if name == "lcoe" else report[side]["currency"]
+            if name == "capacity-break-even":
+                unit += "/billed kW-year"
+            click.echo(f"  {side.capitalize()}: {value:,.8g} {unit}")
+        if result["comparable"]:
+            click.echo(f"  Change: {result['delta']:,.8g} {result['unit']}")
+        else:
+            click.echo(f"  Change unavailable ({', '.join(result['reasons'])})")
+        if result["warnings"]:
+            click.echo(f"  Warnings: {', '.join(result['warnings'])}")
 
 
 def _measure_report(
@@ -840,18 +878,31 @@ def _portfolio_report(
     type=click.Path(dir_okay=False, path_type=Path),
     help="Save recorded project DCF ledgers to a new CSV.",
 )
+@click.option(
+    "--audit-csv",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save an annual comparison audit to a new CSV.",
+)
 def replay(
     manifest: Path,
     as_json: bool,
     csv_path: Path | None,
     audit_path: Path | None,
     dcf_path: Path | None,
+    audit_csv: Path | None,
 ) -> None:
     """Recalculate a saved replay MANIFEST without opening the original inputs."""
     try:
         inputs = load_replay(manifest)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
+    if inputs.comparison is not None:
+        _replay_comparison(
+            inputs.comparison, as_json, audit_csv, (csv_path, audit_path, dcf_path)
+        )
+        return
+    if audit_csv is not None:
+        raise click.ClickException("--audit-csv requires a comparison replay.")
     if inputs.measure is not None:
         if any((csv_path, audit_path, dcf_path)):
             raise click.ClickException(
@@ -884,6 +935,22 @@ def replay(
             audit_path=audit_path,
             recorded_audit=inputs.include_inflation_audit,
         )
+
+
+def _replay_comparison(
+    result: ComparisonResult,
+    as_json: bool,
+    audit_csv: Path | None,
+    legacy_csv: tuple[Path | None, ...],
+) -> None:
+    if any(legacy_csv):
+        raise click.ClickException("Use --audit-csv to export a comparison replay.")
+    try:
+        if audit_csv is not None:
+            result.write_audit_csv(audit_csv)
+        _show_refresh(result.to_dict(), as_json)
+    except (OSError, ValueError, TypeError, OverflowError) as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 def _capital_schedule(value: str) -> dict[int, float]:

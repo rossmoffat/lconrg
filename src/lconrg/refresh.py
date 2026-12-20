@@ -2,13 +2,16 @@
 
 from collections.abc import Callable, Sequence
 from copy import deepcopy
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import IO, TypedDict, Unpack
 
+from ._export_files import _publish_exports
 from ._manifest_changes import _manifest_changes, _manifest_declarations
 from ._overrides import _overlay
 from ._refresh_audit import _write_audit
-from ._refresh_results import _DECISIONS, _evaluate
+from ._refresh_results import _DECISIONS, _evaluate, _Valuation
 from .measures import _CapacityRequest
 from .portfolio import (
     PortfolioEntry,
@@ -17,9 +20,51 @@ from .portfolio import (
     _name,
     _object,
     _read,
-    _read_text,
     _resolve,
 )
+
+
+class ComparisonOptions(TypedDict, total=False):
+    """Selection and valuation options for a project comparison."""
+
+    overrides: str | Path | None
+    compare: str | Path | None
+    measures: Sequence[str]
+    case: str | None
+    target: str | None
+    start_year: int | None
+    term_years: int | None
+    quote_basis: str | None
+
+
+@dataclass(frozen=True, repr=False)
+class ComparisonResult:
+    """A resolved scenario pair with an independently exportable audit."""
+
+    _report: dict
+    _left: _Valuation
+    _right: _Valuation
+    _measures: tuple[str, ...]
+
+    def to_dict(self) -> dict:
+        """Return the same machine-readable comparison as a live request."""
+        return deepcopy(self._report)
+
+    def write_audit_csv(self, path: str | Path) -> None:
+        """Publish the annual audit CSV at a new destination."""
+        _publish_exports({Path(path): self._write_csv}, None)
+
+    def _write_csv(self, output: IO[str], _unused: None) -> None:
+        _write_audit(
+            output, self._report["case"], self._left, self._right, self._measures
+        )
+
+
+@dataclass(frozen=True)
+class _ComparisonSource:
+    read: Callable[[Path], bytes]
+    working_directory: Path
+    resolve_reference: Callable[[Path], Path]
 
 
 def _source_view(entry: PortfolioEntry) -> dict:
@@ -86,9 +131,32 @@ def compare_measures(
     when the results are comparable. Supply ``audit_csv`` for an annual
     side-by-side audit at a new destination. The CLI uses the same backend.
     """
+    result = _compare_from_source(
+        Path(base),
+        _ComparisonSource(Path.read_bytes, Path.cwd(), Path.resolve),
+        overrides=overrides,
+        compare=compare,
+        measures=measures,
+        case=case,
+        target=target,
+        start_year=start_year,
+        term_years=term_years,
+        quote_basis=quote_basis,
+    )
+    if audit_csv is not None:
+        result.write_audit_csv(audit_csv)
+    return result.to_dict()
+
+
+def _compare_from_source(
+    base: Path,
+    source: _ComparisonSource,
+    **options: Unpack[ComparisonOptions],
+) -> ComparisonResult:
+    overrides, compare = options.get("overrides"), options.get("compare")
     if (overrides is None) == (compare is None):
         raise ValueError("Provide exactly one of overrides or compare.")
-    measures = tuple(measures)
+    measures = tuple(options.get("measures", ("project-npv",)))
     if (
         not measures
         or len(set(measures)) != len(measures)
@@ -97,13 +165,20 @@ def compare_measures(
         raise ValueError(
             "Choose distinct measures: lcoe, project-npv, capacity-break-even."
         )
-    capacity = _capacity_request(measures, target, start_year, term_years, quote_basis)
+    capacity = _capacity_request(
+        measures,
+        options.get("target"),
+        options.get("start_year"),
+        options.get("term_years"),
+        options.get("quote_basis"),
+    )
+    read = cache(source.read)
 
-    base = Path(base)
-    read_text = cache(_read_text)
-    read = cache(Path.read_bytes)
+    def read_text(path: Path) -> str:
+        return read(path).decode("utf-8")
+
     financial, markets, cases = _manifest_inputs(base, read_text)
-    name = _select_case(cases, case)
+    name = _select_case(cases, options.get("case"))
     member = _object(cases[name], "case")
     baseline = _resolve(
         deepcopy(member), base.parent, financial, markets, {}, read, read_text
@@ -121,6 +196,7 @@ def compare_measures(
             read,
             read_text,
             measures=measures,
+            reference_root=source.working_directory / origin.parent,
         )
         alternative, edits = updated
         _check_market_replacement(baseline, alternative)
@@ -140,19 +216,29 @@ def compare_measures(
         )
         edits = _manifest_changes(
             _manifest_declarations(
-                base, member, financial, markets, baseline, read_text
+                base,
+                member,
+                financial,
+                markets,
+                baseline,
+                read_text,
+                source.resolve_reference,
             ),
             _manifest_declarations(
-                origin, alt_member, alt_financial, alt_markets, alternative, read_text
+                origin,
+                alt_member,
+                alt_financial,
+                alt_markets,
+                alternative,
+                read_text,
+                source.resolve_reference,
             ),
         )
     else:
         raise ValueError("Provide exactly one of overrides or compare.")
 
     right = _evaluate(name, alternative, measures, capacity)
-    if audit_csv is not None:
-        _write_audit(Path(audit_csv), name, left, right, measures)
-    return {
+    report = {
         "case": name,
         "assumptions_changed": edits,
         "base": {
@@ -170,6 +256,7 @@ def compare_measures(
         },
         "measures": {measure: _DECISIONS[measure](left, right) for measure in measures},
     }
+    return ComparisonResult(report, left, right, measures)
 
 
 def _capacity_request(
@@ -214,10 +301,18 @@ def _apply_overlay(
     read_text: Callable[[Path], str],
     *,
     measures: tuple[str, ...],
+    reference_root: Path,
 ) -> tuple[PortfolioEntry, list[dict]]:
     case_file, _ = _base_case(member, base.parent, read_text)
     amended, shared, curves, plant, edits = _overlay(
-        name, member, case_file, financial, markets, _read(origin, read_text), origin
+        name,
+        member,
+        case_file,
+        financial,
+        markets,
+        _read(origin, read_text),
+        origin,
+        reference_root,
     )
     if (
         measures != ("lcoe",)

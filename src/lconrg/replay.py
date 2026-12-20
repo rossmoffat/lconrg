@@ -9,17 +9,24 @@ from hashlib import sha256
 from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
-from typing import NotRequired, TypedDict, cast
+from typing import NotRequired, TypedDict, Unpack, cast
 
 from . import __version__
 from .case import Case, load_json_without_duplicates, parse_case
 from .market import MarketProfile, _market_from_bytes
 from .measures import ProjectMeasure, calculate_measure
 from .portfolio import PortfolioEntry, _load_portfolio
+from .refresh import (
+    ComparisonOptions,
+    ComparisonResult,
+    _compare_from_source,
+    _ComparisonSource,
+)
 from .scenario import PlantSpec
 
 _SCHEMA_VERSION = 1
 _MEASURE_SCHEMA_VERSION = 2
+_COMPARISON_SCHEMA_VERSION = 3
 _PAYLOAD_FIELDS = {"schema_version", "runtime", "request", "sources", "resolved"}
 
 
@@ -41,6 +48,8 @@ class ReplayInputs:
     Pass ``entries`` to :func:`lconrg.calculate_portfolio` or pass a single
     entry's ``case`` inputs to :func:`lconrg.calculate_lcoe`. Measure snapshots
     expose the recalculated ``measure`` alongside the resolved entries.
+    For a comparison snapshot, ``entries`` is empty and ``comparison`` holds
+    the recalculated report and annual audit.
     """
 
     entries: dict[str, PortfolioEntry]
@@ -48,6 +57,7 @@ class ReplayInputs:
     include_inflation_audit: bool
     include_dcf: bool = False
     measure: ProjectMeasure | None = None
+    comparison: ComparisonResult | None = None
 
 
 def _json(data: object) -> str:
@@ -180,6 +190,59 @@ def capture_replay(
     }
     if measure_request is not None:
         request["measure"] = measure_request
+    sources, read = _record_sources()
+    inputs = _resolve(request, read)
+    if inputs.measure is not None:
+        request["measure"] = _resolved_measure_request(inputs.measure)
+    schema = _MEASURE_SCHEMA_VERSION if inputs.measure is not None else _SCHEMA_VERSION
+    return inputs, _snapshot(schema, request, sources, inputs)
+
+
+def capture_comparison_replay(
+    base: str | Path, **options: Unpack[ComparisonOptions]
+) -> tuple[ReplayInputs, str]:
+    """Capture a comparison and all source files needed for offline replay.
+
+    Pass the same selection and valuation options as to
+    :func:`lconrg.compare_measures`. The result is available through
+    ``inputs.comparison``. The snapshot includes original source paths and file
+    contents. Store it where the original inputs can be stored.
+    """
+    request_options = {
+        key: str(value) if isinstance(value, Path) else value
+        for key, value in options.items()
+        if value is not None
+    }
+    request_options.setdefault("measures", ("project-npv",))
+    if "capacity-break-even" in options.get("measures", ()):
+        request_options.setdefault("quote_basis", "flat")
+    selected = _comparison_options(json.loads(_json(request_options)))
+    base = Path(base)
+    working_directory = Path.cwd()
+    sources, read = _record_sources()
+    references: dict[str, str] = {}
+
+    def record_reference(path: Path) -> Path:
+        key = str(path)
+        if key not in references:
+            references[key] = str(path.resolve())
+        return Path(references[key])
+
+    result = _compare_from_source(
+        base, _ComparisonSource(read, working_directory, record_reference), **selected
+    )
+    request = {
+        "kind": "comparison",
+        "base": str(base),
+        "working_directory": str(working_directory),
+        "options": request_options,
+        "references": references,
+    }
+    inputs = ReplayInputs({}, True, False, comparison=result)
+    return inputs, _snapshot(_COMPARISON_SCHEMA_VERSION, request, sources, inputs)
+
+
+def _record_sources() -> tuple[dict[str, dict[str, str]], Callable[[Path], bytes]]:
     sources: dict[str, dict[str, str]] = {}
 
     def read(source: Path) -> bytes:
@@ -190,22 +253,74 @@ def capture_replay(
         sources[name] = {"text": data.decode("utf-8"), "sha256": _checksum(data)}
         return data
 
-    inputs = _resolve(request, read)
-    if inputs.measure is not None:
-        request["measure"] = _resolved_measure_request(inputs.measure)
+    return sources, read
+
+
+def _snapshot(schema: int, request: dict, sources: dict, inputs: ReplayInputs) -> str:
     payload = {
-        "schema_version": _MEASURE_SCHEMA_VERSION
-        if inputs.measure
-        else _SCHEMA_VERSION,
+        "schema_version": schema,
         "runtime": _runtime(),
         "request": request,
         "sources": sources,
         "resolved": _resolved_record(inputs),
     }
     document = {**payload, "sha256": _checksum(_json(payload).encode("ascii"))}
-    return inputs, json.dumps(
-        document, indent=2, sort_keys=True, allow_nan=False
-    ) + "\n"
+    return json.dumps(document, indent=2, sort_keys=True, allow_nan=False) + "\n"
+
+
+def _comparison_options(value: object) -> ComparisonOptions:
+    text_fields = {"overrides", "compare", "case", "target", "quote_basis"}
+    year_fields = {"start_year", "term_years"}
+    if (
+        not isinstance(value, dict)
+        or value.keys() - (text_fields | year_fields | {"measures"})
+        or any(
+            value.get(key) is not None and not isinstance(value[key], str)
+            for key in text_fields
+        )
+        or any(
+            value.get(key) is not None and type(value[key]) is not int
+            for key in year_fields
+        )
+    ):
+        raise ValueError("Invalid replay comparison options.")
+    measures = value.get("measures", ["project-npv"])
+    if not isinstance(measures, list) or not all(isinstance(x, str) for x in measures):
+        raise ValueError("Invalid replay comparison measures.")
+    return cast(ComparisonOptions, value)
+
+
+def _resolve_comparison(request: object, read: Callable[[Path], bytes]) -> ReplayInputs:
+    if (
+        not isinstance(request, dict)
+        or request.keys()
+        != {"kind", "base", "working_directory", "options", "references"}
+        or request["kind"] != "comparison"
+        or not isinstance(request["base"], str)
+        or not request["base"]
+        or not isinstance(request["working_directory"], str)
+        or not Path(request["working_directory"]).is_absolute()
+        or not isinstance(request["references"], dict)
+    ):
+        raise ValueError("Invalid replay comparison request.")
+    options = _comparison_options(request["options"])
+    remaining = request["references"].copy()
+    resolved: dict[str, str] = {}
+
+    def read_reference(path: Path) -> Path:
+        key = str(path)
+        if key not in resolved:
+            value = remaining.pop(key, None)
+            if not isinstance(value, str) or not Path(value).is_absolute():
+                raise ValueError(f"Missing or invalid recorded reference for {key!r}.")
+            resolved[key] = value
+        return Path(resolved[key])
+
+    source = _ComparisonSource(read, Path(request["working_directory"]), read_reference)
+    result = _compare_from_source(Path(request["base"]), source, **options)
+    if remaining:
+        raise ValueError("Replay contains unused comparison references.")
+    return ReplayInputs({}, True, False, comparison=result)
 
 
 def _resolved_measure_request(result: ProjectMeasure) -> MeasureRequest:
@@ -220,6 +335,8 @@ def _resolved_measure_request(result: ProjectMeasure) -> MeasureRequest:
 
 
 def _resolved_record(inputs: ReplayInputs) -> dict:
+    if inputs.comparison is not None:
+        return {"comparison": inputs.comparison.to_dict()}
     entries = _resolved_entries(inputs)
     if inputs.measure is None:
         return entries
@@ -271,6 +388,7 @@ def _load(document: object) -> ReplayInputs:
     if type(schema) is not int or schema not in (
         _SCHEMA_VERSION,
         _MEASURE_SCHEMA_VERSION,
+        _COMPARISON_SCHEMA_VERSION,
     ):
         raise ValueError(f"Unsupported replay schema version: {schema!r}.")
     sources = _verified_sources(document["sources"])
@@ -302,6 +420,8 @@ def _load(document: object) -> ReplayInputs:
 def _resolve_recorded_request(
     request: object, schema: int, read: Callable[[Path], bytes]
 ) -> ReplayInputs:
+    if schema == _COMPARISON_SCHEMA_VERSION:
+        return _resolve_comparison(request, read)
     has_measure = isinstance(request, dict) and "measure" in request
     if has_measure != (schema == _MEASURE_SCHEMA_VERSION):
         raise ValueError("Replay schema does not match its calculation request.")
