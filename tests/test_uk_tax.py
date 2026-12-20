@@ -615,6 +615,13 @@ def test_late_vat_repayment_and_restoration_follow_return_periods():
         ),
         TaxRemittance(date(2026, 12, 31), date(2027, 1, 28), EVIDENCE),
     )
+    for index in (0, 2):
+        invalid_refund = replace(
+            returns[index], filed_on=returns[index].on.replace(day=30)
+        )
+        invalid_returns = (*returns[:index], invalid_refund, *returns[index + 1 :])
+        with pytest.raises(ValueError, match="refund cannot precede"):
+            calculate_tax(_vat_purchase(invoice, invalid_returns))
     result = calculate_tax(_vat_purchase(invoice, returns))
     assert [
         (
