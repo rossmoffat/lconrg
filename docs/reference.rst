@@ -759,3 +759,20 @@ physical ledger and a dated export ledger. Use
 ``ScheduleSettlement.export_observations`` to pass the export quantities to
 ``settle_power_contracts``. See :doc:`architecture/generation-schedules` for the
 inputs, energy bases and worked checks.
+
+
+Construction funding
+--------------------
+
+See :doc:`architecture/construction` for a draw-by-draw comparison of two
+funding orders and a reconciliation of the commissioning shortfall.
+
+.. autoclass:: lconrg.ConstructionTerms
+
+.. autoclass:: lconrg.ConstructionSpend
+
+.. autoclass:: lconrg.ConstructionDraw
+
+.. autoclass:: lconrg.ConstructionFunding
+
+.. autofunction:: lconrg.schedule_construction

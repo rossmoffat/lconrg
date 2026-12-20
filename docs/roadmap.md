@@ -112,3 +112,7 @@ billing for a dated water-service concession.
 [External generation and storage schedules](architecture/generation-schedules.rst)
 for [#158](https://github.com/rossmoffat/lconrg/issues/158) reconcile AC flows,
 thermal fuel and emissions, storage losses and shared-connection export cash.
+
+M3 starts with [construction sources and uses](architecture/construction.rst)
+for [#161](https://github.com/rossmoffat/lconrg/issues/161). The example
+compares equity-first and proportional draws through delayed commissioning.

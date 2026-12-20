@@ -54,3 +54,7 @@ ties synthetic metered and service quantities to invoices, adjustments and
 payment-month cash. It bridges the GB example to named annual receipts and
 reprices one paid capacity year. The example gives reproduction commands,
 independent arithmetic, tolerances and the scope of the prior analyst checkpoint.
+
+The [M3 construction reference](architecture/construction.rst) checks both
+funding orders against independently calculated draws in pence. It reconciles
+the six-month delay, contingency usage and cash shortfall at commissioning.

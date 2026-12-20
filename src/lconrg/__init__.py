@@ -26,6 +26,13 @@ from .concessions import (
     MonthlyConcessionCash,
     settle_concession,
 )
+from .construction import (
+    ConstructionDraw,
+    ConstructionFunding,
+    ConstructionSpend,
+    ConstructionTerms,
+    schedule_construction,
+)
 from .contracts import (
     PowerAllocation,
     PowerCashLine,
@@ -222,6 +229,11 @@ __all__ = [
     "ConcessionTerms",
     "MonthlyConcessionCash",
     "settle_concession",
+    "ConstructionDraw",
+    "ConstructionFunding",
+    "ConstructionSpend",
+    "ConstructionTerms",
+    "schedule_construction",
     "PowerAllocation",
     "PowerCashLine",
     "PowerContract",
