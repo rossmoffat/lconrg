@@ -104,6 +104,7 @@ Validation and conventions
    architecture/dated-fx
    architecture/currency-curves
    architecture/cash-reconciliation
+   architecture/construction
    architecture/calculation-replay
    international-reference-cases
    license
