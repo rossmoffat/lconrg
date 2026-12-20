@@ -704,3 +704,26 @@ cases.
 .. autoclass:: lconrg.MeteredSettlement
 
 .. autofunction:: lconrg.settle_metered_intervals
+
+
+Power contracts and merchant sales
+----------------------------------
+
+See :doc:`architecture/power-contracts` for the development CLI and Python
+walkthrough, commercial assumptions, applicable rules and reference cases.
+
+.. autoclass:: lconrg.PowerPriceIndex
+
+.. autoclass:: lconrg.PowerContract
+
+.. autoclass:: lconrg.PowerContractInterval
+
+.. autoclass:: lconrg.PowerAllocation
+
+.. autoclass:: lconrg.PowerCashLine
+
+.. autoclass:: lconrg.PowerIntervalSettlement
+
+.. autoclass:: lconrg.PowerSettlement
+
+.. autofunction:: lconrg.settle_power_contracts

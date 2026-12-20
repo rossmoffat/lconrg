@@ -17,6 +17,16 @@ from .comparison import (
     DCFComparisonDecision,
     compare_results,
 )
+from .contracts import (
+    PowerAllocation,
+    PowerCashLine,
+    PowerContract,
+    PowerContractInterval,
+    PowerIntervalSettlement,
+    PowerPriceIndex,
+    PowerSettlement,
+    settle_power_contracts,
+)
 from .curves import (
     DiscountCurve,
     DiscountedPayment,
@@ -172,6 +182,14 @@ __all__ = [
     "MeteredSettlement",
     "MonthlyMeteredCash",
     "settle_metered_intervals",
+    "PowerAllocation",
+    "PowerCashLine",
+    "PowerContract",
+    "PowerContractInterval",
+    "PowerIntervalSettlement",
+    "PowerPriceIndex",
+    "PowerSettlement",
+    "settle_power_contracts",
     "PlantSpec",
     "PricingMetadata",
     "Scenario",

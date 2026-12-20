@@ -30,6 +30,16 @@ class MeteredInterval:
 
 
 @dataclass(frozen=True, slots=True)
+class _MeteredObservation:
+    start_utc: datetime
+    end_utc: datetime
+    accrual_date: date
+    payment_date: date
+    energy_mwh: float
+    price_per_mwh: float
+
+
+@dataclass(frozen=True, slots=True)
 class IntervalSettlement:
     """Revenue and dated payment for one observed interval."""
 
@@ -79,14 +89,14 @@ def _resolution(interval_minutes: int, pricing_resolution_minutes: int) -> timed
     return timedelta(minutes=interval_minutes)
 
 
-def _settle_intervals(
+def _grid_observations(
     observations: Iterable[MeteredInterval],
     start: datetime,
     stop: datetime,
     duration: timedelta,
     zone: ZoneInfo,
     units_per_mwh: int,
-) -> Iterable[IntervalSettlement]:
+) -> Iterable[_MeteredObservation]:
     expected = start
     for row in observations:
         if not isinstance(row, MeteredInterval):
@@ -108,15 +118,13 @@ def _settle_intervals(
             raise ValueError("Metered generation must be nonnegative.")
         energy_mwh = energy / units_per_mwh
         price = _finite(row.price_per_mwh, "Interval price per MWh")
-        revenue = _finite(energy_mwh * price, "Interval revenue")
-        yield IntervalSettlement(
+        yield _MeteredObservation(
             begin,
             end,
             begin.astimezone(zone).date(),
             row.payment_date,
             energy_mwh,
             price,
-            revenue,
         )
         expected = end
     if expected != stop:
@@ -158,6 +166,39 @@ def _monthly_cash(
     return months
 
 
+def _validated_observations(
+    observations: Iterable[MeteredInterval],
+    *,
+    first_day: date,
+    end_day: date,
+    calendar: Literal["GB", "IE"],
+    currency: Literal["GBP", "EUR"],
+    energy_unit: Literal["MWh", "kWh"],
+    interval_minutes: int,
+    pricing_resolution_minutes: int,
+) -> Iterable[_MeteredObservation]:
+    _require_date(first_day, "First local day")
+    _require_date(end_day, "Exclusive local end day")
+    if not date(2000, 1, 1) <= first_day < end_day <= date(2100, 1, 1):
+        raise ValueError("Require nonempty local-day coverage within 2000–2099.")
+    if calendar not in ("GB", "IE") or currency not in ("GBP", "EUR"):
+        raise ValueError("Calendar must be GB or IE and currency must be GBP or EUR.")
+    if energy_unit not in ("MWh", "kWh"):
+        raise ValueError("Metered energy unit must be MWh or kWh.")
+    duration = _resolution(interval_minutes, pricing_resolution_minutes)
+    zone = ZoneInfo(_CALENDARS[calendar])
+    start = datetime.combine(first_day, time.min, zone).astimezone(UTC)
+    stop = datetime.combine(end_day, time.min, zone).astimezone(UTC)
+    return _grid_observations(
+        observations,
+        start,
+        stop,
+        duration,
+        zone,
+        1000 if energy_unit == "kWh" else 1,
+    )
+
+
 def settle_metered_intervals(
     observations: Iterable[MeteredInterval],
     *,
@@ -177,26 +218,26 @@ def settle_metered_intervals(
     per interval, with the rule grid aligned to local midnight. Accrue on the
     interval's local start date and bucket cash by its supplied payment date.
     """
-    _require_date(first_day, "First local day")
-    _require_date(end_day, "Exclusive local end day")
-    if not date(2000, 1, 1) <= first_day < end_day <= date(2100, 1, 1):
-        raise ValueError("Require nonempty local-day coverage within 2000–2099.")
-    if calendar not in ("GB", "IE") or currency not in ("GBP", "EUR"):
-        raise ValueError("Calendar must be GB or IE and currency must be GBP or EUR.")
-    if energy_unit not in ("MWh", "kWh"):
-        raise ValueError("Metered energy unit must be MWh or kWh.")
-    duration = _resolution(interval_minutes, pricing_resolution_minutes)
-    zone = ZoneInfo(_CALENDARS[calendar])
-    start = datetime.combine(first_day, time.min, zone).astimezone(UTC)
-    stop = datetime.combine(end_day, time.min, zone).astimezone(UTC)
+    validated = _validated_observations(
+        observations,
+        first_day=first_day,
+        end_day=end_day,
+        calendar=calendar,
+        currency=currency,
+        energy_unit=energy_unit,
+        interval_minutes=interval_minutes,
+        pricing_resolution_minutes=pricing_resolution_minutes,
+    )
     intervals = tuple(
-        _settle_intervals(
-            observations,
-            start,
-            stop,
-            duration,
-            zone,
-            1000 if energy_unit == "kWh" else 1,
+        IntervalSettlement(
+            row.start_utc,
+            row.end_utc,
+            row.accrual_date,
+            row.payment_date,
+            row.energy_mwh,
+            row.price_per_mwh,
+            _finite(row.energy_mwh * row.price_per_mwh, "Interval revenue"),
         )
+        for row in validated
     )
     return MeteredSettlement(calendar, currency, intervals, _monthly_cash(intervals))

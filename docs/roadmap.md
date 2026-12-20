@@ -97,3 +97,8 @@ The [project NPV refresh walkthrough](project-npv-refresh.rst) covers the
 comparison slices of [#233](https://github.com/rossmoffat/lconrg/issues/233). It
 compares project NPV, LCOE and named capacity quotes using source-relative
 overrides or complete manifests and records the fuel and capex controls.
+
+
+[Power contract settlement](architecture/power-contracts.rst) for [#156](https://github.com/rossmoffat/lconrg/issues/156)
+reconciles physical PPAs, two-way differences and merchant sales through
+accrual and cash, including the documented GB and Irish rule coverage.

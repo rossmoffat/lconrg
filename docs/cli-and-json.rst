@@ -34,6 +34,10 @@ What you can run
      - Python only in v2026.12.19.1.
      - See :func:`lconrg.calculate_dcf_break_even_capacity_rates`.
 
+The development CLI also supports ``lconrg settle-power request.json``.
+See :doc:`architecture/power-contracts` for the standalone versioned inputs
+and the interval and monthly JSON ledger.
+
 A case JSON contains plant, scenario and financial assumptions. A
 portfolio JSON names one or more cases, and can add separate project
 revenues and shared costs. A referenced market file is required alongside
