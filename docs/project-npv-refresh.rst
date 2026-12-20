@@ -1,8 +1,8 @@
-Compare an annual project NPV
-=============================
+Compare annual project measures
+===============================
 
 Use the same named project on both sides of a comparison. The result includes
-each NPV and the annual cash flows behind it. The examples require an installed
+each requested measure and the annual results behind it. The examples require an installed
 development build that includes the refresh API and the repository sample files.
 
 Command line
@@ -13,16 +13,26 @@ From the repository root, run each alternative against the same base:
 .. code-block:: sh
 
    lconrg portfolio samples/portfolio/named-capacity.json \
-       --overrides samples/portfolio/refresh/fuel.json --json
+       --overrides samples/portfolio/refresh/fuel.json \
+       --measure lcoe --measure project-npv --measure capacity-break-even \
+       --target capacity-contract --start-year 2030 --term-years 15 \
+       --quote-basis indexed --json
    lconrg portfolio samples/portfolio/named-capacity.json \
-       --overrides samples/portfolio/refresh/capex.json --json
+       --overrides samples/portfolio/refresh/capex.json \
+       --measure lcoe --measure project-npv --measure capacity-break-even \
+       --target capacity-contract --start-year 2030 --term-years 15 \
+       --quote-basis indexed --json
 
 Use ``--compare updated.json`` for a complete alternative manifest. Omit
-``--json`` to display the two NPVs and the change or its blocking reasons. The
-comparison defaults to ``--measure project-npv``. If the base has several
-members, pass ``--case NAME``. The alternative must contain that same ID.
-Choose exactly one alternative mode. Comparison cannot be combined with
-capacity quote, portfolio DCF, CSV or replay options.
+``--json`` to display the two values for each measure and the change or its
+blocking reasons. Repeat ``--measure`` to request several distinct measures.
+The default is ``project-npv``. A capacity quote requires a start year and
+positive term. Select a target stream or let each scenario select its sole
+capacity stream. The default quote basis is flat. Pass ``--quote-basis indexed``
+to request the stream's index convention. If the base has several members,
+pass ``--case NAME``. The alternative must contain that same ID. Choose one
+alternative mode. Portfolio DCF, CSV and replay options apply to the standalone
+workflows.
 
 Python
 ------
@@ -34,15 +44,25 @@ Python
    base = "samples/portfolio/named-capacity.json"
    for filename in ("fuel.json", "capex.json"):
        result = compare_measures(
-           base, overrides=f"samples/portfolio/refresh/{filename}"
+           base,
+           overrides=f"samples/portfolio/refresh/{filename}",
+           measures=["lcoe", "project-npv", "capacity-break-even"],
+           target="capacity-contract",
+           start_year=2030,
+           term_years=15,
+           quote_basis="indexed",
        )
-       change = result["measures"]["project-npv"]
-       print(change["base"], change["alternative"], change["delta"], change["reasons"])
+       for measure, change in result["measures"].items():
+           print(measure, change["base"], change["alternative"], change["delta"])
+           print(change["reasons"])
 
 Use ``compare="updated.json"`` for a complete alternative and ``case="ccgt"``
 to select a member. The Python dictionary contains the same data as the CLI
 JSON. Each scenario includes its annual cash flows, named receipts, applicable
-billed kW, valuation basis and input source labels. For sparse edits
+billed kW, valuation basis and input source labels. The ``lcoe`` record
+includes GBP cost lines, generation, discount factors and financial settings.
+The ``quote`` record includes the selected terms, discount weight and repriced
+NPV. For sparse edits
 ``assumptions_changed`` records the declarations before and after the edit,
 including whether the base explicitly supplied the field. For complete
 manifests this field is null. Use the scenario records to inspect both results.
@@ -55,8 +75,9 @@ fields under ``cases`` and the selected ID. For named receipts put edits inside
 ``annual_receipts.streams`` under an existing stream ID. Shared financial
 edits go under the top-level ``financial`` section. Edit the selected named
 market's reference under the top-level ``markets`` section. Keep the original
-case file, project model and receipt identities. Plant, operating, financial and market
-edits require shared annual costs.
+case file, project model and receipt identities. When requesting project NPV
+or a capacity quote, plant, operating, financial and market edits require
+shared annual costs. LCOE alone also supports plant-only cases.
 
 Omitting a field inherits it. A supplied schedule replaces the entire schedule.
 A supplied scalar can replace a profile where the field accepts a scalar.
@@ -81,20 +102,33 @@ The fuel example replaces £24/MWh of fuel with a full £25/MWh forecast for
 2030–2054. Net output remains 3,348,072 MWh per operating year. At 55%
 efficiency the fuel increase adds approximately £6,087,403.64 to each year's
 cost and reduces project NPV by £64,981,671.39, from £122,518,603.98 to
-£57,536,932.59.
+£57,536,932.59. LCOE increases from £86.27613945 to £88.09432127 per net
+MWh. The indexed replacement rises from £2.15891444 to £13.57091747 per
+billed kW-year for 2030–2044. The quote retains the capacity forecast for
+2045–2054.
 
 The capex example moves the two investments from 2028 and 2029 to 2029 and
 2030. Total capex stays at £480m. Discounted to 2029 the costs are
 ``£200m × 1.08 + £280m = £496m`` and
 ``£200m + £280m / 1.08 = £459.259259m``. The capital payment in 2028
-disappears. The example reports both NPVs but withholds the delta because
-the alternative ledger starts in 2029. To declare a common horizon, add a
-named ``other`` receipt with an explicit ``"cash": {"2028": 0}`` to the base
-so the unchanged receipt anchors both scenarios. The matched-horizon NPV
-increase is £36,740,740.74.
+disappears. The example reports both values for each measure and withholds
+the deltas because the alternative ledger starts in 2029. To declare a
+common horizon for all three measures, set ``"development_cost_gbp": {"2028": 0}``
+in the base case's ``shared_annual_costs`` so the inherited zero outlay anchors
+both scenarios. The matched-horizon NPV increase is £36,740,740.74. LCOE
+falls by £1.02800290 per net MWh and the indexed quote falls by £6.45236473
+per billed kW-year.
 
 The comparison withholds deltas when the currency, cash-flow basis, real
 price year, valuation year, hurdle, cash horizon, cost model or named receipt
-scope differ, or when a required basis is unspecified. This is annual pre-tax
-unlevered NPV. LCOE, capacity quote comparison, component-level audit CSV
-and the independent analyst checkpoint are later parts of the workflow.
+scope differ, or when a required basis is unspecified. LCOE also checks the
+operating periods and preserves the comparison warnings. Capacity additionally
+checks the stream ID, positive paid years, explicit paid-year fractions when
+applicable, and the index name and reference year. Eligibility, contracted
+capacity and forecast factors under the same index reference can vary without
+changing the declared term. A forecast price missing inside the replacement
+window can leave NPV unavailable while the replacement itself still compares.
+Missing retained forecasts prevent repricing. These are annual pre-tax
+unlevered measures. The comparison currently exports JSON. Component-level
+audit CSV, comparison replay and the independent analyst checkpoint are later
+parts of the workflow.

@@ -313,6 +313,10 @@ def _validate_price_year(
         raise ValueError("annual_receipts.price_base_year must match shared DCF costs.")
 
 
+class _MissingReceiptForecast(ValueError):
+    """A forecast price is required for one or more valued payment years."""
+
+
 def _total_receipts(
     streams: Mapping[str, _ReceiptStream],
     target: str | None = None,
@@ -324,7 +328,7 @@ def _total_receipts(
             window if key == target else frozenset()
         )
         if missing:
-            raise ValueError(
+            raise _MissingReceiptForecast(
                 f"Forecast prices are missing for retained stream {key!r}. "
                 f"price_per_kw_year missing years: {sorted(missing)}."
             )

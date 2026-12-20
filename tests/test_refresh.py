@@ -301,8 +301,10 @@ def test_duplicate_members_and_mode_controls(tmp_path):
         compare_measures(SAMPLE, overrides=change)
     with pytest.raises(ValueError, match="exactly one"):
         compare_measures(SAMPLE, overrides=change, compare=SAMPLE)
-    with pytest.raises(ValueError, match="only project-npv"):
-        compare_measures(SAMPLE, overrides=change, measures=["capacity-break-even"])
+    with pytest.raises(ValueError, match="Choose distinct measures"):
+        compare_measures(
+            SAMPLE, overrides=change, measures=["project-npv", "project-npv"]
+        )
     with pytest.raises(ValueError, match="unexpected case IDs"):
         compare_measures(SAMPLE, overrides=save(change, {"cases": {"elsewhere": {}}}))
     result = CliRunner().invoke(
@@ -310,7 +312,7 @@ def test_duplicate_members_and_mode_controls(tmp_path):
         ["portfolio", str(SAMPLE), "--overrides", str(change), "--term-years", "15"],
     )
     assert result.exit_code != 0
-    assert "Comparison cannot be combined" in result.output
+    assert "Capacity options require" in result.output
 
 
 def test_incomplete_profile_cannot_refill_from_base(tmp_path):
@@ -407,3 +409,195 @@ def test_unused_overrides_are_rejected(tmp_path):
         ValueError, match="financial and market overrides require shared"
     ):
         compare_measures(plant_base, overrides=invalid_financial)
+
+
+MEASURES = ("lcoe", "project-npv", "capacity-break-even")
+CAPACITY = {"target": "capacity-contract", "start_year": 2030, "term_years": 15}
+
+
+def test_three_measure_refresh_and_installed_cli_shape(tmp_path):
+    patch = OVERRIDES / "fuel.json"
+    report = compare_measures(SAMPLE, overrides=patch, measures=MEASURES, **CAPACITY)
+    results = report["measures"]
+    assert results["lcoe"]["base"] == pytest.approx(86.2761394522715, abs=1e-12, rel=0)
+    assert results["lcoe"]["delta"] == pytest.approx(1.81818181818182, abs=1e-12, rel=0)
+    assert results["capacity-break-even"]["base"] == pytest.approx(
+        2.279694049403, abs=1e-12, rel=0
+    )
+    assert results["capacity-break-even"]["delta"] == pytest.approx(
+        12.0504430117723, abs=1e-12, rel=0
+    )
+    assert abs(report["alternative"]["quote"]["repriced_npv"]) < 1e-6
+    base_quote = calculate_measure(SAMPLE, measure="capacity-break-even", **CAPACITY)
+    assert report["base"]["quote"] == base_quote.to_dict()["quote"]
+    base_manifest = json.loads(SAMPLE.read_text())
+    base_manifest["cases"]["ccgt"]["scenario"].update(
+        json.loads(patch.read_text())["cases"]["ccgt"]["scenario"]
+    )
+    complete_manifest = save(tmp_path / "complete.json", base_manifest)
+    complete_result = compare_measures(
+        SAMPLE, compare=complete_manifest, measures=MEASURES, **CAPACITY
+    )
+    assert complete_result["measures"] == results
+    for key in ("lcoe", "annual_cashflows", "quote", "receipts"):
+        assert complete_result["alternative"][key] == report["alternative"][key]
+
+    args = ["portfolio", str(SAMPLE), "--overrides", str(patch), "--json"]
+    for measure in MEASURES:
+        args.extend(("--measure", measure))
+    args.extend(
+        ("--target", "capacity-contract", "--start-year", "2030", "--term-years", "15")
+    )
+    cli = CliRunner().invoke(main, args)
+    assert cli.exit_code == 0, cli.output
+    assert json.loads(cli.output) == report
+
+
+def test_all_cash_horizons_must_match_for_capex_shift(tmp_path):
+    patch = OVERRIDES / "capex.json"
+    result = compare_measures(
+        SAMPLE, overrides=patch, measures=MEASURES, quote_basis="indexed", **CAPACITY
+    )
+    for measure in MEASURES:
+        decision = result["measures"][measure]
+        assert decision["base"] is not None and decision["alternative"] is not None
+        assert decision["reasons"] == ["horizon_mismatch"]
+        assert decision["delta"] is None
+    raw = json.loads(SAMPLE.read_text())
+    raw["cases"]["ccgt"]["shared_annual_costs"]["development_cost_gbp"] = {"2028": 0}
+    anchored = save(tmp_path / "anchored.json", raw)
+    result = compare_measures(
+        anchored, overrides=patch, measures=MEASURES, quote_basis="indexed", **CAPACITY
+    )
+    assert result["measures"]["lcoe"]["delta"] == pytest.approx(
+        -1.02800290258319, abs=1e-12, rel=0
+    )
+    assert result["measures"]["capacity-break-even"]["delta"] == pytest.approx(
+        -6.45236473153583, abs=1e-12, rel=0
+    )
+    assert npv(result)["delta"] == pytest.approx(36_740_740.74074074, abs=1e-6, rel=0)
+
+
+def capacity_edit(tmp_path, fields):
+    return override(
+        tmp_path,
+        {"annual_receipts": {"streams": {"capacity-contract": fields}}},
+    )
+
+
+def test_indexed_quote_preserves_same_stream_outside_window(tmp_path):
+    rates = {str(year): 25 for year in range(2030, 2055)}
+    rates["2045"] = 26
+    patch = capacity_edit(tmp_path, {"price_per_kw_year": rates})
+    result = compare_measures(
+        SAMPLE, overrides=patch, measures=MEASURES, quote_basis="indexed", **CAPACITY
+    )
+    assert result["measures"]["capacity-break-even"]["delta"] == pytest.approx(
+        -0.0322947154533673, abs=1e-12, rel=0
+    )
+    assert result["measures"]["lcoe"]["delta"] == 0
+    rates["2044"], rates["2045"] = 26, 25
+    patch = capacity_edit(tmp_path, {"price_per_kw_year": rates})
+    result = compare_measures(
+        SAMPLE, overrides=patch, measures=MEASURES, quote_basis="indexed", **CAPACITY
+    )
+    assert result["measures"]["capacity-break-even"]["delta"] == 0
+    assert npv(result)["delta"] > 0
+
+
+def test_quote_guards_paid_fractions_and_index_reference(tmp_path):
+    raw = json.loads(SAMPLE.read_text())
+    stream = raw["cases"]["ccgt"]["annual_receipts"]["streams"]["capacity-contract"]
+    term = {**stream["paid_year_fraction"], "2030": 0.5}
+    indexed = {**stream["indexation"], "reference_year": 2029}
+    patch = capacity_edit(tmp_path, {"paid_year_fraction": term, "indexation": indexed})
+    result = compare_measures(
+        SAMPLE, overrides=patch, measures=MEASURES, quote_basis="indexed", **CAPACITY
+    )
+    quote = result["measures"]["capacity-break-even"]
+    assert quote["reasons"] == ["capacity_term_mismatch", "capacity_index_mismatch"]
+    assert quote["base"] is not None and quote["alternative"] is not None
+    assert quote["delta"] is None
+    assert result["alternative"]["quote"]["billed_kw"]["2030"] == 315_000
+    assert npv(result)["comparable"]
+
+
+def test_quote_basis_and_hurdle_guards_are_independent(tmp_path):
+    patch = save(tmp_path / "hurdle.json", {"financial": {"discount_rate": 0.09}})
+    report = compare_measures(SAMPLE, overrides=patch, measures=MEASURES, **CAPACITY)
+    assert report["measures"]["lcoe"]["warnings"] == ["discount_rate_difference"]
+    for result in report["measures"].values():
+        assert result["reasons"] == ["discount_rate_mismatch"]
+        assert result["delta"] is None
+
+    raw = json.loads(SAMPLE.read_text())
+    raw["financial"]["price_base_year"] = 2025
+    raw["financial"]["reporting_price_base_year"] = 2025
+    case = raw["cases"]["ccgt"]
+    case["shared_annual_costs"]["dcf_real_price_base_year"] = 2025
+    case["annual_receipts"]["price_base_year"] = 2025
+    other = save(tmp_path / "price-year.json", raw)
+    report = compare_measures(SAMPLE, compare=other, measures=MEASURES, **CAPACITY)
+    for result in report["measures"].values():
+        assert result["reasons"] == ["reporting_period_mismatch"]
+        assert result["delta"] is None
+
+
+def test_quote_when_only_the_retained_forecast_is_missing(tmp_path):
+    rates = {str(year): 25 for year in range(2030, 2055) if year != 2045}
+    patch = capacity_edit(tmp_path, {"price_per_kw_year": rates})
+    report = compare_measures(SAMPLE, overrides=patch, measures=MEASURES, **CAPACITY)
+    quote = report["measures"]["capacity-break-even"]
+    assert quote["base"] is not None
+    assert quote["alternative"] is None
+    assert "alternative:capacity_retained_forecast_missing" in quote["reasons"]
+    assert "alternative:project_forecast_missing" in npv(report)["reasons"]
+    assert report["measures"]["lcoe"]["comparable"]
+
+    rates["2045"] = rates.pop("2030")
+    patch = capacity_edit(tmp_path, {"price_per_kw_year": rates})
+    report = compare_measures(SAMPLE, overrides=patch, measures=MEASURES, **CAPACITY)
+    assert report["measures"]["capacity-break-even"]["delta"] == 0
+    assert npv(report)["delta"] is None
+
+
+def test_selected_capacity_term_can_be_unavailable_on_one_side(tmp_path):
+    fractions = {str(year): 1 for year in range(2031, 2055)}
+    raw = json.loads(SAMPLE.read_text())
+    stream = raw["cases"]["ccgt"]["annual_receipts"]["streams"]["capacity-contract"]
+    indexation = {
+        **stream["indexation"],
+        "multipliers": {
+            key: stream["indexation"]["multipliers"][key] for key in fractions
+        },
+    }
+    patch = capacity_edit(
+        tmp_path, {"paid_year_fraction": fractions, "indexation": indexation}
+    )
+    report = compare_measures(SAMPLE, overrides=patch, measures=MEASURES, **CAPACITY)
+    quote = report["measures"]["capacity-break-even"]
+    assert quote["base"] is not None and quote["alternative"] is None
+    assert "alternative:capacity_term_unavailable" in quote["reasons"]
+    assert npv(report)["alternative"] is not None
+
+
+def test_lcoe_only_supports_cases_without_a_dcf(tmp_path):
+    raw = json.loads(SAMPLE.read_text())
+    case = raw["cases"]["ccgt"]
+    for key in ("dcf", "shared_annual_costs", "annual_receipts"):
+        del case[key]
+    only_lcoe = save(tmp_path / "only-lcoe.json", raw)
+    patch = OVERRIDES / "fuel.json"
+    with pytest.raises(ValueError, match="require shared annual costs"):
+        compare_measures(only_lcoe, overrides=patch, measures=("lcoe", "project-npv"))
+    report = compare_measures(only_lcoe, overrides=patch, measures=("lcoe",))
+    assert report["measures"]["lcoe"]["delta"] == pytest.approx(
+        1.81818181818182, abs=1e-12
+    )
+    report = compare_measures(SAMPLE, compare=only_lcoe, measures=MEASURES, **CAPACITY)
+    assert report["measures"]["lcoe"]["alternative"] is not None
+    assert "alternative:project_not_applicable" in npv(report)["reasons"]
+    assert (
+        "alternative:capacity_project_unavailable"
+        in report["measures"]["capacity-break-even"]["reasons"]
+    )
