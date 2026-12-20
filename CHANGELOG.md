@@ -7,6 +7,24 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+## [2026.12.20] - 2026-12-20
+
+### Added
+
+- Settle metered volumes to scheduled payment-month cash. The Python API
+  and CLI support versioned physical power sales and CfD differences,
+  availability and throughput concessions, and externally scheduled
+  generation, storage and shared connections.
+- Quote flat or indexed replacement rates for a named annual capacity
+  contract over a selected paid term. Repricing keeps other receipt streams
+  and payments outside the quoted term.
+- Compare project NPV, LCOE and named capacity quotes with a second
+  manifest or sparse overrides. Export an annual audit CSV and capture
+  the input bytes needed to replay the comparison offline.
+- Follow the synthetic commercial settlement walkthrough from metered
+  quantities and contract adjustments to invoices, payment-month cash
+  and annual project receipts.
+
 ## [2026.12.19.1] - 2026-12-19
 
 ### Added
@@ -204,6 +222,7 @@ command is still `lconrg`. Releases up to 2024.5.26 remain on PyPI as
   It previously rejected values such as `20.5` as not an integer.
 - The Read the Docs badge in the README now points to the `lconrg` project.
 
+[2026.12.20]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.20
 [2026.12.19.1]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.19.1
 [2026.12.19]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.19
 [2026.12.18]: https://github.com/rossmoffat/lconrg/releases/tag/v2026.12.18
