@@ -105,6 +105,7 @@ Validation and conventions
    architecture/currency-curves
    architecture/cash-reconciliation
    architecture/construction
+   architecture/debt
    architecture/calculation-replay
    international-reference-cases
    license
