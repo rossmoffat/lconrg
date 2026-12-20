@@ -256,3 +256,12 @@ base NPV is −£9,218,000. The 2030–2054 discounted weight is
 For both cases, the solver reinserts the unrounded annual replacement
 receipts and checks the resulting NPV. The reference tests allow £0.01
 of absolute NPV error and £0.000000001 per kW-year of rate error.
+
+
+Reconcile an external generation and storage schedule
+-----------------------------------------------------
+
+Run ``lconrg settle-schedule REQUEST.json`` from a development installation to
+reconcile scheduled plant output, battery flows, connection imports and exports
+and dated export cash. See :doc:`architecture/generation-schedules` for the
+versioned request and reproducible case.

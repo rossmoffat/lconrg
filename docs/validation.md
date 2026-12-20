@@ -43,3 +43,8 @@ Irish hourly rules and the acceptance tolerances.
 The [M2 water-service concession reference](architecture/concessions.rst)
 reconciles a capped outage deduction, an explicitly relieved take-or-pay
 minimum, a capped delivery penalty, and payment across reporting months.
+
+
+The [M2 external schedule reference](architecture/generation-schedules.rst)
+reconciles synthetic fuel, losses, shared connection limits and delayed export
+cash through the Python API and the CLI.

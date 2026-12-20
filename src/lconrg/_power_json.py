@@ -1,9 +1,8 @@
 """Decode the versioned power settlement request for the CLI."""
 
-from datetime import datetime
 from typing import Any
 
-from ._settlement_json import _date, _object, _records
+from ._settlement_json import _date, _object, _records, _timestamp
 from .case import load_json_without_duplicates
 from .contracts import (
     PowerContract,
@@ -12,13 +11,7 @@ from .contracts import (
     PowerSettlement,
     settle_power_contracts,
 )
-from .metered import MeteredInterval, _utc
-
-
-def _timestamp(value: object) -> datetime:
-    if not isinstance(value, str):
-        raise ValueError("Use an ISO 8601 UTC timestamp.")
-    return _utc(datetime.fromisoformat(value), "Timestamp")
+from .metered import MeteredInterval
 
 
 def _index(value: object) -> PowerPriceIndex:

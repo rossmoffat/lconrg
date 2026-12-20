@@ -748,3 +748,14 @@ the water-service reference.
 .. autoclass:: lconrg.ConcessionSettlement
 
 .. autofunction:: lconrg.settle_concession
+
+
+External generation and storage schedules
+-----------------------------------------
+
+``settle_generation_schedule`` evaluates external UTC dispatch for wind, solar,
+thermal generation and storage at one shared AC connection. It returns a
+physical ledger and a dated export ledger. Use
+``ScheduleSettlement.export_observations`` to pass the export quantities to
+``settle_power_contracts``. See :doc:`architecture/generation-schedules` for the
+inputs, energy bases and worked checks.
