@@ -72,6 +72,9 @@ Annual pre-tax project cash flow
 
 .. autoclass:: lconrg.DCFResult
 
+See :ref:`ccgt-python-dcf` for a worked annual project and
+:ref:`project-dcf-csv` to reconcile the CLI export.
+
 Pass amounts in GBP, EUR or USD for one project and one price basis. Use the
 ``total_revenue`` Series from :func:`lconrg.calculate_annual_revenue` and
 supply the operating costs and investment schedules on the same basis.
@@ -290,6 +293,24 @@ added to existing revenue. Repricing must leave an absolute NPV within
 cancellation noise of up to the smaller of 1e-7 currency units and 1e-4
 times that magnitude. A negative rate offsets an existing NPV surplus and
 carries no bid-floor implication.
+
+Named annual project measures
+-----------------------------
+
+The named measures below require a development checkout. Use
+:func:`lconrg.calculate_dcf_break_even_capacity_rates` for the low-level
+capacity solver available in v2026.12.19.1. That solver takes a project
+with the target receipts already removed and a billed kW schedule. The
+named measure selects the stream and window from a portfolio and removes
+those receipts itself. It can report a flat replacement or use the target
+stream's declared indexation.
+
+.. autofunction:: lconrg.calculate_measure
+
+.. autoclass:: lconrg.ProjectMeasure
+   :members: npv, to_dict
+
+.. autoclass:: lconrg.CapacityQuote
 
 Project returns and payback
 ---------------------------

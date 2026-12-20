@@ -115,7 +115,35 @@ class DCFProject:
 
 @dataclass(frozen=True, slots=True)
 class DCFResult:
-    """Annual cash-flow ledger and total net present value in major units."""
+    """Annual project cash flows and their present value.
+
+    Attributes
+    ----------
+    currency : {'GBP', 'EUR', 'USD'}
+        Currency supplied by the project. Monetary values use major units,
+        such as pounds rather than pence.
+    annual_cashflows : pandas.DataFrame
+        One row per integer calendar year from the first to the last
+        scheduled cash flow, with zero amounts in gaps. ``ebitda``
+        subtracts operating costs from revenue. ``net_cash`` also deducts
+        capex, maintenance and decommissioning, and adds residual
+        proceeds. Shared-cost results also deduct ``development`` and
+        report ``generation_mwh``. ``lifecycle_costs`` is the maintenance
+        and decommissioning subtotal. ``discount_factor`` is dimensionless.
+        ``discounted_net_cash`` is the product of cash and that factor.
+        ``cumulative_discounted_cash`` is the running sum, valued in the
+        same base year on every row.
+    npv : float
+        Sum of discounted net cash in project currency at the discount
+        base year, equal to the final cumulative discounted cash. A
+        positive value indicates a surplus at the supplied hurdle.
+
+    Notes
+    -----
+    The amounts follow the supplied cash-flow convention. Keep the input's
+    price basis, price year if real, discount year and hurdle alongside the
+    ledger when comparing or exporting results.
+    """
 
     currency: str
     annual_cashflows: pd.DataFrame
@@ -125,12 +153,28 @@ class DCFResult:
 def calculate_dcf(project: DCFProject) -> DCFResult:
     """Calculate an unlevered pre-tax DCF from explicit annual schedules.
 
-    The ledger has one row per calendar year from the first scheduled amount
-    to the last. It includes EBITDA, capex, lifecycle outlays, residual
-    receipts, net cash, and discounted annual and cumulative cash. Lifecycle
-    outlays are shown separately from the residual credit. NPV is the final
-    cumulative discounted balance. Years before the base compound forward.
-    No within-year timing, FX, inflation, tax or financing is calculated.
+    Each payment year's net cash is multiplied by
+    ``(1 + discount_rate) ** (base_year - year)``. Cash in the valuation
+    year has a factor of one. Earlier cash compounds forward when the rate
+    is positive. Supply annual amounts in one currency on a compatible price
+    basis. Within-year timing, currency and price conversion, tax and
+    financing are outside the annual DCF.
+
+    Parameters
+    ----------
+    project : DCFProject
+        Annual schedules and the valuation year, rate and money convention.
+
+    Returns
+    -------
+    DCFResult
+        Annual cash-flow ledger and NPV in the project currency.
+
+    Raises
+    ------
+    ValueError
+        If inputs are invalid, there is no scheduled year, or discounted
+        cash cannot be represented.
     """
     return _calculate_dcf(project)
 
@@ -244,10 +288,27 @@ def _calculate_dcf(
 
 @dataclass(frozen=True, slots=True)
 class DCFBreakEvenTariffs:
-    """Break-even prices per net MWh and the inputs to both price divisions.
+    """Energy prices that recover the remaining project cash requirement.
 
-    Prices and the residual PV are in the project's currency. The residual
-    PV includes lifecycle costs less residual value and non-energy revenue.
+    Attributes
+    ----------
+    currency : {'GBP', 'EUR', 'USD'}
+        Project currency.
+    flat_price_per_mwh : float
+        Constant price per net MWh on the project's cash-flow basis.
+    indexed_price_per_mwh : float
+        Reference price per net MWh in the caller's index basis.
+        Multiply by each year's supplied index to obtain its payment price.
+    residual_cost_pv : float
+        Signed cost PV less retained receipt PV, in project currency at
+        the valuation year. Negative means retained receipts already
+        exceed costs.
+    flat_revenue_weight_mwh : float
+        Sum of annual net MWh multiplied by the discount factors.
+    indexed_revenue_weight_mwh : float
+        Sum of annual net MWh multiplied by the discount factors and
+        index multipliers. Each price times its own weight recovers the
+        same signed residual PV.
     """
 
     currency: str
@@ -337,10 +398,25 @@ def calculate_dcf_break_even_tariffs(
 class DCFBreakEvenCapacityRates:
     """Flat and indexed rates in project currency per billed kW-year.
 
-    The residual cost PV is the signed amount to recover in the DCF base
-    year, before the capacity receipts priced here. The flat weight is
-    discounted billed kW-years and the indexed weight also applies the
-    caller's index multipliers.
+    Attributes
+    ----------
+    currency : {'GBP', 'EUR', 'USD'}
+        Project currency.
+    flat_rate_per_kw_year : float
+        Constant rate on the project's cash-flow basis. Apply it to the
+        caller's billed kW for each paid year.
+    indexed_rate_per_kw_year : float
+        Reference rate in the caller's index basis. Apply the
+        year's index multiplier and billed kW to obtain its receipt.
+    residual_cost_pv : float
+        Signed amount to recover in the DCF valuation year, in project
+        currency before the capacity receipts priced here. Negative means
+        retained receipts already exceed costs.
+    flat_revenue_weight_kw_years : float
+        Discounted billed kW-years over the paid schedule.
+    indexed_revenue_weight_kw_years : float
+        Billed kW-years weighted by both the discount factors and the
+        caller's index multipliers.
     """
 
     currency: str

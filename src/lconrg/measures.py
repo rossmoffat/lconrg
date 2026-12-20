@@ -31,7 +31,54 @@ from .shared_costs import SharedAnnualCosts, _resolve_shared_costs
 
 @dataclass(frozen=True, slots=True)
 class CapacityQuote:
-    """Replacement in project currency per billed kW-year for the selected basis."""
+    """Price that replaces one capacity forecast within a payment window.
+
+    The flat rate uses the project cash-flow basis. The indexed rate uses
+    the specified index reference. Both produce payments in project currency.
+
+    Attributes
+    ----------
+    target : str
+        Identifier of the capacity stream being replaced.
+    start_year : int
+        First payment year in the replacement window, inclusive.
+    term_years : int
+        Number of calendar years in the window, including any unpaid years.
+    billed_kw : dict of int to float
+        Effective billed kW by year within the window after any eligibility
+        factors and paid-year fractions. An unpaid year has zero billed kW.
+    residual_cost_pv : float
+        Signed cost PV less retained receipt PV at the valuation year,
+        after removing the target receipts inside the window.
+    discounted_kw_years : float
+        Billed kW-years weighted by each payment year's discount factor.
+        For an indexed quote the weight also includes the year's index
+        multiplier.
+    rate_per_kw_year : float
+        Full replacement rate per billed kW-year, equal to residual cost PV
+        divided by discounted billed kW-years. The rate may be negative.
+    repriced_npv : float
+        Project NPV after applying the unrounded replacement rate. It is
+        checked against zero within numerical tolerance.
+    assumed_rate_per_kw_year : float or None
+        Comparable forecast rate per billed kW-year. A flat quote reports
+        a constant forecast in the project cash-flow basis. An indexed quote
+        reports an explicitly indexed forecast on the same terms. If no
+        comparable forecast is supplied, this is None.
+    difference_per_kw_year : float or None
+        Full replacement rate minus the comparable forecast rate, or None.
+    quote_basis : {'flat', 'indexed'}
+        Whether the rate is applied directly or multiplied by the supplied index.
+    index_name : str or None
+        Name of the index for an indexed quote. None for a flat quote.
+    index_reference_year : int or None
+        Reference year of the supplied index. This may differ from the
+        real price base year and the valuation year. None for a flat quote.
+    index_multipliers : dict of int to float or None
+        Payment-year factors for the replacement window. Multiply the
+        indexed quote by a year's factor and billed kW to get that year's
+        payment. None for a flat quote.
+    """
 
     target: str
     start_year: int
@@ -51,7 +98,43 @@ class CapacityQuote:
 
 @dataclass(frozen=True, slots=True)
 class ProjectMeasure:
-    """One annual project valuation and an optional full replacement quote."""
+    """Annual valuation conventions, base cash flows and any capacity quote.
+
+    Attributes
+    ----------
+    case : str
+        Selected portfolio member identifier.
+    measure : {'project-npv', 'capacity-break-even'}
+        Requested calculation.
+    currency : {'GBP', 'EUR', 'USD'}
+        Project currency, in major units.
+    cash_flow_basis : {'real', 'nominal'} or None
+        Purchasing-power convention of project cash flows. None means
+        the input did not declare a basis.
+    price_base_year : int or None
+        Common purchasing-power year declared by the receipt or shared
+        cost inputs, if present. Nominal cash has no common price year.
+    valuation_year : int
+        Year to which project cash is discounted.
+    discount_rate : float
+        Selected annual hurdle as a fraction.
+    discount_rate_basis : {'real', 'nominal'} or None
+        Basis of the selected hurdle, if declared.
+    discount_rate_source : str or None
+        Origin of the reported hurdle, if the basis was declared.
+    base : DCFResult or None
+        DCF at the original forecast, including original capacity receipts.
+        A quote can be available without a base result when the target's
+        forecast price is absent for positive billed kW inside the
+        replacement window.
+    receipts : dict
+        Input stream audit keyed by identifier. Annual cash is keyed by
+        year strings. Missing capacity cash is None, distinct from a zero
+        forecast. Capacity streams include the full billed kW schedule
+        and the supplied indexation when available.
+    quote : CapacityQuote or None
+        Full replacement results. None for a project NPV-only request.
+    """
 
     case: str
     measure: str
@@ -68,7 +151,7 @@ class ProjectMeasure:
 
     @property
     def npv(self) -> float | None:
-        """Return the base NPV when all forecast receipts were supplied."""
+        """Return base forecast NPV in project currency, or None if unavailable."""
         return self.base.npv if self.base is not None else None
 
     def to_dict(self) -> dict:
@@ -282,9 +365,43 @@ def calculate_measure(
 ) -> ProjectMeasure:
     """Value one annual project or quote a flat or indexed capacity replacement.
 
-    Select a case for manifests with several members. Capacity replacement
-    excludes the target forecast for the requested payment years and keeps
-    all other cash. An unspecified in-window forecast leaves base NPV absent.
+    Capacity replacement excludes the target forecast for the requested
+    payment years and keeps all other cash, including the same contract
+    outside the window. A missing forecast price for positive billed kW
+    inside the target window leaves base NPV unavailable.
+    A flat quote uses the project's real or nominal cash-flow basis.
+    An indexed quote uses the target's index reference and payment-year factors.
+
+    Parameters
+    ----------
+    portfolio : str, pathlib.Path or mapping
+        Manifest path or loaded entries indexed by case name.
+    measure : {'project-npv', 'capacity-break-even'}
+        Value the base forecast or solve a named capacity replacement.
+    case : str or None, optional
+        Required when the portfolio has more than one member.
+    target : str or None, optional
+        Capacity stream to replace. Defaults to the sole capacity stream
+        when the selected case has exactly one.
+    start_year : int or None, optional
+        First payment year of the replacement, inclusive.
+    term_years : int or None, optional
+        Positive number of calendar years to replace. Start and term are
+        required for capacity replacement. Supply billed kW for each year.
+    quote_basis : {'flat', 'indexed'} or None, optional
+        Capacity quote convention. Defaults to flat when omitted. Indexed
+        requires the selected capacity stream to declare its indexation.
+
+    Returns
+    -------
+    ProjectMeasure
+        Base valuation when available, receipt audit and any requested quote.
+
+    Raises
+    ------
+    ValueError
+        If the selection, project or payment window is invalid, retained
+        receipt forecasts are incomplete, or repricing does not reconcile.
     """
     if measure not in ("project-npv", "capacity-break-even"):
         raise ValueError(f"Unknown project measure {measure!r}.")

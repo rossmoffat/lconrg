@@ -236,6 +236,74 @@ rounding and confirm the missing-metric statuses.
    assert zero.result is not None and zero.result.lcoe_gbp_per_mwh == 0
    assert zero.dcf is None
 
+.. _ccgt-python-dcf:
+
+Reconcile an illustrative CCGT in Python
+----------------------------------------
+
+Use the development checkout at
+``b9f43c3e2f14c2a4461b31b991da67654b60537e`` and its
+`named-capacity manifest <https://github.com/rossmoffat/lconrg/blob/b9f43c3e2f14c2a4461b31b991da67654b60537e/samples/portfolio/named-capacity.json>`_.
+The forecasts are illustrative. From that checkout's root, run
+``uv run --locked python`` and enter the example. The published
+v2026.12.19.1 package has the low-level DCF and capacity solvers, while
+``calculate_measure`` and this manifest require the development checkout.
+
+.. code-block:: python
+
+   from math import fsum, isclose
+
+   from lconrg import calculate_measure, calculate_portfolio
+
+   manifest = "samples/portfolio/named-capacity.json"
+   member = calculate_portfolio(manifest, include_dcf=True)["ccgt"]
+   priced = calculate_measure(
+       manifest,
+       case="ccgt",
+       measure="capacity-break-even",
+       target="capacity-contract",
+       start_year=2030,
+       term_years=15,
+       quote_basis="flat",
+   )
+   assert member.result is not None and member.dcf is not None
+   assert priced.base is not None and priced.quote is not None
+   assert round(member.result.lcoe_gbp_per_mwh, 2) == 86.28
+
+   ledger = priced.base.annual_cashflows
+   pv = fsum(ledger["discounted_net_cash"])
+   assert isclose(pv, 122_518_603.98, rel_tol=0, abs_tol=0.01)
+   assert isclose(pv, member.dcf.npv, rel_tol=0, abs_tol=0.01)
+
+   quote = priced.quote
+   assert quote.billed_kw[2030] == 630_000
+   assert tuple(sorted(quote.billed_kw)) == tuple(range(2030, 2045))
+   assert isclose(quote.rate_per_kw_year, 2.27969405, rel_tol=0, abs_tol=1e-8)
+   assert isclose(quote.repriced_npv, 0, rel_tol=0, abs_tol=0.01)
+
+   indexed = calculate_measure(
+       manifest, case="ccgt", measure="capacity-break-even",
+       target="capacity-contract", start_year=2030, term_years=15,
+       quote_basis="indexed",
+   ).quote
+   assert indexed is not None and indexed.index_reference_year == 2030
+   assert isclose(indexed.rate_per_kw_year, 2.15891444, rel_tol=0, abs_tol=1e-8)
+   assert isclose(indexed.repriced_npv, 0, rel_tol=0, abs_tol=0.01)
+   assert indexed.assumed_rate_per_kw_year is None
+
+The baseline NPV includes the full forecast at £25 per billed kW-year.
+The £2.28 quote is the **full replacement price** in real 2026 GBP for
+2030–2044. The original rate still applies in 2045–2054. Read
+``priced.npv`` for base forecast NPV and ``quote.repriced_npv`` for the
+PV after replacing the selected receipts. Use the full precision of
+``quote.rate_per_kw_year`` when reconciling. The £2.15891444 indexed
+quote is at the 2030 index reference. The index multipliers convert it to
+payment rates in real 2026 GBP. The flat £25 forecast provides no comparable
+indexed rate, so the indexed result leaves the forecast comparison empty.
+
+See :ref:`project-dcf-csv` for the Excel reconciliation and
+:class:`lconrg.CapacityQuote` for the result fields.
+
 Next steps
 ----------
 
