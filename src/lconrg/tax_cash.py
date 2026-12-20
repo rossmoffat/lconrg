@@ -1,5 +1,6 @@
 """Cash timing for evidenced UK VAT invoices and yearly interest withholding."""
 
+from calendar import monthrange
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -9,7 +10,8 @@ from .cash import CashAccount, CashPosting, _minor_units, _require_id
 from .dated import _require_date
 
 _DAY = timedelta(days=1)
-_TAX_YEAR_START = date(2025, 4, 6)
+_WITHHOLDING_START = date(2025, 4, 6)
+_WITHHOLDING_END = date(2027, 3, 31)
 
 
 def _month_start(day: date, offset: int) -> date:
@@ -19,6 +21,46 @@ def _month_start(day: date, offset: int) -> date:
 
 def _quarter_end(on: date) -> date:
     return _month_start(on, 3 - (on.month - 1) % 3) - _DAY
+
+
+@dataclass(frozen=True, slots=True)
+class VATPurchaseTerms:
+    """Evidence for a single, undisputed purchase settled in full.
+
+    The dates distinguish physical supply, issue of a VAT invoice and the
+    evidenced date on which the full consideration became payable.
+    """
+
+    supplied_on: date
+    invoiced_on: date
+    payable_on: date
+    evidence: str
+
+    def __post_init__(self) -> None:
+        """Validate the supported ordinary purchase chronology."""
+        for day in (self.supplied_on, self.invoiced_on, self.payable_on):
+            _require_date(day, "VAT purchase terms date")
+        _require_id(
+            self.evidence, "Undisputed full purchase and payment terms evidence"
+        )
+        if self.invoiced_on < self.supplied_on:
+            raise ValueError("Advance purchase invoices are outside this VAT profile.")
+
+    @property
+    def tax_point(self) -> date:
+        """Apply the ordinary invoice rule in VATA 1994 section 6."""
+        if (self.invoiced_on - self.supplied_on).days <= 14:
+            return self.invoiced_on
+        return self.supplied_on
+
+    @property
+    def repayment_on(self) -> date:
+        """Return the six-calendar-month anniversary of the s26A relevant date."""
+        relevant = max(self.tax_point, self.payable_on)
+        month = _month_start(relevant, 6)
+        return month.replace(
+            day=min(relevant.day, monthrange(month.year, month.month)[1])
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +78,7 @@ class VATInvoice:
     net_minor: int
     vat_minor: int
     evidence: str
+    purchase_terms: VATPurchaseTerms | None = None
 
     def __post_init__(self) -> None:
         """Validate the supported invoice amounts and dates."""
@@ -53,8 +96,28 @@ class VATInvoice:
             raise ValueError(
                 "VAT cash before the supplied tax point is outside this profile."
             )
+        self._validate_purchase_terms(net)
         object.__setattr__(self, "net_minor", net)
         object.__setattr__(self, "vat_minor", vat)
+
+    def _validate_purchase_terms(self, net: int) -> None:
+        terms = self.purchase_terms
+        if net > 0:
+            if terms is not None:
+                raise ValueError("Purchase terms apply only to input VAT.")
+            return
+        if not isinstance(terms, VATPurchaseTerms):
+            raise ValueError(
+                "Input VAT requires evidenced supply, invoice and payment due dates."
+            )
+        if self.tax_point != terms.tax_point or self.evidenced_on < terms.invoiced_on:
+            raise ValueError(
+                "Purchase tax point and invoice evidence must match the terms."
+            )
+        if self.cash_on < terms.invoiced_on:
+            raise ValueError(
+                "Purchase settlement before invoicing is outside this profile."
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +135,10 @@ class InterestWithholding:
         _require_id(self.source_id, "Gross interest cash source ID")
         _require_id(self.evidence, "Withholding treatment evidence")
         _require_date(self.on, "Interest payment date")
+        if not _WITHHOLDING_START <= self.on <= _WITHHOLDING_END:
+            raise ValueError(
+                "Interest payment is outside the dated withholding profile."
+            )
         gross = _minor_units(self.gross_minor, "Gross interest")
         if gross <= 0:
             raise ValueError("Gross interest must be a positive amount.")
@@ -95,12 +162,17 @@ class TaxRemittance:
     period_end: date
     on: date
     evidence: str
+    filed_on: date | None = None
 
     def __post_init__(self) -> None:
         """Validate remittance dates and provenance."""
         _require_date(self.period_end, "Tax return end")
         _require_date(self.on, "Projected HMRC bank date")
         _require_id(self.evidence, "Projected remittance evidence")
+        if self.filed_on is not None:
+            _require_date(self.filed_on, "VAT return filing date")
+            if self.filed_on <= self.period_end:
+                raise ValueError("VAT return filing must follow the return close.")
         if self.on <= self.period_end:
             raise ValueError(
                 "VAT and withholding remittances must follow the return close."
@@ -155,6 +227,8 @@ class TaxReturnCash:
     output_vat_minor: int = 0
     recoverable_vat_minor: int = 0
     withheld_by_tax_year: tuple[tuple[date, int], ...] = ()
+    vat_clawback_minor: int = 0
+    vat_restored_minor: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +268,40 @@ def _return_posting(
     return CashPosting(key, account, projected.on, -balance, accrual_id=key)
 
 
+def _vat_quarter(on: date, start: date, end: date) -> date:
+    close = _quarter_end(on)
+    if _month_start(close, -2) < start or close > end:
+        raise ValueError("VAT requires the complete return quarter within the case.")
+    return close
+
+
+def _record_late_vat(
+    item: VATInvoice,
+    window: tuple[date, date],
+    projected: dict[date, TaxRemittance],
+    clawbacks: dict[date, int],
+    restorations: dict[date, int],
+) -> None:
+    terms = item.purchase_terms
+    if terms is None or item.cash_on <= terms.repayment_on:
+        return
+    clawback = _vat_quarter(terms.repayment_on, *window)
+    restoration = _vat_quarter(item.cash_on, *window)
+    repayment = projected.get(clawback)
+    # Regulation 172I requires a submitted clawback return and payment of
+    # its VAT liability. Limit the profile to evidenced prior settlement.
+    if (
+        repayment is None
+        or repayment.filed_on is None
+        or max(repayment.on, repayment.filed_on) >= item.cash_on
+    ):
+        raise ValueError(
+            "Late VAT purchase requires prior clawback filing and settlement evidence."
+        )
+    clawbacks[clawback] -= item.vat_minor
+    restorations[restoration] -= item.vat_minor
+
+
 def _vat_cash(
     account: CashAccount,
     prefix: str,
@@ -202,17 +310,14 @@ def _vat_cash(
     schedule: UKVAT,
 ) -> tuple[tuple[TaxReturnCash, ...], tuple[TaxCashAdjustment, ...]]:
     quarterly: dict[date, list[int]] = defaultdict(list)
+    clawbacks: dict[date, int] = defaultdict(int)
+    restorations: dict[date, int] = defaultdict(int)
     projected = _remittance_index(schedule.remittances)
     adjustments = []
     for item in schedule.invoices:
-        if not start <= item.tax_point <= end:
-            raise ValueError("VAT tax point must fall within the UK tax case.")
-        close = _quarter_end(item.tax_point)
-        if _month_start(close, -2) < start or close > end:
-            raise ValueError(
-                "VAT requires the complete return quarter within the case."
-            )
+        close = _vat_quarter(item.tax_point, start, end)
         quarterly[close].append(item.vat_minor)
+        _record_late_vat(item, (start, end), projected, clawbacks, restorations)
         adjustments.append(
             TaxCashAdjustment(
                 item.source_id,
@@ -224,22 +329,33 @@ def _vat_cash(
             )
         )
     rows = []
-    for close, values in sorted(quarterly.items()):
-        output, recoverable = (
-            sum(v for v in values if v > 0),
-            -sum(v for v in values if v < 0),
-        )
+    for close in sorted(quarterly.keys() | clawbacks.keys() | restorations.keys()):
+        values = quarterly.get(close, ())
+        output = sum(v for v in values if v > 0)
+        repayment = clawbacks.get(close, 0)
+        restored = restorations.get(close, 0)
+        recoverable = restored - repayment - sum(v for v in values if v < 0)
         balance = output - recoverable
-        # Ordinary online deadline is month end of the following month plus 7 days.
-        due = _month_start(close, 2) + timedelta(days=6) if balance > 0 else None
+        deadline = _month_start(close, 2) + timedelta(days=6)
+        due = deadline if balance > 0 else None
+        remittance = projected.pop(close, None)
+        if remittance and remittance.filed_on and remittance.filed_on > deadline:
+            raise ValueError("VAT filing must meet the ordinary return deadline.")
         posting = _return_posting(
-            account,
-            f"{prefix}:return:{close}",
-            balance,
-            due,
-            projected.pop(close, None),
+            account, f"{prefix}:return:{close}", balance, due, remittance
         )
-        rows.append(TaxReturnCash(close, due, balance, posting, output, recoverable))
+        rows.append(
+            TaxReturnCash(
+                close,
+                due,
+                balance,
+                posting,
+                output,
+                recoverable,
+                vat_clawback_minor=repayment,
+                vat_restored_minor=restored,
+            )
+        )
     if projected:
         raise ValueError("VAT remittance has no matching return.")
     return tuple(rows), tuple(adjustments)
@@ -258,7 +374,7 @@ def _withholding_cash(
         period_end = next(
             (end for start, end in periods if start <= item.on <= end), None
         )
-        if period_end is None or item.on < _TAX_YEAR_START:
+        if period_end is None:
             raise ValueError(
                 "Interest payment is outside the dated withholding profile."
             )

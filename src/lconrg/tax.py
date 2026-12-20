@@ -680,7 +680,7 @@ def _instalments(
     plan: TaxInstalmentPlan,
 ) -> tuple[TaxReturnCash, ...]:
     # SI 1998/3175 and HMRC guidance for confirmed full-year large companies.
-    if not _ORDINARY_LIMIT < taxable < _LARGE_LIMIT:
+    if not _ORDINARY_LIMIT < taxable <= _LARGE_LIMIT:
         raise ValueError(
             "CT instalments require the supported large-company profit band."
         )
@@ -716,22 +716,26 @@ def _settlement(
     plan = (
         period.actual_instalments if basis == "actual" else period.unlevered_instalments
     )
+    first_large = (
+        _ORDINARY_LIMIT < taxable <= _FIRST_LARGE_LIMIT
+        and previous_taxable is not None
+        and previous_taxable <= _ORDINARY_LIMIT
+    )
     if plan is not None:
         if paid_on is not None:
             raise ValueError("Choose ordinary CT payment or an instalment plan.")
-        if (
-            previous_taxable is not None
-            and previous_taxable <= _ORDINARY_LIMIT
-            and taxable <= _FIRST_LARGE_LIMIT
-        ):
+        if first_large:
             raise ValueError(
                 "CT instalment plan conflicts with the first-large-year exception."
             )
         rows = _instalments(case.account, prefix, period, taxable, amount, plan)
         return _month_start(period.start, 15).replace(day=14), None, rows
-    if taxable > _ORDINARY_LIMIT:
+    if taxable > _LARGE_LIMIT:
+        raise ValueError("Very large company CT payments are outside this profile.")
+    if taxable > _ORDINARY_LIMIT and not first_large:
         raise ValueError(
-            "Taxable profits above £1.5m require an external CT payment plan."
+            "Taxable profits above £1.5m require an external CT payment plan "
+            "or a supported first-large-year exception."
         )
     due = _month_start(period.end, 10)
     if paid_on is not None:
