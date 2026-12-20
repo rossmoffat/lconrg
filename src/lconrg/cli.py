@@ -1,8 +1,6 @@
 """Terminal interface for the LCOE scenario calculator."""
 
 import json
-import os
-import tempfile
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -18,6 +16,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import FinancialAssumptions, LCOEResult, PlantSpec, Scenario, __version__
+from ._export_files import _publish_exports
 from ._serialization import (
     portfolio_json,
     summary_json,
@@ -276,43 +275,6 @@ def _show_cost_breakdown(
             blocks = round(16 * abs(amount) / largest) if largest else 0
             table.add_row(label, f"{amount:,.2f}", "━" * blocks)
     console.print(table)
-
-
-def _publish_exports(
-    exports: dict[Path, Callable[[IO[str], dict[str, LCOEResult]], None]],
-    results: dict[str, LCOEResult],
-) -> None:
-    staged: dict[Path, Path] = {}
-    published: list[Path] = []
-    complete = False
-    try:
-        for target, write in exports.items():
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                prefix=f".{target.name}.",
-                suffix=".tmp",
-                dir=target.parent,
-                encoding="utf-8",
-                newline="",
-                delete=False,
-            ) as output:
-                staged[target] = Path(output.name)
-                write(output.file, results)
-        for target, temporary in staged.items():
-            os.link(temporary, target)
-            published.append(target)
-        complete = True
-    finally:
-        try:
-            if not complete:
-                for target in published:
-                    if target.exists() and os.path.samestat(
-                        target.lstat(), staged[target].stat()
-                    ):
-                        target.unlink(missing_ok=True)
-        finally:
-            for temporary in staged.values():
-                temporary.unlink(missing_ok=True)
 
 
 def _validate_export_paths(
@@ -619,6 +581,11 @@ def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -
     multiple=True,
     help="Select a measure. Repeat in comparison mode to request multiple measures.",
 )
+@click.option(
+    "--audit-csv",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save a side-by-side annual comparison audit to a new CSV.",
+)
 @click.option("--case", "case_name", help="Select one member for a project measure.")
 @click.option("--target", help="Capacity stream ID.")
 @click.option("--start-year", type=int, help="First payment year of the replacement.")
@@ -642,6 +609,7 @@ def portfolio(
     quote_basis: str | None,
     overrides: Path | None,
     compare: Path | None,
+    audit_csv: Path | None,
 ) -> None:
     """Calculate every named case in a JSON MANIFEST in declaration order."""
     options: MeasureRequest = {
@@ -657,8 +625,12 @@ def portfolio(
             raise click.ClickException(
                 "Comparison cannot be combined with DCF, CSV or replay."
             )
-        _refresh_report(manifest, overrides, compare, measure, options, as_json)
+        _refresh_report(
+            manifest, overrides, compare, measure, options, as_json, audit_csv
+        )
         return
+    if audit_csv is not None:
+        raise click.ClickException("--audit-csv requires --overrides or --compare.")
     if measure:
         if len(measure) != 1 or measure == ("lcoe",):
             raise click.ClickException(
@@ -713,6 +685,7 @@ def _refresh_report(
     measures: tuple[str, ...],
     options: MeasureRequest,
     as_json: bool,
+    audit_csv: Path | None,
 ) -> None:
     try:
         report = compare_measures(
@@ -725,6 +698,7 @@ def _refresh_report(
             start_year=options["start_year"],
             term_years=options["term_years"],
             quote_basis=options["quote_basis"],
+            audit_csv=audit_csv,
         )
         if as_json:
             click.echo(json.dumps(report, indent=2, allow_nan=False))
@@ -764,7 +738,8 @@ def _measure_report(
                 raise ValueError("Replay capture did not resolve a project measure.")
             result = inputs.measure
             exports = _exports(None, None, snapshot=(replay_path, document))
-            _publish_exports(exports, {})
+            empty: dict[str, LCOEResult] = {}
+            _publish_exports(exports, empty)
         _show_measure(result, as_json)
     except (OSError, ValueError, TypeError, OverflowError) as exc:
         raise click.ClickException(str(exc)) from exc

@@ -601,3 +601,79 @@ def test_lcoe_only_supports_cases_without_a_dcf(tmp_path):
         "alternative:capacity_project_unavailable"
         in report["measures"]["capacity-break-even"]["reasons"]
     )
+
+
+def test_complete_manifest_reports_declared_fields_and_presence(tmp_path):
+    raw = json.loads(SAMPLE.read_text())
+    raw["cases"]["ccgt"]["plant"]["capital_cost_gbp"] = {
+        "2029": 200_000_000,
+        "2030": 280_000_000,
+    }
+    raw["cases"]["ccgt"]["scenario"]["load_factor"] = 0
+    del raw["cases"]["ccgt"]["scenario"]["hours_in_year"]
+    alternative = save(tmp_path / "alternative.json", raw)
+    report = compare_measures(SAMPLE, compare=alternative)
+    changes = {tuple(row["field_path"]): row for row in report["assumptions_changed"]}
+    capex = changes["member", "plant", "capital_cost_gbp"]
+    assert capex["base"] == {"2028": 200_000_000, "2029": 280_000_000}
+    assert capex["alternative"] == {"2029": 200_000_000, "2030": 280_000_000}
+    assert capex["base_source"] == str(SAMPLE)
+    assert capex["alternative_source"] == str(alternative)
+    assert changes["member", "scenario", "load_factor"]["alternative"] == 0
+    omitted = changes["member", "scenario", "hours_in_year"]
+    assert omitted["base_declared"] and not omitted["alternative_declared"]
+    assert omitted["base"] == 8760 and omitted["alternative"] is None
+    assert len(changes) == 3
+    assert compare_measures(SAMPLE, compare=SAMPLE)["assumptions_changed"] == []
+
+
+def test_complete_manifest_diff_traces_unchanged_csv_reference_to_new_file(tmp_path):
+    raw = json.loads(SAMPLE.read_text())
+    del raw["cases"]["ccgt"]["scenario"]["fuel_price_gbp_per_mwh"]
+    raw["markets"] = {"fuel": "forecast.csv"}
+    raw["cases"]["ccgt"]["market"] = "fuel"
+    base = save(tmp_path / "base" / "plant.json", raw)
+    other = save(tmp_path / "other" / "plant.json", raw)
+    header = "year,price_basis,price_base_year,fuel_price_gbp_per_mwh\n"
+    for path, amount in ((base, 24), (other, 25)):
+        path.with_name("forecast.csv").write_text(
+            header + "".join(f"{y},real,2026,{amount}\n" for y in range(2030, 2055)),
+            encoding="utf-8",
+        )
+    result = compare_measures(base, compare=other)
+    changes = {tuple(row["field_path"]): row for row in result["assumptions_changed"]}
+    declared = changes["markets", "fuel"]
+    assert declared["base"] == declared["alternative"] == "forecast.csv"
+    assert declared["base_reference"] == str(base.with_name("forecast.csv"))
+    assert declared["alternative_reference"] == str(other.with_name("forecast.csv"))
+    effective = changes["effective_market", "fuel_price_gbp_per_mwh"]
+    assert effective["base"]["prices"]["2030"] == 24
+    assert effective["alternative"]["prices"]["2030"] == 25
+
+
+def test_complete_manifest_diff_retains_empty_shared_cost_declaration(tmp_path):
+    raw = json.loads(SAMPLE.read_text())
+    raw["financial"].update(
+        price_basis="nominal", discount_rate_basis="nominal", inflation_rate=0.03
+    )
+    case = raw["cases"]["ccgt"]
+    del case["annual_receipts"]
+    case["shared_annual_costs"] = {}
+    case["dcf"].update(cash_flow_basis="nominal", revenue={"2030": 1_000_000})
+    base = save(tmp_path / "base.json", raw)
+    del case["shared_annual_costs"]
+    alternative = save(tmp_path / "alternative.json", raw)
+
+    report = compare_measures(base, compare=alternative)
+    (change,) = report["assumptions_changed"]
+    assert change["field_path"] == ["member", "shared_annual_costs"]
+    assert change["base_declared"] and change["base"] == {}
+    assert not change["alternative_declared"]
+    assert "cost_model_mismatch" in npv(report)["reasons"]
+
+    case["shared_annual_costs"] = {"development_cost_gbp": {"2029": 25_000_000}}
+    expanded = save(tmp_path / "expanded.json", raw)
+    expanded_changes = compare_measures(base, compare=expanded)["assumptions_changed"]
+    assert [x["field_path"] for x in expanded_changes] == [
+        ["member", "shared_annual_costs", "development_cost_gbp"]
+    ]
