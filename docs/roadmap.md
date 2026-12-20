@@ -116,3 +116,9 @@ thermal fuel and emissions, storage losses and shared-connection export cash.
 M3 starts with [construction sources and uses](architecture/construction.rst)
 for [#161](https://github.com/rossmoffat/lconrg/issues/161). The example
 compares equity-first and proportional draws through delayed commissioning.
+
+The first [construction and term debt slice](architecture/debt.rst) for
+[#162](https://github.com/rossmoffat/lconrg/issues/162) adds dated balances,
+fixed and floating rates, fees, conversion, and linear and bullet repayments.
+The proposed follow-up adds annuity, voluntary prepayment and refinancing
+under the same issue.
