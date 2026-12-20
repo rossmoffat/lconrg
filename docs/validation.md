@@ -48,3 +48,9 @@ minimum, a capped delivery penalty, and payment across reporting months.
 The [M2 external schedule reference](architecture/generation-schedules.rst)
 reconciles synthetic fuel, losses, shared connection limits and delayed export
 cash through the Python API and the CLI.
+
+The [M2 commercial settlement walkthrough](architecture/commercial-settlement.rst)
+ties synthetic metered and service quantities to invoices, adjustments and
+payment-month cash. It bridges the GB example to named annual receipts and
+reprices one paid capacity year. The example gives reproduction commands,
+independent arithmetic, tolerances and the scope of the prior analyst checkpoint.
