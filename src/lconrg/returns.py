@@ -278,8 +278,9 @@ def calculate_returns(
     Parameters
     ----------
     cash_flows : mapping
-        Signed net cash by integer calendar year or ``datetime.date``.
-        Supply 1 to 1,000 observations using one timing convention.
+        Signed net cash by integer calendar year (1 to 9999) or exact
+        ``datetime.date`` without a time of day. Supply 1 to 1,000
+        observations using one timing convention.
     discount_rate : float
         Effective annual hurdle as a finite fraction greater than -1.
     valuation : int, datetime.date or None, optional
@@ -287,8 +288,9 @@ def calculate_returns(
         the same timing convention as cash and defaults to the earliest
         observation, regardless of input order.
     net_generation : mapping or None, optional
-        Nonnegative net MWh at the cash observations. Missing entries
-        contribute zero. Defaults to None.
+        Nonnegative net MWh at the cash observations. Include a zero
+        cash entry for a generation-only observation. Missing generation
+        entries contribute zero. Defaults to None.
 
     Returns
     -------
