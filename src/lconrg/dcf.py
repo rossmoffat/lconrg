@@ -445,73 +445,104 @@ def _calculate_capacity_rates(
     index_multiplier: Profile = 1.0,
     shared_ledger: pd.DataFrame | None = None,
 ) -> DCFBreakEvenCapacityRates:
+    if index_multiplier is None:
+        raise ValueError("Index multiplier must be a finite number.")
+    project, result, billed = _prepare_capacity_valuation(
+        project, billed_capacity_kw, shared_ledger
+    )
+    flat_weight, flat_multipliers = _capacity_weight(result, billed, None)
+    indexed_weight, indexed_multipliers = _capacity_weight(
+        result, billed, index_multiplier
+    )
+    flat_rate, _ = _price_capacity(
+        project, result, billed, flat_weight, flat_multipliers, shared_ledger
+    )
+    indexed_rate, _ = _price_capacity(
+        project, result, billed, indexed_weight, indexed_multipliers, shared_ledger
+    )
+    return DCFBreakEvenCapacityRates(
+        result.currency,
+        flat_rate,
+        indexed_rate,
+        -result.npv,
+        flat_weight,
+        indexed_weight,
+    )
+
+
+def _prepare_capacity_valuation(
+    project: DCFProject,
+    billed_capacity_kw: YearMapping | pd.Series,
+    shared_ledger: pd.DataFrame | None,
+) -> tuple[DCFProject, DCFResult, pd.Series]:
     capacity = _dated_values(billed_capacity_kw, "Billed capacity in kW")
     if any(kw < 0 for kw in capacity.values()):
         raise ValueError("Billed capacity must be nonnegative.")
     if not any(capacity.values()):
         raise ValueError("Discounted billed capacity must be positive.")
 
-    years = pd.Index(sorted(capacity), name="year")
-    multipliers = _profile(
-        index_multiplier, years, "Index multiplier", year_scope="contract years"
-    )
-    if (multipliers <= 0).any():
-        raise ValueError("Index multipliers must be positive.")
-
-    # Keep cash outside the contract and add rows for any capacity-only years.
     revenue = dict.fromkeys(capacity, 0.0)
     revenue.update(_dated_values(project.revenue, "Revenue"))
-    project = replace(project, revenue=revenue)
-    result = _calculate_dcf(project, shared_ledger)
-    discount = result.annual_cashflows.loc[years, "discount_factor"].to_numpy()
-    billed_kw = pd.Series(capacity, dtype=float).reindex(years).to_numpy()
-    factors = multipliers.to_numpy()
-    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-        flat_weights = billed_kw * discount
-        indexed_weights = flat_weights * factors
-    flat_weight = _revenue_weight(flat_weights, billed_kw, "Discounted billed capacity")
-    indexed_weight = _revenue_weight(
-        indexed_weights, billed_kw, "Discounted indexed billed capacity"
-    )
+    prepared = replace(project, revenue=revenue)
+    result = _calculate_dcf(prepared, shared_ledger)
+    billed = pd.Series(capacity, dtype=float).sort_index()
+    return prepared, result, billed
 
-    eligible = billed_kw > 0
-    residual_cost = -result.npv
-    flat_rate, flat_receipts = _break_even_price(
-        residual_cost, flat_weight, billed_kw[eligible], 1.0, "capacity rate"
-    )
-    indexed_rate, indexed_receipts = _break_even_price(
-        residual_cost,
-        indexed_weight,
-        billed_kw[eligible],
-        factors[eligible],
+
+def _capacity_weight(
+    result: DCFResult, billed: pd.Series, index_multiplier: Profile | None
+) -> tuple[float, np.ndarray | float]:
+    years = billed.index
+    label = "Discounted billed capacity"
+    multipliers: np.ndarray | float = 1.0
+    if index_multiplier is not None:
+        profile = _profile(
+            index_multiplier, years, "Index multiplier", year_scope="contract years"
+        )
+        if (profile <= 0).any():
+            raise ValueError("Index multipliers must be positive.")
+        multipliers = profile.to_numpy()
+        label = "Discounted indexed billed capacity"
+
+    discount = result.annual_cashflows.loc[years, "discount_factor"].to_numpy()
+    capacity = billed.to_numpy()
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        weights = (capacity * discount) * multipliers
+    return _revenue_weight(weights, capacity, label), multipliers
+
+
+def _price_capacity(
+    project: DCFProject,
+    result: DCFResult,
+    billed: pd.Series,
+    weight: float,
+    multipliers: np.ndarray | float,
+    shared_ledger: pd.DataFrame | None,
+) -> tuple[float, dict[int, float]]:
+    capacity = billed.to_numpy()
+    eligible = capacity > 0
+    rate, receipts = _break_even_price(
+        -result.npv,
+        weight,
+        capacity[eligible],
+        multipliers[eligible] if isinstance(multipliers, np.ndarray) else multipliers,
         "capacity rate",
     )
+    payment_years = billed.index[eligible]
     _check_break_even_repricing(
         project,
-        revenue,
-        years[eligible],
-        flat_receipts,
+        _dated_values(project.revenue, "Revenue"),
+        payment_years,
+        receipts,
         result.npv,
         "capacity rate",
         shared_ledger,
     )
-    _check_break_even_repricing(
-        project,
-        revenue,
-        years[eligible],
-        indexed_receipts,
-        result.npv,
-        "capacity rate",
-        shared_ledger,
-    )
-    return DCFBreakEvenCapacityRates(
-        result.currency,
-        flat_rate,
-        indexed_rate,
-        residual_cost,
-        flat_weight,
-        indexed_weight,
-    )
+    payments = {
+        year: float(receipt)
+        for year, receipt in zip(payment_years, receipts, strict=True)
+    }
+    return rate, payments
 
 
 def _check_break_even_repricing(

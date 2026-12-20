@@ -28,9 +28,9 @@ from ._serialization import (
 from .case import Case, load_case
 from .comparison import ComparisonDecision, compare_results
 from .dated import ONS_CPI_URL, ons_cpi_snapshot
-from .measures import calculate_measure
+from .measures import ProjectMeasure, calculate_measure
 from .portfolio import PortfolioEntry, PortfolioResult, calculate_portfolio
-from .replay import capture_replay, load_replay
+from .replay import MeasureRequest, capture_replay, load_replay
 from .reporting import FinanceDescription, describe_finance
 from .scenario import (
     COST_LABELS,
@@ -609,6 +609,7 @@ def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -
 @click.option(
     "--term-years", type=int, help="Number of payment years in the replacement."
 )
+@click.option("--quote-basis", type=click.Choice(["flat", "indexed"]))
 def portfolio(
     manifest: Path,
     as_json: bool,
@@ -622,19 +623,27 @@ def portfolio(
     target: str | None,
     start_year: int | None,
     term_years: int | None,
+    quote_basis: str | None,
 ) -> None:
     """Calculate every named case in a JSON MANIFEST in declaration order."""
     if measure is not None:
-        if any((csv_path, audit_path, replay_manifest, include_dcf, dcf_path)):
+        if any((csv_path, audit_path, include_dcf, dcf_path)):
             raise click.ClickException(
-                "Project measures cannot be combined with DCF, CSV or replay options."
+                "Project measures cannot be combined with DCF or CSV options."
             )
-        _measure_report(
-            manifest, measure, case_name, target, start_year, term_years, as_json
-        )
+        options: MeasureRequest = {
+            "measure": measure,
+            "case": case_name,
+            "target": target,
+            "start_year": start_year,
+            "term_years": term_years,
+            "quote_basis": quote_basis,
+        }
+        _measure_report(manifest, options, as_json, replay_manifest)
         return
     if any(
-        option is not None for option in (case_name, target, start_year, term_years)
+        option is not None
+        for option in (case_name, target, start_year, term_years, quote_basis)
     ):
         raise click.ClickException("Case and capacity options require --measure.")
     include_dcf = include_dcf or dcf_path is not None
@@ -669,28 +678,29 @@ def portfolio(
 
 
 def _measure_report(
-    manifest: Path,
-    measure: str,
-    case_name: str | None,
-    target: str | None,
-    start_year: int | None,
-    term_years: int | None,
-    as_json: bool,
+    manifest: Path, options: MeasureRequest, as_json: bool, replay_path: Path | None
 ) -> None:
     try:
-        result = calculate_measure(
-            manifest,
-            measure=measure,
-            case=case_name,
-            target=target,
-            start_year=start_year,
-            term_years=term_years,
-        )
-        if as_json:
-            click.echo(json.dumps(result.to_dict(), indent=2, allow_nan=False))
-            return
+        if replay_path is None:
+            result = calculate_measure(manifest, **options)
+        else:
+            inputs, document = capture_replay(
+                manifest, portfolio=True, measure_request=options
+            )
+            if inputs.measure is None:
+                raise ValueError("Replay capture did not resolve a project measure.")
+            result = inputs.measure
+            exports = _exports(None, None, snapshot=(replay_path, document))
+            _publish_exports(exports, {})
+        _show_measure(result, as_json)
     except (OSError, ValueError, TypeError, OverflowError) as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+def _show_measure(result: ProjectMeasure, as_json: bool) -> None:
+    if as_json:
+        click.echo(json.dumps(result.to_dict(), indent=2, allow_nan=False))
+        return
     npv = (
         f"{result.currency} {result.npv:,.2f}"
         if result.npv is not None
@@ -705,6 +715,11 @@ def _measure_report(
         basis = result.cash_flow_basis or "unspecified basis"
         if result.price_base_year is not None:
             basis += f" {result.price_base_year}"
+        if quote.quote_basis == "indexed":
+            basis = (
+                f"indexed {quote.index_name}, {quote.index_reference_year} reference, "
+                f"{basis} payments"
+            )
         click.echo(
             f"{quote.target} ({quote.start_year}–{end_year}): {result.currency} "
             f"{quote.rate_per_kw_year:,.8f} per billed kW-year ({basis})"
@@ -789,6 +804,13 @@ def replay(
         inputs = load_replay(manifest)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
+    if inputs.measure is not None:
+        if any((csv_path, audit_path, dcf_path)):
+            raise click.ClickException(
+                "Project measure replay does not support CSV options."
+            )
+        _show_measure(inputs.measure, as_json)
+        return
     if dcf_path is not None and not inputs.include_dcf:
         raise click.ClickException("The replay did not record project DCFs.")
     if inputs.portfolio:

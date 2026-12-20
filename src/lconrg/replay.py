@@ -9,15 +9,29 @@ from hashlib import sha256
 from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
+from typing import NotRequired, TypedDict, cast
 
 from . import __version__
 from .case import Case, load_json_without_duplicates, parse_case
 from .market import MarketProfile, _market_from_bytes
+from .measures import ProjectMeasure, calculate_measure
 from .portfolio import PortfolioEntry, _load_portfolio
 from .scenario import PlantSpec
 
 _SCHEMA_VERSION = 1
+_MEASURE_SCHEMA_VERSION = 2
 _PAYLOAD_FIELDS = {"schema_version", "runtime", "request", "sources", "resolved"}
+
+
+class MeasureRequest(TypedDict):
+    """Arguments for capturing a single annual project measure."""
+
+    measure: str
+    case: NotRequired[str | None]
+    target: NotRequired[str | None]
+    start_year: NotRequired[int | None]
+    term_years: NotRequired[int | None]
+    quote_basis: NotRequired[str | None]
 
 
 @dataclass(frozen=True)
@@ -25,13 +39,15 @@ class ReplayInputs:
     """Resolved cases in calculation order and the recorded calculation options.
 
     Pass ``entries`` to :func:`lconrg.calculate_portfolio` or pass a single
-    entry's ``case`` inputs to :func:`lconrg.calculate_lcoe`.
+    entry's ``case`` inputs to :func:`lconrg.calculate_lcoe`. Measure snapshots
+    expose the recalculated ``measure`` alongside the resolved entries.
     """
 
     entries: dict[str, PortfolioEntry]
     portfolio: bool
     include_inflation_audit: bool
     include_dcf: bool = False
+    measure: ProjectMeasure | None = None
 
 
 def _json(data: object) -> str:
@@ -81,8 +97,36 @@ def _request(value: object) -> tuple[list[Path], bool, bool, bool]:
     return [Path(path) for path in paths], kind == "portfolio", audit, dcf
 
 
+def _measure_options(value: object) -> MeasureRequest:
+    text_fields = {"case", "target", "quote_basis"}
+    year_fields = {"start_year", "term_years"}
+    if (
+        not isinstance(value, dict)
+        or value.keys() - (text_fields | year_fields | {"measure"})
+        or not isinstance(value.get("measure"), str)
+        or any(
+            value.get(key) is not None and not isinstance(value[key], str)
+            for key in text_fields
+        )
+        or any(
+            value.get(key) is not None and type(value[key]) is not int
+            for key in year_fields
+        )
+    ):
+        raise ValueError("Invalid replay measure request.")
+    return cast(MeasureRequest, value)
+
+
 def _resolve(request: object, read: Callable[[Path], bytes]) -> ReplayInputs:
+    options = None
+    if isinstance(request, dict) and "measure" in request:
+        options = _measure_options(request["measure"])
+        request = {key: value for key, value in request.items() if key != "measure"}
     paths, portfolio, audit, dcf = _request(request)
+    if options is not None and (not portfolio or audit or dcf):
+        raise ValueError(
+            "Measure replay requires a portfolio without audit or DCF options."
+        )
     if portfolio:
         entries = _load_portfolio(
             paths[0], read, lambda path: read(path).decode("utf-8")
@@ -94,7 +138,8 @@ def _resolve(request: object, read: Callable[[Path], bytes]) -> ReplayInputs:
                 entries[label] = PortfolioEntry(_case_from_snapshot(path, read))
             except (OSError, TypeError, ValueError) as exc:
                 raise ValueError(f"{path}: {exc}") from exc
-    return ReplayInputs(entries, portfolio, audit, dcf)
+    measure = calculate_measure(entries, **options) if options is not None else None
+    return ReplayInputs(entries, portfolio, audit, dcf, measure)
 
 
 def _case_from_snapshot(path: Path, read: Callable[[Path], bytes]) -> Case:
@@ -112,6 +157,7 @@ def capture_replay(
     portfolio: bool = False,
     include_inflation_audit: bool = False,
     include_dcf: bool = False,
+    measure_request: MeasureRequest | None = None,
 ) -> tuple[ReplayInputs, str]:
     """Resolve saved inputs and return them with a versioned replay manifest.
 
@@ -120,17 +166,20 @@ def capture_replay(
     per path and resolve from those same bytes. The returned JSON includes
     file contents and paths, resolved assumptions and runtime identifiers.
     Keep it wherever the source inputs can be stored. Capture validates input
-    structure. The calculator still validates economic and physical inputs.
+    structure. With ``measure_request``, capture also evaluates one measure
+    and records its resolved case, quote terms and result for verification.
     """
     paths = [str(Path(path))]
     if compare is not None:
         paths.append(str(Path(compare)))
-    request = {
+    request: dict[str, object] = {
         "paths": paths,
         "kind": "portfolio" if portfolio else "run",
         "audit": include_inflation_audit,
         **({"dcf": include_dcf} if include_dcf else {}),
     }
+    if measure_request is not None:
+        request["measure"] = measure_request
     sources: dict[str, dict[str, str]] = {}
 
     def read(source: Path) -> bytes:
@@ -142,17 +191,39 @@ def capture_replay(
         return data
 
     inputs = _resolve(request, read)
+    if inputs.measure is not None:
+        request["measure"] = _resolved_measure_request(inputs.measure)
     payload = {
-        "schema_version": _SCHEMA_VERSION,
+        "schema_version": _MEASURE_SCHEMA_VERSION
+        if inputs.measure
+        else _SCHEMA_VERSION,
         "runtime": _runtime(),
         "request": request,
         "sources": sources,
-        "resolved": _resolved_entries(inputs),
+        "resolved": _resolved_record(inputs),
     }
     document = {**payload, "sha256": _checksum(_json(payload).encode("ascii"))}
     return inputs, json.dumps(
         document, indent=2, sort_keys=True, allow_nan=False
     ) + "\n"
+
+
+def _resolved_measure_request(result: ProjectMeasure) -> MeasureRequest:
+    options: MeasureRequest = {"measure": result.measure, "case": result.case}
+    if result.quote is not None:
+        quote = result.quote
+        options["target"] = quote.target
+        options["start_year"] = quote.start_year
+        options["term_years"] = quote.term_years
+        options["quote_basis"] = quote.quote_basis
+    return options
+
+
+def _resolved_record(inputs: ReplayInputs) -> dict:
+    entries = _resolved_entries(inputs)
+    if inputs.measure is None:
+        return entries
+    return {"entries": entries, "measure": inputs.measure.to_dict()}
 
 
 def _resolved_entries(inputs: ReplayInputs) -> dict:
@@ -197,7 +268,10 @@ def _load(document: object) -> ReplayInputs:
     }:
         raise ValueError("Invalid replay manifest fields.")
     schema = document["schema_version"]
-    if type(schema) is not int or schema != _SCHEMA_VERSION:
+    if type(schema) is not int or schema not in (
+        _SCHEMA_VERSION,
+        _MEASURE_SCHEMA_VERSION,
+    ):
         raise ValueError(f"Unsupported replay schema version: {schema!r}.")
     sources = _verified_sources(document["sources"])
     checksum = document.pop("sha256")
@@ -217,11 +291,27 @@ def _load(document: object) -> ReplayInputs:
         used.add(name)
         return sources[name]
 
-    inputs = _resolve(document["request"], read)
+    inputs = _resolve_recorded_request(document["request"], schema, read)
     if used != sources.keys():
         raise ValueError("Replay contains unused source snapshots.")
-    if _json(_resolved_entries(inputs)) != _json(document["resolved"]):
+    if _json(_resolved_record(inputs)) != _json(document["resolved"]):
         raise ValueError("Resolved inputs differ from the recorded assumptions.")
+    return inputs
+
+
+def _resolve_recorded_request(
+    request: object, schema: int, read: Callable[[Path], bytes]
+) -> ReplayInputs:
+    has_measure = isinstance(request, dict) and "measure" in request
+    if has_measure != (schema == _MEASURE_SCHEMA_VERSION):
+        raise ValueError("Replay schema does not match its calculation request.")
+    inputs = _resolve(request, read)
+    if (
+        isinstance(request, dict)
+        and inputs.measure is not None
+        and request["measure"] != _resolved_measure_request(inputs.measure)
+    ):
+        raise ValueError("Resolved measure options differ from the recorded request.")
     return inputs
 
 
@@ -237,5 +327,5 @@ def load_replay(path: str | Path) -> ReplayInputs:
         return _load(
             load_json_without_duplicates(Path(path).read_text(encoding="utf-8"))
         )
-    except (OSError, ValueError, TypeError, RecursionError) as exc:
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError) as exc:
         raise ValueError(f"{path}: {exc}") from exc

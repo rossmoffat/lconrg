@@ -12,6 +12,7 @@ from lconrg import (
     MeteredInterval,
     calculate_measure,
     calculate_portfolio,
+    capture_replay,
     load_portfolio,
     load_replay,
     settle_metered_intervals,
@@ -193,7 +194,10 @@ def test_cli_and_loaded_entries_match_and_legacy_replay_still_works(tmp_path):
 
     replay_path = tmp_path / "replay.json"
     request = ["portfolio", str(SAMPLE), "--replay-manifest", str(replay_path)]
-    rejected = runner.invoke(main, [*request, "--measure", "project-npv"])
+    rejected = runner.invoke(
+        main,
+        [*request, "--measure", "project-npv", "--csv", str(tmp_path / "cash.csv")],
+    )
     assert rejected.exit_code != 0 and not replay_path.exists()
     legacy = runner.invoke(main, [*request, "--dcf", "--json"])
     assert legacy.exit_code == 0, legacy.output
@@ -525,3 +529,271 @@ def test_billed_capacity_scales_before_rounding(contracted_control):
     assert result.receipts["target"]["billed_kw"]["2031"] == pytest.approx(
         3e-24, abs=0, rel=1e-15
     )
+
+
+@pytest.mark.parametrize(
+    ("term", "weight", "strike"),
+    [
+        (15, 5694151.2560768586, 2.158914437743574),
+        (25, 7278274.873364856, 6.266474100858464),
+    ],
+)
+def test_indexed_ccgt_matches_independent_annual_replacement(term, weight, strike):
+    entries = load_portfolio(SAMPLE)
+    stream = entries["ccgt"].annual_receipts["streams"]["capacity-contract"]
+    result = quote(entries, term=term, quote_basis="indexed")
+    selected = result.quote
+    assert result.npv == pytest.approx(122518603.97740033, abs=0.01, rel=0)
+    assert result.cash_flow_basis == "real" and result.price_base_year == 2026
+    assert selected.quote_basis == "indexed"
+    assert selected.index_name == "Illustrative real escalation"
+    assert selected.index_reference_year == 2030
+    assert selected.discounted_kw_years == pytest.approx(weight, abs=1e-6, rel=0)
+    assert selected.rate_per_kw_year == pytest.approx(strike, abs=1e-9, rel=0)
+    assert selected.repriced_npv == pytest.approx(0, abs=0.01)
+    assert selected.assumed_rate_per_kw_year is None
+    assert selected.difference_per_kw_year is None
+
+    stream["price_per_kw_year"] = {
+        str(year): selected.rate_per_kw_year * selected.index_multipliers[year]
+        if year in selected.index_multipliers
+        else 25
+        for year in YEARS
+    }
+    assert calculate_measure(entries, measure="project-npv").npv == pytest.approx(
+        0, abs=0.01
+    )
+    replayed_audit = quote(entries, term=term, quote_basis="indexed")
+    assert replayed_audit.quote.rate_per_kw_year == selected.rate_per_kw_year
+    if term == 15:
+        stream["price_per_kw_year"]["2045"] = 26
+        assert quote(
+            entries, term=term, quote_basis="indexed"
+        ).quote.rate_per_kw_year == (
+            pytest.approx(strike - 630_000 / 1.08**16 / weight, abs=1e-9, rel=0)
+        )
+    else:
+        del stream["price_per_kw_year"]
+        unspecified = quote(entries, term=term, quote_basis="indexed")
+        assert unspecified.npv is None
+        assert unspecified.quote == selected
+
+
+def test_native_indexed_forecast_compares_only_matching_terms(contracted_control):
+    entries = contracted_control
+    entry = entries["ccgt"]
+    entries["ccgt"] = replace(
+        entry, dcf_project=replace(entry.dcf_project, currency="EUR")
+    )
+    entry.annual_receipts["currency"] = "EUR"
+    stream = entry.annual_receipts["streams"]["target"]
+    del stream["price_per_kw_year"]
+    stream.update(
+        indexation={
+            "name": "EUR example",
+            "reference_year": 2030,
+            "multipliers": {"2031": 1, "2032": 1.25, "2033": 1.5},
+        },
+        indexed_price_per_kw_year=40,
+    )
+    result = quote(entries, start=2031, term=3, target="target", quote_basis="indexed")
+    assert result.currency == "EUR" and result.cash_flow_basis == "nominal"
+    assert result.price_base_year is None
+    assert result.npv == pytest.approx(529225000 / 121, abs=1e-6)
+    assert result.receipts["target"]["cash"] == {
+        "2031": 1600000,
+        "2032": 3600000,
+        "2033": 0,
+    }
+    assert result.quote.discounted_kw_years == pytest.approx(13_400_000 / 121, abs=1e-8)
+    assert result.quote.rate_per_kw_year == pytest.approx(
+        6_775_000 / 13_400_000, abs=1e-10
+    )
+    assert result.quote.assumed_rate_per_kw_year == 40
+    assert result.quote.difference_per_kw_year == result.quote.rate_per_kw_year - 40
+    assert result.quote.repriced_npv == pytest.approx(0, abs=1e-6)
+    assert (
+        quote(
+            entries, start=2031, term=3, target="target"
+        ).quote.assumed_rate_per_kw_year
+        is None
+    )
+
+    stream["indexed_price_per_kw_year"] = result.quote.rate_per_kw_year
+    assert calculate_measure(entries, measure="project-npv").npv == pytest.approx(
+        0, abs=1e-6
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        (lambda index: index.update(reference_year=0), "integer reference_year"),
+        (lambda index: index.update(reference_year=True), "integer reference_year"),
+        (lambda index: index.update(name=""), "nonblank name"),
+        (lambda index: index.update(name="Index\nName"), "printable text"),
+        (lambda index: index["multipliers"].pop("2045"), "cover exactly"),
+        (lambda index: index["multipliers"].update({"2030": 0}), "must be positive"),
+        (lambda index: index["multipliers"].update({"2030": True}), "finite number"),
+        (
+            lambda index: index["multipliers"].update({"2030": 1e304}),
+            "supported numeric range",
+        ),
+    ],
+)
+def test_invalid_index_terms(change, error):
+    entries = load_portfolio(SAMPLE)
+    stream = entries["ccgt"].annual_receipts["streams"]["capacity-contract"]
+    change(stream["indexation"])
+    with pytest.raises(ValueError, match=error):
+        quote(entries, quote_basis="indexed")
+
+
+def test_index_request_and_forecast_validation():
+    entries = load_portfolio(SAMPLE)
+    stream = entries["ccgt"].annual_receipts["streams"]["capacity-contract"]
+    stream["indexed_price_per_kw_year"] = 25
+    with pytest.raises(ValueError, match="excludes price_per_kw_year"):
+        quote(entries, quote_basis="indexed")
+    del stream["indexed_price_per_kw_year"], stream["indexation"]
+    with pytest.raises(ValueError, match="require indexation"):
+        quote(entries, quote_basis="indexed")
+    with pytest.raises(ValueError, match="only to capacity-break-even"):
+        calculate_measure(entries, measure="project-npv", quote_basis="indexed")
+
+
+@pytest.mark.parametrize(
+    ("options", "args"),
+    [
+        ({"measure": "project-npv"}, []),
+        (
+            {"measure": "capacity-break-even", "start_year": 2030, "term_years": 15},
+            ["--start-year", "2030", "--term-years", "15"],
+        ),
+        (
+            {
+                "measure": "capacity-break-even",
+                "start_year": 2030,
+                "term_years": 15,
+                "quote_basis": "indexed",
+            },
+            ["--start-year", "2030", "--term-years", "15", "--quote-basis", "indexed"],
+        ),
+    ],
+)
+def test_measure_replay_records_effective_request_and_reproduces_cli(
+    tmp_path, options, args
+):
+    case_path = tmp_path / "portfolio.json"
+    case_path.write_bytes(SAMPLE.read_bytes())
+    snapshot = tmp_path / "snapshot.json"
+    captured, text = capture_replay(case_path, portfolio=True, measure_request=options)
+    expected = calculate_measure(case_path, **options)
+    assert captured.measure.to_dict() == expected.to_dict()
+    document = json.loads(text)
+    assert document["schema_version"] == 2
+    recorded = document["request"]["measure"]
+    assert recorded["case"] == "ccgt"
+    if expected.quote:
+        assert recorded["target"] == "capacity-contract"
+        assert recorded["quote_basis"] == expected.quote.quote_basis
+        assert recorded["start_year"] == 2030 and recorded["term_years"] == 15
+    assert document["resolved"]["measure"] == expected.to_dict()
+    runner = CliRunner()
+    request = ["portfolio", str(case_path), "--measure", options["measure"], *args]
+    result = runner.invoke(
+        main, [*request, "--json", "--replay-manifest", str(snapshot)]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == expected.to_dict()
+    duplicate = runner.invoke(main, [*request, "--replay-manifest", str(snapshot)])
+    assert duplicate.exit_code != 0 and "already exists" in duplicate.output
+    case_path.unlink()
+    replayed = runner.invoke(main, ["replay", str(snapshot), "--json"])
+    assert replayed.exit_code == 0, replayed.output
+    assert replayed.stdout == result.stdout
+    assert load_replay(snapshot).measure.to_dict() == expected.to_dict()
+    if options.get("quote_basis") == "indexed":
+        human = runner.invoke(main, ["replay", str(snapshot)])
+        assert "2030 reference, real 2026 payments" in human.output
+    forbidden = runner.invoke(
+        main, ["replay", str(snapshot), "--csv", str(tmp_path / "cash.csv")]
+    )
+    assert forbidden.exit_code != 0 and not (tmp_path / "cash.csv").exists()
+
+
+def test_zero_dispatch_and_another_index_are_retained(tmp_path):
+    def change(case):
+        case["scenario"]["load_factor"] = 0
+        streams = case["annual_receipts"]["streams"]
+        streams["other-contract"] = {
+            "kind": "capacity",
+            "source": "Another indexed agreement",
+            "billed_kw": {"2030": 10_000},
+            "indexation": {
+                "name": "Other index",
+                "reference_year": 2029,
+                "multipliers": {"2030": 1.25},
+            },
+            "indexed_price_per_kw_year": 100,
+        }
+
+    result = quote(
+        changed_sample(tmp_path, change),
+        term=15,
+        target="capacity-contract",
+        quote_basis="indexed",
+    )
+    assert result.base.annual_cashflows["generation_mwh"].eq(0).all()
+    assert result.receipts["market"]["cash"]["2030"] == 0
+    assert result.receipts["other-contract"]["cash"]["2030"] == 1_250_000
+    assert result.quote.index_name == "Illustrative real escalation"
+    assert result.quote.repriced_npv == pytest.approx(0, abs=0.01)
+
+
+def test_measure_replay_retains_a_quote_without_a_base_npv(tmp_path):
+    def no_forecast(case):
+        del case["annual_receipts"]["streams"]["capacity-contract"]["price_per_kw_year"]
+
+    case_path = changed_sample(tmp_path, no_forecast)
+    options = {
+        "measure": "capacity-break-even",
+        "start_year": 2030,
+        "term_years": 25,
+        "quote_basis": "indexed",
+    }
+    captured, text = capture_replay(case_path, portfolio=True, measure_request=options)
+    snapshot = tmp_path / "capture.json"
+    snapshot.write_text(text)
+    case_path.unlink()
+    replayed = load_replay(snapshot).measure
+    assert replayed.npv is None and replayed.base is None
+    assert replayed.to_dict() == captured.measure.to_dict()
+    assert replayed.quote.rate_per_kw_year == pytest.approx(6.266474100858464, abs=1e-9)
+    assert replayed.quote.repriced_npv == pytest.approx(0, abs=0.01)
+
+
+def test_indexed_quote_only_needs_the_selected_weight(contracted_control):
+    entries = contracted_control
+    entry = entries["ccgt"]
+    entries["ccgt"] = replace(
+        entry,
+        dcf_project=replace(entry.dcf_project, discount_rate=0, capex={2030: 1e8}),
+    )
+    entry.annual_receipts["streams"] = {
+        "target": {
+            "kind": "capacity",
+            "source": "Numerical range control",
+            "billed_kw": {"2031": 1e308, "2032": 1e308},
+            "indexation": {
+                "name": "Scaled index",
+                "reference_year": 2030,
+                "multipliers": {"2031": 1e-300, "2032": 1e-300},
+            },
+        },
+    }
+    indexed = quote(entries, start=2031, term=2, quote_basis="indexed")
+    assert indexed.quote.rate_per_kw_year == pytest.approx(0.5)
+    assert indexed.quote.repriced_npv == 0
+    with pytest.raises(ValueError, match="Discounted billed capacity.*numeric range"):
+        quote(entries, start=2031, term=2)

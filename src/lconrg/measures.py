@@ -12,8 +12,10 @@ from .case import Case
 from .dcf import (
     DCFProject,
     DCFResult,
-    _calculate_capacity_rates,
     _calculate_dcf,
+    _capacity_weight,
+    _prepare_capacity_valuation,
+    _price_capacity,
     _validate_repriced_npv,
 )
 from .fx import _finite
@@ -29,7 +31,7 @@ from .shared_costs import SharedAnnualCosts, _resolve_shared_costs
 
 @dataclass(frozen=True, slots=True)
 class CapacityQuote:
-    """Flat replacement in project currency per billed kW-year."""
+    """Replacement in project currency per billed kW-year for the selected basis."""
 
     target: str
     start_year: int
@@ -41,6 +43,10 @@ class CapacityQuote:
     repriced_npv: float
     assumed_rate_per_kw_year: float | None
     difference_per_kw_year: float | None
+    quote_basis: str = "flat"
+    index_name: str | None = None
+    index_reference_year: int | None = None
+    index_multipliers: dict[int, float] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +100,11 @@ class ProjectMeasure:
             quote["billed_kw"] = {
                 str(year): kw for year, kw in self.quote.billed_kw.items()
             }
+            if self.quote.index_multipliers is not None:
+                quote["index_multipliers"] = {
+                    str(year): factor
+                    for year, factor in self.quote.index_multipliers.items()
+                }
         result["quote"] = quote
         return result
 
@@ -180,6 +191,15 @@ def _describe_receipts(streams: dict[str, _ReceiptStream]) -> dict[str, dict]:
             description["billed_kw"] = {
                 str(year): kw for year, kw in sorted(stream.billed_kw.items())
             }
+        if stream.index is not None:
+            description["indexation"] = {
+                "name": stream.index.name,
+                "reference_year": stream.index.reference_year,
+                "multipliers": {
+                    str(year): factor
+                    for year, factor in sorted(stream.index.multipliers.items())
+                },
+            }
         descriptions[name] = description
     return descriptions
 
@@ -190,13 +210,29 @@ def _quote_capacity(
     streams: dict[str, _ReceiptStream],
     target: str,
     capacity: dict[int, float],
+    quote_basis: str,
 ) -> CapacityQuote:
-    retained = _total_receipts(streams, target, frozenset(capacity))
-    stripped = replace(project, revenue=retained)
-    rates = _calculate_capacity_rates(stripped, capacity, shared_ledger=ledger)
     selected = streams[target]
-    rate = rates.flat_rate_per_kw_year
-    assumed_rate = _constant_forecast(selected, capacity)
+    index = selected.index if quote_basis == "indexed" else None
+    if quote_basis == "indexed" and index is None:
+        raise ValueError(
+            "Indexed capacity quotes require indexation for the target stream."
+        )
+    factors = {year: index.multipliers[year] for year in capacity} if index else None
+    retained = _total_receipts(streams, target, frozenset(capacity))
+    stripped, residual, billed = _prepare_capacity_valuation(
+        replace(project, revenue=retained), capacity, ledger
+    )
+    weight, multipliers = _capacity_weight(residual, billed, factors)
+    rate, payments = _price_capacity(
+        stripped, residual, billed, weight, multipliers, ledger
+    )
+    if index is not None:
+        assumed_rate = selected.indexed_price
+    elif selected.indexed_price is None:
+        assumed_rate = _constant_forecast(selected, capacity)
+    else:
+        assumed_rate = None
     assumed_difference = (
         _finite(rate - assumed_rate, "Capacity rate difference")
         if assumed_rate is not None
@@ -204,7 +240,7 @@ def _quote_capacity(
     )
     replacement = replace(
         selected,
-        cash=selected.cash | {year: kw * rate for year, kw in capacity.items()},
+        cash=selected.cash | dict.fromkeys(capacity, 0.0) | payments,
         missing_price_years=frozenset(),
     )
     repriced = _calculate_dcf(
@@ -213,7 +249,7 @@ def _quote_capacity(
     )
     _validate_repriced_npv(
         repriced.npv,
-        rates.residual_cost_pv,
+        -residual.npv,
         "Named capacity replacement cannot be represented with zero project NPV.",
     )
     return CapacityQuote(
@@ -221,12 +257,16 @@ def _quote_capacity(
         min(capacity),
         len(capacity),
         capacity,
-        rates.residual_cost_pv,
-        rates.flat_revenue_weight_kw_years,
+        -residual.npv,
+        weight,
         rate,
         repriced.npv,
         assumed_rate,
         assumed_difference,
+        quote_basis,
+        index.name if index else None,
+        index.reference_year if index else None,
+        factors,
     )
 
 
@@ -238,8 +278,9 @@ def calculate_measure(
     target: str | None = None,
     start_year: int | None = None,
     term_years: int | None = None,
+    quote_basis: str | None = None,
 ) -> ProjectMeasure:
-    """Value one annual project or quote a flat named capacity replacement.
+    """Value one annual project or quote a flat or indexed capacity replacement.
 
     Select a case for manifests with several members. Capacity replacement
     excludes the target forecast for the requested payment years and keeps
@@ -248,9 +289,13 @@ def calculate_measure(
     if measure not in ("project-npv", "capacity-break-even"):
         raise ValueError(f"Unknown project measure {measure!r}.")
     if measure == "project-npv" and any(
-        value is not None for value in (target, start_year, term_years)
+        value is not None for value in (target, start_year, term_years, quote_basis)
     ):
-        raise ValueError("Capacity target and term apply only to capacity-break-even.")
+        raise ValueError(
+            "Capacity target, term and quote basis apply only to capacity-break-even."
+        )
+    if quote_basis not in (None, "flat", "indexed"):
+        raise ValueError("Capacity quote basis must be flat or indexed.")
     name, entry = _member(portfolio, case)
     project = entry.dcf_project
     if project is None:
@@ -261,7 +306,9 @@ def calculate_measure(
     if measure == "capacity-break-even":
         target, selected = _contract(streams, target)
         capacity = _window(selected, start_year, term_years)
-        quote = _quote_capacity(project, ledger, streams, target, capacity)
+        quote = _quote_capacity(
+            project, ledger, streams, target, capacity, quote_basis or "flat"
+        )
     base = None
     if quote is None or not any(
         stream.missing_price_years for stream in streams.values()

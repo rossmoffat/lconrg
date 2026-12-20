@@ -13,12 +13,21 @@ from .fx import _finite
 
 
 @dataclass(frozen=True)
+class _CapacityIndex:
+    name: str
+    reference_year: int
+    multipliers: dict[int, float]
+
+
+@dataclass(frozen=True)
 class _ReceiptStream:
     kind: str
     source: str
     cash: dict[int, float]
     billed_kw: dict[int, float]
     missing_price_years: frozenset[int]
+    index: _CapacityIndex | None = None
+    indexed_price: float | None = None
 
 
 def _object(value: object, label: str, allowed: set[str] | None = None) -> Mapping:
@@ -120,7 +129,15 @@ def _capacity(stream: Mapping, source: str, plant_mw: float | None) -> _ReceiptS
     _object(
         stream,
         "capacity stream",
-        calculated_fields | {"kind", "source", "billed_kw", "price_per_kw_year"},
+        calculated_fields
+        | {
+            "kind",
+            "source",
+            "billed_kw",
+            "price_per_kw_year",
+            "indexation",
+            "indexed_price_per_kw_year",
+        },
     )
     if "billed_kw" in stream:
         if calculated_fields & stream.keys():
@@ -134,11 +151,11 @@ def _capacity(stream: Mapping, source: str, plant_mw: float | None) -> _ReceiptS
                 f"Calculated capacity requires {', '.join(sorted(missing_fields))}."
             )
         volume = _calculated_billed_kw(stream, plant_mw)
-    prices = (
-        _annual_prices(stream["price_per_kw_year"], set(volume), partial=True)
-        if "price_per_kw_year" in stream
-        else {}
+    years = set(volume)
+    index = (
+        _capacity_index(stream["indexation"], years) if "indexation" in stream else None
     )
+    prices, reference_price = _capacity_prices(stream, index, volume)
     missing = frozenset(
         year for year, kw in volume.items() if kw > 0 and year not in prices
     )
@@ -147,7 +164,55 @@ def _capacity(stream: Mapping, source: str, plant_mw: float | None) -> _ReceiptS
         for year, kw in volume.items()
         if year not in missing
     }
-    return _ReceiptStream("capacity", source, cash, volume, missing)
+    return _ReceiptStream(
+        "capacity", source, cash, volume, missing, index, reference_price
+    )
+
+
+def _capacity_index(raw: object, years: set[int]) -> _CapacityIndex:
+    index = _object(
+        raw, "capacity indexation", {"name", "reference_year", "multipliers"}
+    )
+    name = index.get("name")
+    if not isinstance(name, str) or not name.strip() or not name.isprintable():
+        raise ValueError(
+            "Capacity indexation requires a nonblank name with printable text."
+        )
+    reference_year = index.get("reference_year")
+    if type(reference_year) is not int or not 1 <= reference_year <= 9999:
+        raise ValueError(
+            "Capacity indexation requires an integer reference_year from 1 to 9999."
+        )
+    multipliers = _schedule(index.get("multipliers"), "Index multipliers")
+    if multipliers.keys() != years:
+        raise ValueError(
+            "Index multipliers must cover exactly the capacity forecast years."
+        )
+    if min(multipliers.values()) <= 0:
+        raise ValueError("Index multipliers must be positive.")
+    return _CapacityIndex(name, reference_year, multipliers)
+
+
+def _capacity_prices(
+    stream: Mapping, index: _CapacityIndex | None, volume: dict[int, float]
+) -> tuple[dict[int, float], float | None]:
+    if "indexed_price_per_kw_year" in stream:
+        if index is None or "price_per_kw_year" in stream:
+            raise ValueError(
+                "indexed_price_per_kw_year requires indexation "
+                "and excludes price_per_kw_year."
+            )
+        price = _finite(stream["indexed_price_per_kw_year"], "Indexed capacity price")
+        return {
+            year: _cash_product(multiplier, price, year)
+            for year, multiplier in index.multipliers.items()
+            if volume[year] > 0
+        }, price
+    if "price_per_kw_year" in stream:
+        return _annual_prices(
+            stream["price_per_kw_year"], set(volume), partial=True
+        ), None
+    return {}, None
 
 
 def _stream(
