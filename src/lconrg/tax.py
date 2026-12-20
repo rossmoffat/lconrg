@@ -9,6 +9,14 @@ from typing import Literal
 
 from .cash import CashAccount, CashPosting, _minor_units, _require_id
 from .dated import _require_date
+from .tax_cash import (
+    UKVAT,
+    TaxCashAdjustment,
+    TaxReturnCash,
+    UKWithholding,
+    _ancillary_cash,
+    _month_start,
+)
 
 _Pool = Literal["main", "special"]
 _Basis = Literal["unlevered", "actual"]
@@ -20,7 +28,8 @@ _LOSS_ALLOWANCE = 500_000_000
 _LOWER, _UPPER = 5_000_000, 25_000_000
 _ORDINARY_LIMIT = 150_000_000
 _ONE_DAY = timedelta(days=1)
-_EXCLUSIONS = ("external CIR determinations", "CT instalments", "VAT", "withholding")
+_FIRST_LARGE_LIMIT = 1_000_000_000
+_LARGE_LIMIT = 2_000_000_000
 
 
 def _nonnegative(value: int, label: str) -> int:
@@ -58,11 +67,14 @@ class UKTaxScope:
             self.full_ordinary_wda,
             self.maximum_eligible_loss_relief,
             self.simple_trading_interest,
-            self.vat_excluded,
-            self.withholding_excluded,
         )
         if any(value is not True for value in confirmations):
             raise ValueError("The UK tax profile requires all scope confirmations.")
+        if (
+            type(self.vat_excluded) is not bool
+            or type(self.withholding_excluded) is not bool
+        ):
+            raise ValueError("Specify explicit VAT and withholding coverage.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +190,79 @@ class TaxOpening:
 
 
 @dataclass(frozen=True, slots=True)
+class TaxInterestDetermination:
+    """Externally determined trading CIR amounts for one aligned full year.
+
+    Evidence identifies the standalone group's calculation. For reactivation,
+    identify the reporting-company allocation and the independent release limit.
+    """
+
+    evidence: str
+    capacity_minor: int
+    disallowed_minor: int
+    reactivated_minor: int = 0
+    reactivation_limit_minor: int = 0
+    reactivation_evidence: str | None = None
+
+    def __post_init__(self) -> None:
+        """Validate source and amount types."""
+        _require_id(self.evidence, "CIR determination evidence")
+        for field in (
+            "capacity_minor",
+            "disallowed_minor",
+            "reactivated_minor",
+            "reactivation_limit_minor",
+        ):
+            object.__setattr__(self, field, _nonnegative(getattr(self, field), field))
+        if self.reactivation_limit_minor or self.reactivated_minor:
+            _require_id(
+                self.reactivation_evidence or "",
+                "CIR reporting-company allocation evidence",
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class TaxInterestRow:
+    """Reconcile qualifying finance and the separate restricted-interest stock."""
+
+    debit_minor: int
+    opening_minor: int
+    disallowed_minor: int
+    reactivated_minor: int
+
+    @property
+    def deduction_minor(self) -> int:
+        """Return the actual trade deduction."""
+        return self.debit_minor - self.disallowed_minor + self.reactivated_minor
+
+    @property
+    def closing_minor(self) -> int:
+        """Return the unreactivated balance."""
+        return self.opening_minor + self.disallowed_minor - self.reactivated_minor
+
+
+@dataclass(frozen=True, slots=True)
+class TaxInstalmentPlan:
+    """Confirmed standard large-company payments on a full-year forecast.
+
+    Evidence confirms the regime, including prior-year status and absence of
+    exceptions. The four bank dates correspond to the four nominal deadlines.
+    """
+
+    evidence: str
+    paid_on: tuple[date, ...]
+
+    def __post_init__(self) -> None:
+        """Freeze the four forecast bank dates."""
+        _require_id(self.evidence, "Instalment regime evidence")
+        object.__setattr__(self, "paid_on", tuple(self.paid_on))
+        if len(self.paid_on) != 4:
+            raise ValueError("Provide four projected CT instalment dates.")
+        for on in self.paid_on:
+            _require_date(on, "Projected CT instalment date")
+
+
+@dataclass(frozen=True, slots=True)
 class UKTaxPeriod:
     """Inclusive accounting period and projected bank dates by calculation basis."""
 
@@ -190,6 +275,9 @@ class UKTaxPeriod:
     sales: tuple[TaxSale, ...] = ()
     unlevered_paid_on: date | None = None
     actual_paid_on: date | None = None
+    interest_determination: TaxInterestDetermination | None = None
+    unlevered_instalments: TaxInstalmentPlan | None = None
+    actual_instalments: TaxInstalmentPlan | None = None
 
     def __post_init__(self) -> None:
         """Freeze the activity records before validation and calculation."""
@@ -209,6 +297,8 @@ class UKTaxCase:
     scope: UKTaxScope
     opening: TaxOpening
     periods: tuple[UKTaxPeriod, ...]
+    vat: UKVAT | None = None
+    withholding: UKWithholding | None = None
 
     def __post_init__(self) -> None:
         """Freeze the accounting period sequence."""
@@ -264,6 +354,8 @@ class TaxPeriodResult:
     liability_minor: int
     due_on: date
     payment: CashPosting | None
+    settlements: tuple[TaxReturnCash, ...]
+    interest: TaxInterestRow
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,14 +366,33 @@ class TaxSchedule:
     pools: tuple[tuple[TaxPoolRow, ...], ...]
     unlevered: tuple[TaxPeriodResult, ...]
     actual: tuple[TaxPeriodResult, ...]
-    exclusions: tuple[str, ...] = _EXCLUSIONS
+    vat_returns: tuple[TaxReturnCash, ...] = ()
+    withholding_returns: tuple[TaxReturnCash, ...] = ()
+    adjustments: tuple[TaxCashAdjustment, ...] = ()
+
+    @property
+    def exclusions(self) -> tuple[str, ...]:
+        """Identify the ancillary schedules excluded by the caller."""
+        return tuple(
+            label
+            for label, value in (
+                ("VAT", self.case.vat),
+                ("withholding", self.case.withholding),
+            )
+            if value is None
+        )
 
     @property
     def postings(self) -> tuple[CashPosting, ...]:
-        """Return projected actual CT payments in settlement order."""
+        """Return actual CT and remittances to or from HMRC in settlement order."""
+        settlements = (
+            *(settlement for row in self.actual for settlement in row.settlements),
+            *self.vat_returns,
+            *self.withholding_returns,
+        )
         return tuple(
             sorted(
-                (row.payment for row in self.actual if row.payment is not None),
+                (row.posting for row in settlements if row.posting is not None),
                 key=lambda posting: (posting.on, posting.posting_id),
             )
         )
@@ -290,12 +401,59 @@ class TaxSchedule:
         self, base_postings: Iterable[CashPosting]
     ) -> tuple[CashPosting, ...]:
         """Combine actual tax cash with other movements once."""
-        combined = (*base_postings, *self.postings)
+        base = tuple(base_postings)
+        matched = {posting.posting_id: posting for posting in base}
+        if len(matched) != len(base):
+            raise ValueError("Duplicate cash posting ID in combined tax cash schedule.")
+        adjustments = {row.source_id: row for row in self.adjustments}
+        for adjustment in self.adjustments:
+            posting = matched.get(adjustment.source_id)
+            if (
+                posting is None
+                or posting.account != self.case.account
+                or posting.on != adjustment.on
+                or posting.amount_minor != adjustment.expected_minor
+                or posting.transfer_id is not None
+            ):
+                raise ValueError(
+                    "Tax adjustment requires the original evidenced cash posting."
+                )
+        cash = []
+        for posting in base:
+            row = adjustments.get(posting.posting_id)
+            if row is None:
+                cash.append(posting)
+            elif row.replaces_source:
+                cash.append(
+                    CashPosting(
+                        row.adjustment_id,
+                        posting.account,
+                        posting.on,
+                        row.amount_minor,
+                        accrual_id=posting.accrual_id,
+                    )
+                )
+            else:
+                cash.extend(
+                    (
+                        posting,
+                        CashPosting(
+                            row.adjustment_id,
+                            posting.account,
+                            posting.on,
+                            row.amount_minor,
+                        ),
+                    )
+                )
+        combined = (*cash, *self.postings)
         ids = {posting.posting_id for posting in combined}
         if len(ids) != len(combined):
             raise ValueError("Duplicate cash posting ID in combined tax cash schedule.")
         hypothetical_ids = {
-            row.payment.posting_id for row in self.unlevered if row.payment is not None
+            item.posting.posting_id
+            for row in self.unlevered
+            for item in row.settlements
+            if item.posting is not None
         }
         if ids.intersection(hypothetical_ids) or any(
             posting.accrual_id in hypothetical_ids for posting in combined
@@ -423,12 +581,44 @@ def _accrual_totals(period: UKTaxPeriod) -> tuple[int, int]:
         raise ValueError(
             "Allocate operating and eligible trading interest sources separately."
         )
-    interest = sum(int(line.amount_minor) for line in period.finance)
-    if interest > _INTEREST_FLOOR:
+    return (
+        sum(int(line.amount_minor) for line in period.operating),
+        sum(int(line.amount_minor) for line in period.finance),
+    )
+
+
+def _interest_row(
+    debit: int,
+    opening: int,
+    decision: TaxInterestDetermination | None,
+) -> TaxInterestRow:
+    if decision is None:
+        if debit > _INTEREST_FLOOR or opening:
+            raise ValueError(
+                "Interest or carried restrictions require external CIR evidence."
+            )
+        return TaxInterestRow(debit, opening, 0, 0)
+    if decision.capacity_minor < _INTEREST_FLOOR or decision.disallowed_minor != max(
+        0, debit - decision.capacity_minor
+    ):
         raise ValueError(
-            "Interest above the de minimis requires an external CIR determination."
+            "External CIR capacity and current disallowance do not reconcile."
         )
-    return sum(int(line.amount_minor) for line in period.operating), interest
+    if decision.reactivation_limit_minor > max(0, decision.capacity_minor - debit):
+        raise ValueError(
+            "CIR reactivation limit exceeds the remaining evidenced capacity."
+        )
+    if decision.reactivated_minor != min(opening, decision.reactivation_limit_minor):
+        raise ValueError(
+            "CIR reactivation must match opening stock and the evidenced limit."
+        )
+    if decision.disallowed_minor and decision.reactivated_minor:
+        raise ValueError(
+            "Combined CIR disallowance and reactivation are outside this profile."
+        )
+    return TaxInterestRow(
+        debit, opening, decision.disallowed_minor, decision.reactivated_minor
+    )
 
 
 def _roll_losses(
@@ -481,15 +671,69 @@ def _financial_year_tax(
     return tuple(rows)
 
 
+def _instalments(
+    account: CashAccount,
+    prefix: str,
+    period: UKTaxPeriod,
+    taxable: int,
+    amount: int,
+    plan: TaxInstalmentPlan,
+) -> tuple[TaxReturnCash, ...]:
+    # SI 1998/3175 and HMRC guidance for confirmed full-year large companies.
+    if not _ORDINARY_LIMIT < taxable < _LARGE_LIMIT:
+        raise ValueError(
+            "CT instalments require the supported large-company profit band."
+        )
+    rows = []
+    previous = 0
+    for index, paid in enumerate(plan.paid_on, 1):
+        due = _month_start(period.start, 3 * index + 3).replace(day=14)
+        if not period.start <= paid <= due or (
+            index > 1 and paid <= plan.paid_on[index - 2]
+        ):
+            raise ValueError(
+                "CT instalment bank dates must be ordered and meet each deadline."
+            )
+        cumulative = _pence(Fraction(amount * index, 4))
+        leg = cumulative - previous
+        key = f"{prefix}:instalment:{index}"
+        posting = CashPosting(key, account, paid, -leg, accrual_id=key)
+        rows.append(TaxReturnCash(period.end, due, leg, posting))
+        previous = cumulative
+    return tuple(rows)
+
+
 def _settlement(
     case: UKTaxCase,
     period: UKTaxPeriod,
     basis: _Basis,
+    taxable: int,
     amount: int,
-) -> tuple[date, CashPosting | None]:
-    month_index = period.end.month - 1 + 10
-    due = date(period.end.year + month_index // 12, month_index % 12 + 1, 1)
+    previous_taxable: int | None,
+) -> tuple[date, CashPosting | None, tuple[TaxReturnCash, ...]]:
+    prefix = f"ct:{case.account.entity_id!r}:{case.case_id!r}:{basis}:{period.start}"
     paid_on = period.actual_paid_on if basis == "actual" else period.unlevered_paid_on
+    plan = (
+        period.actual_instalments if basis == "actual" else period.unlevered_instalments
+    )
+    if plan is not None:
+        if paid_on is not None:
+            raise ValueError("Choose ordinary CT payment or an instalment plan.")
+        if (
+            previous_taxable is not None
+            and previous_taxable <= _ORDINARY_LIMIT
+            and taxable <= _FIRST_LARGE_LIMIT
+        ):
+            raise ValueError(
+                "CT instalment plan conflicts with the first-large-year exception."
+            )
+        rows = _instalments(case.account, prefix, period, taxable, amount, plan)
+        return _month_start(period.start, 15).replace(day=14), None, rows
+    if taxable > _ORDINARY_LIMIT:
+        raise ValueError(
+            "Taxable profits above £1.5m require an external CT payment plan."
+        )
+    due = _month_start(period.end, 10)
     if paid_on is not None:
         _require_date(paid_on, "Projected tax payment date")
         if not period.end < paid_on <= due:
@@ -497,15 +741,11 @@ def _settlement(
                 "Tax payment must follow close and meet the ordinary deadline."
             )
     if amount == 0:
-        return due, None
+        return due, None, ()
     if paid_on is None:
         raise ValueError("Positive current tax requires a projected bank payment date.")
-    posting_id = (
-        f"ct:{case.account.entity_id!r}:{case.case_id!r}:{basis}:{period.start}"
-    )
-    return due, CashPosting(
-        posting_id, case.account, paid_on, -amount, accrual_id=posting_id
-    )
+    posting = CashPosting(prefix, case.account, paid_on, -amount, accrual_id=prefix)
+    return due, posting, (TaxReturnCash(period.end, due, amount, posting),)
 
 
 def _period_result(
@@ -513,27 +753,26 @@ def _period_result(
     period: UKTaxPeriod,
     basis: _Basis,
     operating: int,
-    interest: int,
+    interest: TaxInterestRow,
     pools: tuple[TaxPoolRow, ...],
     opening_losses: tuple[TaxLoss, ...],
+    previous_taxable: int | None,
 ) -> tuple[TaxPeriodResult, tuple[TaxLoss, ...]]:
     profit = (
         operating
-        - interest
+        - interest.deduction_minor
         + sum(row.charge_minor - row.allowance_minor for row in pools)
     )
     taxable, losses, closing_losses = _roll_losses(period, opening_losses, profit)
-    if taxable > _ORDINARY_LIMIT:
-        raise ValueError(
-            "Taxable profits above £1.5m require an external CT payment plan."
-        )
     years = _financial_year_tax(period, taxable)
     liability = _pence(sum((year.tax_minor for year in years), Fraction(0)))
-    due, payment = _settlement(case, period, basis, liability)
+    due, payment, settlements = _settlement(
+        case, period, basis, taxable, liability, previous_taxable
+    )
     return TaxPeriodResult(
         period,
         operating,
-        interest,
+        interest.deduction_minor,
         profit,
         losses,
         taxable,
@@ -541,6 +780,8 @@ def _period_result(
         liability,
         due,
         payment,
+        settlements,
+        interest,
     ), closing_losses
 
 
@@ -568,9 +809,12 @@ def calculate_tax(case: UKTaxCase) -> TaxSchedule:
     opening = case.opening
     _require_date(opening.as_of, "Opening tax balance date")
     _require_id(opening.evidence, "Opening tax balance evidence")
-    if _nonnegative(opening.restricted_interest_minor, "Restricted interest"):
+    restricted = _nonnegative(opening.restricted_interest_minor, "Restricted interest")
+    if case.scope.vat_excluded != (
+        case.vat is None
+    ) or case.scope.withholding_excluded != (case.withholding is None):
         raise ValueError(
-            "Opening restricted interest requires an external CIR determination."
+            "Ancillary data must agree with the explicit VAT and withholding scope."
         )
     balances = (
         _nonnegative(opening.main_minor, "Opening main pool"),
@@ -583,13 +827,15 @@ def calculate_tax(case: UKTaxCase) -> TaxSchedule:
     unlevered_losses = _start_losses(opening.unlevered_losses, opening.as_of)
     actual_losses = _start_losses(opening.actual_losses, opening.as_of)
     all_pools = []
-    unlevered = []
-    actual = []
+    unlevered: list[TaxPeriodResult] = []
+    actual: list[TaxPeriodResult] = []
     for period in case.periods:
         _valid_period(period, expected)
         _unique(period_ids, period.period_id, "tax period ID")
         sales = _check_activity(period, sources, registry)
-        operating, interest = _accrual_totals(period)
+        operating, debit = _accrual_totals(period)
+        interest = _interest_row(debit, restricted, period.interest_determination)
+        restricted = interest.closing_minor
         pools = tuple(
             _roll_pool(
                 pool,
@@ -607,14 +853,43 @@ def calculate_tax(case: UKTaxCase) -> TaxSchedule:
             )
         )
         u, unlevered_losses = _period_result(
-            case, period, "unlevered", operating, 0, pools, unlevered_losses
+            case,
+            period,
+            "unlevered",
+            operating,
+            TaxInterestRow(0, 0, 0, 0),
+            pools,
+            unlevered_losses,
+            unlevered[-1].taxable_minor if unlevered else None,
         )
         a, actual_losses = _period_result(
-            case, period, "actual", operating, interest, pools, actual_losses
+            case,
+            period,
+            "actual",
+            operating,
+            interest,
+            pools,
+            actual_losses,
+            actual[-1].taxable_minor if actual else None,
         )
         all_pools.append(pools)
         unlevered.append(u)
         actual.append(a)
         balances = (pools[0].closing_minor, pools[1].closing_minor)
         expected = period.end + _ONE_DAY
-    return TaxSchedule(case, tuple(all_pools), tuple(unlevered), tuple(actual))
+    vat, withholding, adjustments = _ancillary_cash(
+        case.account,
+        case.case_id,
+        tuple((period.start, period.end) for period in case.periods),
+        case.vat,
+        case.withholding,
+    )
+    return TaxSchedule(
+        case,
+        tuple(all_pools),
+        tuple(unlevered),
+        tuple(actual),
+        vat,
+        withholding,
+        adjustments,
+    )

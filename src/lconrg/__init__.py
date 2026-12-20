@@ -153,6 +153,9 @@ from .tax import (
     TaxAccrual,
     TaxAsset,
     TaxFinancialYear,
+    TaxInstalmentPlan,
+    TaxInterestDetermination,
+    TaxInterestRow,
     TaxLoss,
     TaxLossRow,
     TaxOpening,
@@ -164,6 +167,15 @@ from .tax import (
     UKTaxPeriod,
     UKTaxScope,
     calculate_tax,
+)
+from .tax_cash import (
+    UKVAT,
+    InterestWithholding,
+    TaxCashAdjustment,
+    TaxRemittance,
+    TaxReturnCash,
+    UKWithholding,
+    VATInvoice,
 )
 
 __all__ = [
@@ -275,6 +287,16 @@ __all__ = [
     "TaxAccrual",
     "TaxAsset",
     "TaxFinancialYear",
+    "TaxInstalmentPlan",
+    "TaxInterestDetermination",
+    "TaxInterestRow",
+    "InterestWithholding",
+    "TaxCashAdjustment",
+    "TaxRemittance",
+    "TaxReturnCash",
+    "UKVAT",
+    "UKWithholding",
+    "VATInvoice",
     "TaxLoss",
     "TaxLossRow",
     "TaxOpening",
