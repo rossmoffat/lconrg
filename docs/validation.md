@@ -65,3 +65,9 @@ two floating fixings, capitalisation, fees and the maturity balloon. The
 runnable example gives the exact Python entry point and zero-pence tolerance.
 Companion checks reconcile a two-payment annuity and a partial refinancing
 with separate cash and principal movements for both facilities.
+
+The [M3 UK tax reference](architecture/uk-tax.rst) checks allowance pools
+and losses in pence across 1 April 2026 and reconciles liability to cash.
+The July–June hybrid checks upward rounding even when nearest rounding
+would give a different result. The reference records scope exclusions and
+the human specialist gate.
