@@ -5,7 +5,9 @@ from copy import deepcopy
 from functools import cache
 from pathlib import Path
 
+from ._manifest_changes import _manifest_changes, _manifest_declarations
 from ._overrides import _overlay
+from ._refresh_audit import _write_audit
 from ._refresh_results import _DECISIONS, _evaluate
 from .measures import _CapacityRequest
 from .portfolio import (
@@ -67,6 +69,7 @@ def compare_measures(
     start_year: int | None = None,
     term_years: int | None = None,
     quote_basis: str | None = None,
+    audit_csv: str | Path | None = None,
 ) -> dict:
     """Refresh one project's measures from sparse edits or a second manifest.
 
@@ -80,7 +83,8 @@ def compare_measures(
     A capacity comparison uses one payment window and flat or indexed
     convention for both cases. Give a target or each case's sole capacity
     stream is selected. The alternative-minus-base delta is available
-    when the results are comparable. The CLI uses the same backend.
+    when the results are comparable. Supply ``audit_csv`` for an annual
+    side-by-side audit at a new destination. The CLI uses the same backend.
     """
     if (overrides is None) == (compare is None):
         raise ValueError("Provide exactly one of overrides or compare.")
@@ -124,8 +128,9 @@ def compare_measures(
         origin = Path(compare)
         alt_financial, alt_markets, alt_cases = _manifest_inputs(origin, read_text)
         _select_case(alt_cases, name)
+        alt_member = _object(alt_cases[name], "case")
         alternative = _resolve(
-            alt_cases[name],
+            deepcopy(alt_member),
             origin.parent,
             alt_financial,
             alt_markets,
@@ -133,11 +138,20 @@ def compare_measures(
             read,
             read_text,
         )
-        edits = None
+        edits = _manifest_changes(
+            _manifest_declarations(
+                base, member, financial, markets, baseline, read_text
+            ),
+            _manifest_declarations(
+                origin, alt_member, alt_financial, alt_markets, alternative, read_text
+            ),
+        )
     else:
         raise ValueError("Provide exactly one of overrides or compare.")
 
     right = _evaluate(name, alternative, measures, capacity)
+    if audit_csv is not None:
+        _write_audit(Path(audit_csv), name, left, right, measures)
     return {
         "case": name,
         "assumptions_changed": edits,

@@ -16,12 +16,12 @@ From the repository root, run each alternative against the same base:
        --overrides samples/portfolio/refresh/fuel.json \
        --measure lcoe --measure project-npv --measure capacity-break-even \
        --target capacity-contract --start-year 2030 --term-years 15 \
-       --quote-basis indexed --json
+       --quote-basis indexed --audit-csv fuel-audit.csv --json
    lconrg portfolio samples/portfolio/named-capacity.json \
        --overrides samples/portfolio/refresh/capex.json \
        --measure lcoe --measure project-npv --measure capacity-break-even \
        --target capacity-contract --start-year 2030 --term-years 15 \
-       --quote-basis indexed --json
+       --quote-basis indexed --audit-csv capex-audit.csv --json
 
 Use ``--compare updated.json`` for a complete alternative manifest. Omit
 ``--json`` to display the two values for each measure and the change or its
@@ -31,8 +31,8 @@ positive term. Select a target stream or let each scenario select its sole
 capacity stream. The default quote basis is flat. Pass ``--quote-basis indexed``
 to request the stream's index convention. If the base has several members,
 pass ``--case NAME``. The alternative must contain that same ID. Choose one
-alternative mode. Portfolio DCF, CSV and replay options apply to the standalone
-workflows.
+alternative mode. ``--audit-csv`` writes a comparison audit to a new path.
+The standalone portfolio CSV and replay flags apply to their existing workflows.
 
 Python
 ------
@@ -51,6 +51,7 @@ Python
            start_year=2030,
            term_years=15,
            quote_basis="indexed",
+           audit_csv=f"{filename.removesuffix('.json')}-audit.csv",
        )
        for measure, change in result["measures"].items():
            print(measure, change["base"], change["alternative"], change["delta"])
@@ -65,7 +66,13 @@ The ``quote`` record includes the selected terms, discount weight and repriced
 NPV. For sparse edits
 ``assumptions_changed`` records the declarations before and after the edit,
 including whether the base explicitly supplied the field. For complete
-manifests this field is null. Use the scenario records to inspect both results.
+manifests the list compares declarations from the selected member, its case
+file, shared financial settings and the selected market reference. It records
+each declaring file, additions and omissions, and the resolved paths of changed
+references. It also reports differences in the resolved prices and basis of
+market CSVs within the operating window. The path array identifies each field
+even when a stable stream ID contains punctuation. Changed declarations can
+include inputs shadowed by a higher-priority layer.
 
 Override fields and source paths
 --------------------------------
@@ -93,6 +100,30 @@ overlay that declares them. A replacement CSV must carry the original market
 columns and cover the applicable operating years. Unchanged references retain
 their original source. CSV prices still undergo the normal basis and provenance
 checks. The comparison reads the source files and returns results in memory.
+
+Annual audit CSV
+----------------
+
+The audit has paired base and alternative columns. Each row identifies the
+case, valuation view, year, metric and applicable named stream. Values carry
+their units, valuation date or year, price basis and reference period. The
+project rows cover annual output, capex, operating and lifecycle cash, aggregate
+receipts, discount factors and discounted cash. Separate named receipt and billed
+kW rows tie back to the project totals. Add either aggregate or individual receipt
+cash when reconciling a total, since both describe the same receipts. The LCOE
+view shows the cost and generation lines used in the ratio.
+
+Each view uses its valuation comparison rules before reporting annual changes.
+A blank delta comes with a reason. A missing year or an unspecified billed
+quantity stays blank. Within the project calendar a sparse receipt year with
+no event has zero cash, whereas a missing forecast price stays blank. If
+capacity repricing succeeded with an incomplete forecast, the audit can still
+show costs, generation and discounting for that case. Forecast revenue and
+discounted net cash stay blank.
+
+Python and CLI generate the same CSV. Choose a new path for each run. The
+export preserves existing files and links, including the input files. If an
+audit cannot be completed, the destination does not receive a partial file.
 
 Reconcile the examples
 ----------------------
@@ -129,6 +160,6 @@ capacity and forecast factors under the same index reference can vary without
 changing the declared term. A forecast price missing inside the replacement
 window can leave NPV unavailable while the replacement itself still compares.
 Missing retained forecasts prevent repricing. These are annual pre-tax
-unlevered measures. The comparison currently exports JSON. Component-level
-audit CSV, comparison replay and the independent analyst checkpoint are later
-parts of the workflow.
+unlevered measures. The comparison exports JSON and an optional annual audit
+CSV. Comparison replay and the independent analyst checkpoint are later parts
+of the workflow.

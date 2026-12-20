@@ -41,7 +41,7 @@ def test_file_created_during_publication_is_preserved(tmp_path, monkeypatch):
             target.write_text("created by another writer")
         link(source, target)
 
-    monkeypatch.setattr(cli.os, "link", race)
+    monkeypatch.setattr(os, "link", race)
     result, ledger, audit = _run(tmp_path)
     assert result.exit_code == 1
     assert "Could not publish exports" in result.output
