@@ -176,6 +176,7 @@ from .tax_cash import (
     TaxReturnCash,
     UKWithholding,
     VATInvoice,
+    VATPurchaseTerms,
 )
 
 __all__ = [
@@ -297,6 +298,7 @@ __all__ = [
     "UKVAT",
     "UKWithholding",
     "VATInvoice",
+    "VATPurchaseTerms",
     "TaxLoss",
     "TaxLossRow",
     "TaxOpening",

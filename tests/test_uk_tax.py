@@ -22,6 +22,7 @@ from lconrg import (
     UKTaxScope,
     UKWithholding,
     VATInvoice,
+    VATPurchaseTerms,
     calculate_tax,
     reconcile_cash,
 )
@@ -389,6 +390,9 @@ def _cash_case(treatment="deduct", refund=False):
         -300_000,
         -60_000,
         EVIDENCE,
+        VATPurchaseTerms(
+            date(2026, 9, 20), date(2026, 9, 20), date(2026, 9, 25), EVIDENCE
+        ),
     )
     interest = InterestWithholding(
         "interest", date(2026, 10, 15), 100_000, treatment, EVIDENCE
@@ -554,3 +558,194 @@ def test_instalments_reject_known_first_large_year():
     opening = TaxOpening(date(2025, 3, 31), EVIDENCE)
     with pytest.raises(ValueError, match="first-large-year"):
         calculate_tax(case(first, second, opening=opening))
+
+
+@pytest.mark.parametrize(
+    ("on", "supported"),
+    [
+        (date(2025, 4, 5), False),
+        (date(2025, 4, 6), True),
+        (date(2025, 4, 7), True),
+        (date(2027, 3, 30), True),
+        (date(2027, 3, 31), True),
+        (date(2027, 4, 1), False),
+        (date(2027, 4, 6), False),
+    ],
+)
+def test_withholding_public_date_window(on, supported):
+    if supported:
+        interest = InterestWithholding("gross", on, 100_000, "deduct", EVIDENCE)
+        assert interest.withheld_minor == 20_000
+    else:
+        for treatment in ("deduct", "uk_corporate_exception"):
+            with pytest.raises(ValueError, match="dated withholding profile"):
+                InterestWithholding("gross", on, 100_000, treatment, EVIDENCE)
+
+
+def _vat_purchase(invoice, remittances):
+    start = date(2026, 1, 1)
+    end = date(2026, 12, 31)
+    return replace(
+        case(period(start, end, 0), opening=TaxOpening(date(2025, 12, 31), EVIDENCE)),
+        scope=replace(SCOPE, vat_excluded=False),
+        vat=UKVAT(EVIDENCE, (invoice,), remittances),
+    )
+
+
+def _january_purchase(paid):
+    january = date(2026, 1, 15)
+    return VATInvoice(
+        "supplier",
+        january,
+        january,
+        paid,
+        -10_000_000,
+        -2_000_000,
+        EVIDENCE,
+        VATPurchaseTerms(january, january, january, EVIDENCE),
+    )
+
+
+def test_late_vat_repayment_and_restoration_follow_return_periods():
+    invoice = _january_purchase(date(2026, 12, 3))
+    returns = (
+        TaxRemittance(date(2026, 3, 31), date(2026, 4, 28), EVIDENCE),
+        TaxRemittance(
+            date(2026, 9, 30), date(2026, 11, 6), EVIDENCE, filed_on=date(2026, 11, 6)
+        ),
+        TaxRemittance(date(2026, 12, 31), date(2027, 1, 28), EVIDENCE),
+    )
+    result = calculate_tax(_vat_purchase(invoice, returns))
+    assert [
+        (
+            row.period_end.month,
+            row.recoverable_vat_minor,
+            row.vat_clawback_minor,
+            row.vat_restored_minor,
+            row.balance_minor,
+        )
+        for row in result.vat_returns
+    ] == [
+        (3, 2_000_000, 0, 0, -2_000_000),
+        (9, -2_000_000, 2_000_000, 0, 2_000_000),
+        (12, 2_000_000, 0, 2_000_000, -2_000_000),
+    ]
+    assert all(row.output_vat_minor == 0 for row in result.vat_returns)
+    assert result.vat_returns[1].due_on == date(2026, 11, 7)
+    postings = result.combine_cash(
+        (CashPosting("supplier", ACCOUNT, invoice.cash_on, invoice.net_minor),)
+    )
+    assert [(p.on, p.amount_minor) for p in postings] == [
+        (date(2026, 4, 28), 2_000_000),
+        (date(2026, 11, 6), -2_000_000),
+        (date(2026, 12, 3), -10_000_000),
+        (date(2026, 12, 3), -2_000_000),
+        (date(2027, 1, 28), 2_000_000),
+    ]
+    for remittance in (
+        replace(returns[1], filed_on=None),
+        replace(returns[1], filed_on=invoice.cash_on),
+    ):
+        with pytest.raises(ValueError, match="prior clawback filing"):
+            calculate_tax(_vat_purchase(invoice, (returns[0], remittance, returns[2])))
+
+
+@pytest.mark.parametrize("day", [14, 15])
+def test_purchase_paid_on_or_before_six_month_boundary(day):
+    invoice = _january_purchase(date(2026, 7, day))
+    returns = (TaxRemittance(date(2026, 3, 31), date(2026, 4, 28), EVIDENCE),)
+    (row,) = calculate_tax(_vat_purchase(invoice, returns)).vat_returns
+    assert row.recoverable_vat_minor == 2_000_000
+    assert row.vat_clawback_minor == 0
+
+
+def test_purchase_paid_after_boundary_in_same_return_fails_closed():
+    invoice = _january_purchase(date(2026, 7, 16))
+    with pytest.raises(ValueError, match="prior clawback filing"):
+        calculate_tax(_vat_purchase(invoice, ()))
+    with pytest.raises(ValueError, match="requires evidenced"):
+        replace(invoice, purchase_terms=None)
+
+
+@pytest.mark.parametrize(
+    ("invoiced_on", "payable_on", "point", "repayment"),
+    [
+        (date(2026, 1, 29), date(2026, 1, 15), date(2026, 1, 29), date(2026, 7, 29)),
+        (date(2026, 1, 30), date(2026, 1, 15), date(2026, 1, 15), date(2026, 7, 15)),
+        (date(2026, 1, 30), date(2026, 2, 4), date(2026, 1, 15), date(2026, 8, 4)),
+        (date(2026, 1, 15), date(2026, 8, 31), date(2026, 1, 15), date(2027, 2, 28)),
+    ],
+)
+def test_clawback_relevant_date_uses_purchase_terms(
+    invoiced_on, payable_on, point, repayment
+):
+    terms = VATPurchaseTerms(date(2026, 1, 15), invoiced_on, payable_on, EVIDENCE)
+    assert terms.tax_point == point
+    assert terms.repayment_on == repayment
+    # A date supported as invoice evidence must not replace the actual tax point.
+    if invoiced_on != point:
+        invoice = _january_purchase(date(2026, 3, 1))
+        with pytest.raises(ValueError, match="must match the terms"):
+            replace(
+                invoice,
+                tax_point=invoiced_on,
+                evidenced_on=invoiced_on,
+                purchase_terms=terms,
+            )
+
+
+def test_instalments_include_exactly_twenty_million():
+    due = (date(2026, 10, 14), date(2027, 1, 14), date(2027, 4, 14), date(2027, 7, 14))
+    plan = TaxInstalmentPlan(EVIDENCE, due)
+    row = replace(
+        period(START, END, 2_000_000_000),
+        actual_instalments=plan,
+        unlevered_instalments=plan,
+    )
+    result = calculate_tax(case(row))
+    assert result.actual[0].liability_minor == 500_000_000
+    assert [(p.on, p.amount_minor) for p in result.postings] == [
+        (day, -125_000_000) for day in due
+    ]
+
+
+def test_known_first_large_year_uses_ordinary_due_date():
+    first = period(date(2025, 4, 1), date(2026, 3, 31), 0)
+    second = period(START, END, 200_000_000, paid=PAID)
+    result = calculate_tax(
+        case(first, second, opening=TaxOpening(date(2025, 3, 31), EVIDENCE))
+    )
+    for row in (result.actual[-1], result.unlevered[-1]):
+        assert row.due_on == date(2028, 1, 1)
+        assert row.liability_minor == 50_000_000
+    assert [(p.on, p.amount_minor) for p in result.postings] == [(PAID, -50_000_000)]
+
+
+def test_first_large_qualification_is_separate_by_basis():
+    first_due = (
+        date(2025, 10, 14),
+        date(2026, 1, 14),
+        date(2026, 4, 14),
+        date(2026, 7, 14),
+    )
+    first = replace(
+        period(date(2025, 4, 1), date(2026, 3, 31), 200_000_000, 100_000_000),
+        actual_paid_on=date(2026, 12, 30),
+        unlevered_instalments=TaxInstalmentPlan(EVIDENCE, first_due),
+    )
+    second_due = (
+        date(2026, 10, 14),
+        date(2027, 1, 14),
+        date(2027, 4, 14),
+        date(2027, 7, 14),
+    )
+    second = replace(
+        period(START, END, 200_000_000),
+        actual_paid_on=PAID,
+        unlevered_instalments=TaxInstalmentPlan(EVIDENCE, second_due),
+    )
+    result = calculate_tax(
+        case(first, second, opening=TaxOpening(date(2025, 3, 31), EVIDENCE))
+    )
+    assert result.actual[-1].due_on == date(2028, 1, 1)
+    assert tuple(item.due_on for item in result.unlevered[-1].settlements) == second_due

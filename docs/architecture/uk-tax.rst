@@ -61,17 +61,22 @@ Rules and evidence
   for month ends is the first day of the tenth following month. Provide
   a projected bank date after close and on or before that date for each
   positive charge. For a confirmed large-company full-year regime with
-  profits above £1.5m and below £20m, supply a separate
+  profits above £1.5m and up to £20m, supply a separate
   ``TaxInstalmentPlan`` on each applicable basis. The evidence must cover
-  prior-period status and exceptions. Output provides all four nominal
+  prior-period status and exceptions. The model supports the ordinary
+  single payment for profits above £1.5m and up to £10m when the same
+  basis has a preceding covered full year at or below £1.5m. Unknown
+  prior-year facts do not establish that exception. Output for recognised
+  instalment cases provides all four nominal
   deadlines and associated cash postings in ``settlements``. The legacy
   ``payment`` field holds the single ordinary payment where applicable.
   Round cumulative quarters to pence and take the difference between them.
   This is a fixed liability projection. See `TMA 1970 s59D`_,
-  `HMRC payment dates`_ and `HMRC instalments`_.
+  `HMRC payment dates`_, `SI 1998/3175`_, `HMRC first large year`_
+  and `HMRC instalments`_.
 
 The profile excludes associated companies, most group cases, very large
-companies, first-large exceptions requiring separate classification, short
+companies, first-large exceptions with unavailable prior-year facts, short
 periods, revised instalment estimates, special regimes and bank holiday
 adjustments. It also excludes capital gains analysis, AIA, first-year
 allowances, full expensing, small-pool claims, cessation, loss transfers,
@@ -97,9 +102,30 @@ reverse charge, groups and advance cash before the supplied tax point fall
 outside the profile. The caller determines the legal tax point and recovery
 eligibility. See `VATA s2`_, `VATA s6`_, `VATA s25`_ and `HMRC VAT deadlines`_.
 
+A purchase also requires ``VATPurchaseTerms`` with physical supply,
+VAT invoice issue and contractual payment due dates. The evidence must
+cover a single, undisputed supply and a single full settlement. The
+ordinary section 6 rule uses a qualifying invoice within 14 days of
+supply, otherwise the basic supply date. The input VAT repayment date
+is six calendar months after the later of that statutory supply date
+and the date the consideration became payable. Payment by that date
+preserves the ordinary initial credit. If unpaid at that date, the model
+reduces allowable input tax in that return and restores it in the supplier
+payment return, given evidence of filing and cash settlement of the
+clawback return before paying the supplier. Provide each HMRC settlement
+date separately. The calculation rejects incomplete return windows,
+same-quarter repayment and restoration, adjustments with a zero-balance
+clawback return, special tax-point rules, and unresolved cases. Partial
+payment, disputes, insolvency and non-cash settlements remain outside the
+profile. See `VATA s26A`_, `VAT regulations 172F–172I`_,
+`HMRC Notice 700/18 section 4`_ and `HMRC VAT supply date`_.
+
 For withholding supply a complete ``UKWithholding`` inventory of gross
 GBP yearly UK-source interest paid during the supported dates from
-6 April 2025 to 31 March 2027. Each item identifies the original cash
+6 April 2025 to 31 March 2027 inclusive. Interest inputs enforce the
+same dates before exposing a withholding amount. A qualifying payment
+within the window may have its CT61 deadline after the window. Each item
+identifies the original cash
 posting and evidenced treatment. Deduct the 20% savings basic rate in
 exact pence where the duty applies. The UK corporate exception requires
 a documented beneficial owner, reasonable belief and absence of a
@@ -157,7 +183,10 @@ In the independent large-company example a confirmed accounting period
 from 1 April 2026 to 31 March 2027 has £3.5m taxable profit and £875,000
 liability. Four £218,750 instalments fall due on 14 October 2026 and
 14 January, 14 April and 14 July 2027. If paid on those dates, £437,500
-has been paid at close. The independent CIR case applies £2.4m capacity
+has been paid at close. At exactly £20m of profits, the corresponding
+liability is £5m in four £1.25m instalments. A known first large year
+with £2m taxable after a full prior year at £0 has a £500,000 single
+payment due 1 January 2028 for the same accounting period. The independent CIR case applies £2.4m capacity
 to £3m eligible debit and carries £600,000 restricted. In the next year,
 £900,000 debit plus £300,000 independently evidenced reactivation gives
 £1.2m deductible and £300,000 restricted at close.
@@ -170,7 +199,13 @@ by 14 January 2027. Opening cash £20,000, net sale £10,000, net purchase
 £3,000 and gross interest £1,000 reconcile to £26,000 after all settlements.
 The evidenced corporate exception preserves final cash. Omitting the sale
 and assuming the £600 VAT refund on 20 November leaves £16,000.
-Run the regression with ``uv run --locked pytest -q tests/test_uk_tax.py``.
+A further VAT fixture uses a £100,000 purchase with £20,000 input VAT
+and supply, invoice and contractual due date of 15 January 2026.
+It credits £20,000 in Q1. Payment after 15 July triggers a £20,000 Q3
+clawback. With the Q3 return filed and paid on 6 November, full supplier
+settlement on 3 December restores £20,000 in Q4. VAT routing remains
+in the allowable input column throughout. Run the regressions with
+``uv run --locked pytest -q tests/test_uk_tax.py``.
 
 Specialist review
 -----------------
@@ -216,3 +251,10 @@ fixtures supply analyst workbook evidence.
 .. _ITA collection: https://www.legislation.gov.uk/ukpga/2007/3/part/15/chapter/15
 .. _FA 2025 savings rate: https://www.legislation.gov.uk/ukpga/2025/8/part/1/enacted/data.xht
 .. _FA 2026 savings rate: https://www.legislation.gov.uk/ukpga/2026/11/section/3
+
+.. _SI 1998/3175: https://www.legislation.gov.uk/uksi/1998/3175/body
+.. _HMRC first large year: https://www.gov.uk/hmrc-internal-manuals/company-taxation-manual/ctm92530
+.. _VATA s26A: https://www.legislation.gov.uk/ukpga/1994/23/section/26A
+.. _VAT regulations 172F–172I: https://www.legislation.gov.uk/uksi/1995/2518/part/19B
+.. _HMRC Notice 700/18 section 4: https://www.gov.uk/guidance/relief-from-vat-on-bad-debts-notice-70018#repayment-of-input-tax-when-supplies-are-not-paid-for-clawback
+.. _HMRC VAT supply date: https://www.gov.uk/hmrc-internal-manuals/vat-bad-debt-relief/vbdr5300
