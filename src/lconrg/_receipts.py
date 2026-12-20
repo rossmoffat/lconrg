@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from fractions import Fraction
 from math import fsum, isclose
 from typing import cast
 
@@ -66,13 +67,73 @@ def _cash_product(volume: float, price: float, year: int) -> float:
     return cash
 
 
-def _capacity(stream: Mapping, source: str) -> _ReceiptStream:
-    _object(
-        stream, "capacity stream", {"kind", "source", "billed_kw", "price_per_kw_year"}
+def _capacity_profile(value: object, years: set[int], label: str) -> dict[int, float]:
+    if not isinstance(value, Mapping):
+        return dict.fromkeys(years, _finite(cast(float, value), label))
+    amounts = _schedule(value, label)
+    if amounts.keys() != years:
+        missing = sorted(years - amounts.keys())
+        extra = sorted(amounts.keys() - years)
+        raise ValueError(
+            f"{label} must cover the paid_year_fraction years "
+            f"(missing: {missing}, extra: {extra})."
+        )
+    return amounts
+
+
+def _calculated_billed_kw(stream: Mapping, plant_mw: float | None) -> dict[int, float]:
+    paid = _schedule(stream.get("paid_year_fraction"), "paid_year_fraction")
+    years = set(paid)
+    capacity = stream.get("contracted_mw")
+    if isinstance(capacity, str) and capacity == "plant":
+        if plant_mw is None:
+            raise ValueError("contracted_mw='plant' requires a plant case.")
+        capacity = plant_mw
+    contracted = _capacity_profile(capacity, years, "contracted_mw")
+    eligibility = _capacity_profile(
+        stream.get("eligibility_factor"), years, "eligibility_factor"
     )
-    volume = _schedule(stream.get("billed_kw"), "Billed capacity kW")
-    if min(volume.values()) < 0:
-        raise ValueError("Billed capacity kW must be nonnegative.")
+    billed = {}
+    for year, fraction in paid.items():
+        mw, eligible = contracted[year], eligibility[year]
+        if mw < 0:
+            raise ValueError(f"contracted_mw must be nonnegative in {year}.")
+        if not 0 <= eligible <= 1:
+            raise ValueError(f"eligibility_factor must be between 0 and 1 in {year}.")
+        if not 0 <= fraction <= 1:
+            raise ValueError(f"paid_year_fraction must be between 0 and 1 in {year}.")
+        # Round the combined product once, even if a partial product is subnormal.
+        try:
+            kw = float(Fraction(mw) * 1_000 * Fraction(eligible) * Fraction(fraction))
+        except OverflowError as exc:
+            raise ValueError(f"Billed capacity kW in {year} must be finite.") from exc
+        if kw == 0 and mw > 0 and eligible > 0 and fraction > 0:
+            raise ValueError(
+                f"Billed capacity kW in {year} is outside the supported numeric range."
+            )
+        billed[year] = kw
+    return billed
+
+
+def _capacity(stream: Mapping, source: str, plant_mw: float | None) -> _ReceiptStream:
+    calculated_fields = {"contracted_mw", "eligibility_factor", "paid_year_fraction"}
+    _object(
+        stream,
+        "capacity stream",
+        calculated_fields | {"kind", "source", "billed_kw", "price_per_kw_year"},
+    )
+    if "billed_kw" in stream:
+        if calculated_fields & stream.keys():
+            raise ValueError("Choose either billed_kw or calculated capacity inputs.")
+        volume = _schedule(stream["billed_kw"], "Billed capacity kW")
+        if min(volume.values()) < 0:
+            raise ValueError("Billed capacity kW must be nonnegative.")
+    else:
+        if missing_fields := calculated_fields - stream.keys():
+            raise ValueError(
+                f"Calculated capacity requires {', '.join(sorted(missing_fields))}."
+            )
+        volume = _calculated_billed_kw(stream, plant_mw)
     prices = (
         _annual_prices(stream["price_per_kw_year"], set(volume), partial=True)
         if "price_per_kw_year" in stream
@@ -89,13 +150,15 @@ def _capacity(stream: Mapping, source: str) -> _ReceiptStream:
     return _ReceiptStream("capacity", source, cash, volume, missing)
 
 
-def _stream(raw: object, generation: pd.Series | None) -> _ReceiptStream:
+def _stream(
+    raw: object, generation: pd.Series | None, plant_mw: float | None
+) -> _ReceiptStream:
     stream = _object(raw, "receipt stream")
     kind, source = stream.get("kind"), stream.get("source")
     if not isinstance(source, str) or not source.strip():
         raise ValueError("A receipt stream requires a nonblank source.")
     if kind == "capacity":
-        return _capacity(stream, source)
+        return _capacity(stream, source, plant_mw)
     if kind == "energy" and "achieved_price_per_mwh" in stream:
         _object(stream, "energy stream", {"kind", "source", "achieved_price_per_mwh"})
         if generation is None:
@@ -122,6 +185,8 @@ def _streams(
     project: DCFProject,
     price_base_year: int | None,
     generation: pd.Series | None,
+    *,
+    plant_mw: float | None,
 ) -> dict[str, _ReceiptStream]:
     block = _object(
         raw,
@@ -151,7 +216,7 @@ def _streams(
         ):
             raise ValueError(f"Invalid receipt stream identifier: {key!r}.")
         try:
-            streams[key] = _stream(raw_stream, generation)
+            streams[key] = _stream(raw_stream, generation, plant_mw)
         except ValueError as exc:
             raise ValueError(f"Stream {key!r}: {exc}") from exc
     if sum(stream.kind == "energy" for stream in streams.values()) > 1:

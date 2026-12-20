@@ -97,30 +97,47 @@ nonblank ``source``.
   operating year. Use one energy stream, so the model applies net output once.
 * An ``ancillary`` or ``other`` stream takes signed annual ``cash``. Use
   payment years, including when they differ from the accrual years.
-* A ``capacity`` stream takes an explicit ``billed_kw`` schedule after
-  eligibility and contract proration, and an optional scalar or annual
-  ``price_per_kw_year`` in project currency. Provide billed kW for every
-  year in the requested term, using zero for an unpaid year. Generation
-  does not affect billed kW. Use an explicit zero price for no forecast
-  receipt in a billed year. An omitted forecast in the replacement window
-  leaves base NPV unavailable while allowing the quote. Supply a forecast
-  for billed years outside that window and for all other contracts.
+* A ``capacity`` stream uses one of two quantity forms. Supply an annual
+  ``billed_kw`` schedule after eligibility and proration, or provide all of
+  ``contracted_mw``, ``eligibility_factor`` and ``paid_year_fraction``.
+  The calculated form multiplies contracted MW by 1,000, eligibility
+  and the paid fraction for each year. The ``paid_year_fraction``
+  schedule declares the contract's forecast years, including any zero
+  years. Both fractions must be between zero and one. Contracted MW
+  must be nonnegative. Contracted MW and eligibility can each be a
+  scalar or a schedule covering exactly those years. Use
+  ``"contracted_mw": "plant"`` to explicitly contract the plant's nameplate
+  MW. Billed capacity remains independent of generation.
+* Both forms accept an optional scalar or annual ``price_per_kw_year``
+  in project currency. Supply quantities for every year in the requested
+  term, using zero for an unpaid year. Use an explicit zero price for no
+  forecast receipt in a billed year. An omitted forecast in the replacement
+  window leaves base NPV unavailable while allowing the quote. Supply a
+  forecast for positive billed quantities outside that window and for
+  all other contracts.
+
+The JSON and Python receipt audit report each capacity stream's effective
+``billed_kw`` over its whole schedule, including unpaid years. The quote's
+``billed_kw`` covers only the selected term. For example, 100 contracted MW
+at 80% eligibility paid for half a year contributes 40,000 billed kW
+equivalent for that year.
 
 For a legacy case, reconcile the proposed separate receipts to the old total
 in each payment year before removing ``dcf.revenue``. The manifest rejects
 combining the total with named streams. A capacity quote needs the named
 capacity quantities and receipts. This example quotes a flat rate on the
 project cash-flow basis. The standalone Python capacity solver also supports
-indexed rates. Indexed named quotes, calculated eligibility and proration,
-and capture of the measure request in a replay are outside this example's scope.
+indexed rates. Named indexed quotes and capture of the measure request
+in replay remain part of #232.
 
 Arithmetic check
 ~~~~~~~~~~~~~~~~
 
 The CCGT produces 3,348,072 net MWh each operating year from 700 MW,
 8,760 hours, 91% availability and 60% load. At £85/MWh, energy receipts
-are £284,586,120. The 630,000 billed kW earn £15,750,000 at £25 per
-kW-year, for £300,336,120 total annual receipts. Fuel, carbon and O&M
+are £284,586,120. The sample contracts the plant's 700 MW at 90%
+eligibility and a full paid year. The resulting 630,000 billed kW earn
+£15,750,000 at £25 per kW-year, for £300,336,120 total annual receipts. Fuel, carbon and O&M
 cost £241,342,932 a year. Discount the annual net operating cash and
 the dated capex, maintenance and decommissioning payments at 8% real
 to 2029. The base NPV is £122,518,603.98 in real 2026 GBP. Replacing

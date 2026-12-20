@@ -652,6 +652,7 @@ def _named_receipts(
         project,
         shared.dcf_real_price_base_year if shared else None,
         generation,
+        plant_mw=entry.case.plant.capacity_mw if isinstance(entry.case, Case) else None,
     )
 
 

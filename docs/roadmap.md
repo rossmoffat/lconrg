@@ -88,5 +88,7 @@ short and long local days, UTC observations and delayed monthly cash.
 
 The [named capacity walkthrough](cli-and-json.rst#named-capacity-measures)
 for [#232](https://github.com/rossmoffat/lconrg/issues/232) values named annual
-receipts and quotes a flat replacement against explicit billed kW. The
-worked CCGT and synthetic shortfall have separate arithmetic controls.
+receipts and quotes a flat replacement against explicit billed kW or
+capacity calculated from contracted MW, eligibility and the paid-year
+fraction. The worked CCGT and synthetic shortfall have separate arithmetic
+controls.

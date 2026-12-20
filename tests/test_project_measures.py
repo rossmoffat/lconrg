@@ -63,6 +63,9 @@ def test_real_ccgt_shared_ledger_and_quote(start, term, weight, rate):
     )
     assert result.receipts["market"]["cash"]["2030"] == 284586120
     assert result.receipts["capacity-contract"]["cash"]["2030"] == 15750000
+    assert result.receipts["capacity-contract"]["billed_kw"] == dict.fromkeys(
+        map(str, YEARS), 630_000
+    )
     assert ledger.loc[2030:2054, "revenue"].tolist() == [300336120] * 25
     assert ledger.loc[2030, "discount_factor"] == pytest.approx(1 / 1.08)
     assert result.quote.discounted_kw_years == pytest.approx(weight, abs=1e-6, rel=0)
@@ -88,6 +91,7 @@ def test_control_and_missing_forecast(tmp_path):
             capex={"2029": 9218000},
             operating_costs=dict.fromkeys(YEARS, 300336120),
         )
+        case["annual_receipts"]["streams"]["capacity-contract"]["contracted_mw"] = 700
         case["annual_receipts"]["streams"]["market"] = {
             "kind": "energy",
             "source": "Synthetic control receipts",
@@ -216,7 +220,7 @@ def test_cli_and_loaded_entries_match_and_legacy_replay_still_works(tmp_path):
         ),
         (
             lambda case: case["annual_receipts"]["streams"]["capacity-contract"].update(
-                billed_kw={"2030": -1}
+                contracted_mw=-1
             ),
             "nonnegative",
         ),
@@ -352,4 +356,172 @@ def test_reject_unrepresentable_replacement(cash, billed_kw, assumed, capex, err
     assert (
         calculate_measure(entries, measure="project-npv").npv
         == result.quote.repriced_npv
+    )
+
+
+@pytest.fixture
+def contracted_control(tmp_path):
+    def minimal_case(case):
+        del case["plant"], case["shared_annual_costs"], case["scenario"]
+        case["dcf"].update(
+            base_year=2030,
+            discount_rate=0.1,
+            discount_rate_basis="nominal",
+            cash_flow_basis="nominal",
+            capex={"2030": 90_000},
+        )
+        block = case["annual_receipts"]
+        del block["price_base_year"]
+        block.update(
+            cash_flow_basis="nominal",
+            streams={
+                "target": {
+                    "kind": "capacity",
+                    "source": "Synthetic contract",
+                    "contracted_mw": {"2031": 100, "2032": 80, "2033": 60},
+                    "eligibility_factor": {"2031": 0.8, "2032": 0.9, "2033": 0.7},
+                    "paid_year_fraction": {"2031": 0.5, "2032": 1, "2033": 0},
+                    "price_per_kw_year": {"2031": 40, "2032": 50},
+                },
+                "market": {
+                    "kind": "energy",
+                    "source": "Market sales",
+                    "cash": {"2031": 15_000, "2032": 20_000},
+                },
+                "income": {"kind": "other", "source": "Income", "cash": {"2032": 3000}},
+                "second": {
+                    "kind": "capacity",
+                    "source": "Second contract",
+                    "billed_kw": {"2031": 100},
+                    "price_per_kw_year": 15,
+                },
+            },
+        )
+
+    return load_portfolio(changed_sample(tmp_path, minimal_case))
+
+
+def test_contracted_control_matches_explicit_capacity_and_reprices(contracted_control):
+    entries = contracted_control
+    streams = entries["ccgt"].annual_receipts["streams"]
+    target = streams["target"]
+    first = quote(entries, start=2031, term=1, target="target")
+    full = quote(entries, start=2031, term=3, target="target")
+    assert first.npv == pytest.approx(529_225_000 / 121, rel=0, abs=1e-6)
+    assert first.base.annual_cashflows["revenue"].tolist() == [0, 1616500, 3623000, 0]
+    assert first.receipts["target"]["billed_kw"] == {
+        "2031": 40_000,
+        "2032": 72_000,
+        "2033": 0,
+    }
+    assert first.receipts["second"]["billed_kw"] == {"2031": 100}
+    assert first.quote.billed_kw == {2031: 40_000}
+    assert full.quote.billed_kw == {2031: 40_000, 2032: 72_000, 2033: 0}
+    assert first.quote.discounted_kw_years == pytest.approx(
+        400_000 / 11, rel=0, abs=1e-8
+    )
+    assert full.quote.discounted_kw_years == pytest.approx(
+        11_600_000 / 121, rel=0, abs=1e-8
+    )
+    assert first.quote.rate_per_kw_year == pytest.approx(-14129 / 176, rel=0, abs=1e-10)
+    assert full.quote.rate_per_kw_year == pytest.approx(271 / 464, rel=0, abs=1e-10)
+    assert first.quote.repriced_npv == pytest.approx(0, abs=1e-6)
+    assert full.quote.repriced_npv == pytest.approx(0, abs=1e-6)
+    assert calculate_measure(entries, measure="project-npv").receipts == first.receipts
+
+    target["price_per_kw_year"]["2032"] = 51
+    changed = quote(entries, start=2031, term=1, target="target")
+    assert changed.quote.rate_per_kw_year == pytest.approx(
+        first.quote.rate_per_kw_year - 18 / 11, rel=0, abs=1e-10
+    )
+    assert quote(
+        entries, start=2031, term=3, target="target"
+    ).quote.rate_per_kw_year == (full.quote.rate_per_kw_year)
+    target["price_per_kw_year"]["2032"] = 50
+    for field in ("contracted_mw", "eligibility_factor", "paid_year_fraction"):
+        del target[field]
+    target["billed_kw"] = first.receipts["target"]["billed_kw"]
+    assert (
+        quote(entries, start=2031, term=1, target="target").to_dict() == first.to_dict()
+    )
+    assert (
+        quote(entries, start=2031, term=3, target="target").to_dict() == full.to_dict()
+    )
+
+    target["price_per_kw_year"]["2031"] = first.quote.rate_per_kw_year
+    assert calculate_measure(entries, measure="project-npv").npv == pytest.approx(
+        0, abs=1e-6
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "diagnostic"),
+    [
+        ({"billed_kw": {"2031": 40000}}, "Choose either billed_kw or calculated"),
+        ({"contracted_mw": "plant"}, "requires a plant case"),
+        ({"contracted_mw": {"2031": 100}}, "contracted_mw must cover.*missing"),
+        ({"eligibility_factor": 1.01}, "eligibility_factor.*between 0 and 1"),
+        ({"eligibility_factor": {"2030": 1}}, "eligibility_factor must cover.*extra"),
+        (
+            {"paid_year_fraction": {"2031": -0.01}},
+            "paid_year_fraction.*between 0 and 1",
+        ),
+        ({"paid_year_fraction": {"2031": True}}, "paid_year_fraction.*finite number"),
+        ({"paid_year_fraction": {"2031": 1, "02031": 1}}, "duplicate year 2031"),
+        (
+            {"contracted_mw": 1e308, "eligibility_factor": 1},
+            "Billed capacity kW.*finite",
+        ),
+        (
+            {"contracted_mw": 5e-324, "eligibility_factor": 1e-10},
+            "supported numeric range",
+        ),
+    ],
+)
+def test_invalid_contracted_capacity(contracted_control, change, diagnostic):
+    target = contracted_control["ccgt"].annual_receipts["streams"]["target"]
+    target.update(change)
+    # Scalar profiles isolate the paid-year fraction validation.
+    if "paid_year_fraction" in change:
+        target.update(contracted_mw=100, eligibility_factor=0.8)
+    with pytest.raises(ValueError, match=diagnostic):
+        quote(contracted_control, start=2031, term=1, target="target")
+
+
+def test_missing_and_unpaid_years_require_explicit_treatment(contracted_control):
+    target = contracted_control["ccgt"].annual_receipts["streams"]["target"]
+    del target["eligibility_factor"]
+    with pytest.raises(
+        ValueError, match="Calculated capacity requires eligibility_factor"
+    ):
+        quote(contracted_control, start=2031, term=1, target="target")
+    target["eligibility_factor"] = 0.8
+    with pytest.raises(ValueError, match="every payment year"):
+        quote(contracted_control, start=2031, term=4, target="target")
+    with pytest.raises(ValueError, match="Discounted billed capacity must be positive"):
+        quote(contracted_control, start=2033, term=1, target="target")
+
+
+def test_explicit_billed_capacity_still_rejects_negative_kw(contracted_control):
+    streams = contracted_control["ccgt"].annual_receipts["streams"]
+    streams["target"] = {
+        "kind": "capacity",
+        "source": "Explicit quantity",
+        "billed_kw": {"2031": -1},
+    }
+    with pytest.raises(ValueError, match="Billed capacity kW must be nonnegative"):
+        quote(contracted_control, start=2031, term=1, target="target")
+
+
+def test_billed_capacity_scales_before_rounding(contracted_control):
+    target = contracted_control["ccgt"].annual_receipts["streams"]["target"]
+    target.update(
+        contracted_mw=1e300,
+        eligibility_factor=1e-160,
+        paid_year_fraction={"2031": 3e-167},
+        price_per_kw_year=40,
+    )
+    result = calculate_measure(contracted_control, measure="project-npv")
+    assert result.receipts["target"]["billed_kw"]["2031"] == pytest.approx(
+        3e-24, abs=0, rel=1e-15
     )
