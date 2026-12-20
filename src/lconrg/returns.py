@@ -22,7 +22,17 @@ _MAX_OBSERVATIONS = 1000
 class IRRResult:
     """Rates supported by the root calculation, with a diagnostic status.
 
-    Only a unique, numerically resolved root is exposed as a scalar rate.
+    Attributes
+    ----------
+    status : str
+        ``unique`` for one resolved rate, ``multiple`` for several resolved
+        rates, ``no_root`` when no rate solves zero NPV, or ``all_rates``
+        when all cash amounts are zero. ``indeterminate`` means the
+        calculation could not reliably resolve all roots.
+    roots : tuple of float
+        Resolved effective annual fractions above -1, in ascending order.
+        An indeterminate result may list some crossings, so even a single
+        entry does not establish uniqueness. Use ``rate`` for a unique IRR.
     """
 
     status: _IRRStatus
@@ -36,7 +46,33 @@ class IRRResult:
 
 @dataclass(frozen=True, slots=True)
 class ProjectReturns:
-    """Project NPV, IRR, first observed recoveries and optional unit margin."""
+    """Present value, IRR diagnostics and first cash recoveries.
+
+    Attributes
+    ----------
+    npv : float
+        Present value of all signed cash at the valuation year or date,
+        in the currency and price basis of the input.
+    irr : IRRResult
+        Effective annual rate diagnostics from the amount and timing of
+        the cash flows. The supplied hurdle is used for the NPV and
+        discounted payback calculations.
+    simple_payback : int, datetime.date or None
+        First supplied year or date when cumulative undiscounted cash
+        recovers to zero or above after an earlier deficit.
+    discounted_payback : int, datetime.date or None
+        First supplied year or date when cumulative cash, discounted to
+        the specified valuation, recovers after a deficit.
+    levelised_margin : float or None
+        NPV divided by discounted net MWh, in input currency per net MWh.
+        None when generation is omitted or has zero discounted volume.
+
+    Notes
+    -----
+    Both paybacks report observations without interpolation. None means
+    no prior deficit or no recovery within the supplied cash schedule.
+    A later deficit does not change the first reported recovery.
+    """
 
     npv: float
     irr: IRRResult
@@ -233,19 +269,38 @@ def calculate_returns(
 ) -> ProjectReturns:
     """Report project returns from signed net cash in one currency and price basis.
 
-    Integer years use periodic compounding. Dates use ACT/365F and give a
-    dated IRR. The valuation defaults to the first observation and may differ
-    from it. Discount rate and IRR are effective annual fractions above -1.
+    Use integer years for periodic compounding or exact dates for
+    ACT/365F, actual days divided by 365. Aggregate payments sharing a
+    year or date before passing the schedule. Gaps keep their elapsed
+    time and contribute no cash. Use one real price base with a real
+    hurdle, or payment-period money with a nominal hurdle.
 
-    Payback reports the first supplied year or date with a nonnegative
-    cumulative balance after a deficit, separately before and after discounting.
-    A later reversal does not change that first recovery. No deficit or no
-    recovery gives None. There is no within-period interpolation.
+    Parameters
+    ----------
+    cash_flows : mapping
+        Signed net cash by integer calendar year or ``datetime.date``.
+        Supply 1 to 1,000 observations using one timing convention.
+    discount_rate : float
+        Effective annual hurdle as a finite fraction greater than -1.
+    valuation : int, datetime.date or None, optional
+        Year or date to which cash and generation are discounted. Uses
+        the same timing convention as cash and defaults to the earliest
+        observation, regardless of input order.
+    net_generation : mapping or None, optional
+        Nonnegative net MWh at the cash observations. Missing entries
+        contribute zero. Defaults to None.
 
-    Optional nonnegative net generation in MWh uses the same observation dates
-    or years, with absent entries counted as zero. Levelised margin is NPV per
-    discounted net MWh, or None if output is absent or zero. All cash amounts
-    and the rate must already be on a consistent nominal or real price basis.
+    Returns
+    -------
+    ProjectReturns
+        NPV, diagnostic IRR, first simple and discounted paybacks, and
+        levelised margin when discounted output is positive.
+
+    Raises
+    ------
+    ValueError
+        If the input timing, amounts or rate are invalid, or the result
+        exceeds the supported numeric range.
     """
     if not cash_flows or len(cash_flows) > _MAX_OBSERVATIONS:
         raise ValueError(

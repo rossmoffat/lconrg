@@ -322,30 +322,31 @@ Project returns and payback
 .. autoclass:: lconrg.IRRResult
    :members: rate
 
+The return and sensitivity examples run on the published v2026.12.19.1
+Python package. To run them in an isolated Python session:
+
+.. code-block:: console
+
+   uv run --no-project --with 'lconrg-uk==2026.12.19.1' --python 3.12 python
+
 For annual DCF, pass ``result.annual_cashflows["net_cash"].to_dict()`` with the
 same valuation year and discount rate. For dated cash, pass a mapping from
 ``datetime.date`` to signed net cash. Aggregate same-day flows before calling.
 NPV discounts earlier cash forward and later cash back to the valuation.
-Unspecified observations contribute zero cash. Payback is the first observed
-recovery from a deficit, either undiscounted or discounted to the valuation.
-It can precede another deficit. The result gives the observed calendar year
-or date, with no fractional-period estimate or guarantee of lasting recovery.
+Use NPV to assess value in project currency at the chosen hurdle and use
+simple or discounted payback to assess when cumulative cash first recovers
+from a deficit. Review cash after that observation for later shortfalls.
 Discounted payback treats a balance within eight machine epsilons of the
-cumulative absolute discounted cash as zero. Levelised margin uses project NPV divided by discounted net MWh in the same
-timing and price basis. A zero or absent denominator gives ``None``.
+cumulative absolute discounted cash as zero.
 
-IRR solves zero NPV over effective rates above −100%. For a unique resolved
-root, ``irr.rate`` is the result in annual fractions. ``multiple`` reports the
-resolved rates in ascending order without choosing a rate. ``no_root`` means
-there is no IRR. ``all_rates`` means every cash flow is zero. ``indeterminate``
-covers unresolved stationary cases, unrepresentable rates and schedules
-with more than 32 cash sign changes (ignoring zeros). Any roots listed for
-that status are resolved crossings. ``irr.rate`` is ``None`` for these four
-statuses. The solver isolates crossings in log-rate space and flags
+Use the unique ``irr.rate``, when available, as the effective annual rate
+at which NPV reaches zero. Review :class:`lconrg.IRRResult` diagnostics
+along with NPV at the chosen hurdle when the result has multiple roots
+or a root is unavailable. The solver returns ``indeterminate`` for
+unresolved stationary cases, unrepresentable rates and schedules with
+more than 32 cash sign changes (ignoring zeros). It flags
 stationary residuals within ``1e-13`` of total absolute discounted cash.
-Reported float rates must also reprice within that relative residual. A
-grazing or near-double root can be indistinguishable from two close roots
-or no root. A schedule may contain at most 1,000 observations.
+Reported float rates must also reprice within that relative residual.
 
 For the independent annual reference, GBP −100, +60 and +60 in 2030–2032
 at 10% gives :math:`-100 + 60/1.1 + 60/1.1^2 = 500/121` GBP.
@@ -360,9 +361,60 @@ NPV at 10% is about 4.8945791575. Both recoveries occur at the receipt.
 The annual series −100, +230 and −132 factors to
 :math:`-100(g-1.1)(g-1.2)` after multiplying by :math:`g^2`.
 Its 10% and 20% IRRs are both returned. All-negative cash has no IRR
-or payback. Tests compare these values with absolute tolerance
-:math:`10^{-12}` in currency units, fractions or currency per MWh as
-applicable.
+or payback. The following checks use the hand calculations above as targets
+and include the first-recovery and diagnostic boundary cases.
+
+.. code-block:: python
+
+   from datetime import date
+   from math import isclose
+
+   from lconrg import calculate_returns
+
+   def close(actual, expected):
+       return isclose(actual, expected, rel_tol=0, abs_tol=1e-12)
+
+   annual = calculate_returns(
+       {2030: -100, 2031: 60, 2032: 60},
+       discount_rate=0.10,
+       net_generation={2031: 10, 2032: 10},
+   )
+   assert close(annual.npv, 500 / 121)
+   assert annual.irr.status == "unique" and annual.irr.rate is not None
+   assert close(annual.irr.rate, (3 + 69**0.5) / 10 - 1)
+   assert annual.simple_payback == annual.discounted_payback == 2032
+   assert close(annual.levelised_margin, 5 / 21)
+
+   start, end = date(2024, 1, 1), date(2025, 7, 1)
+   dated = calculate_returns({end: 121, start: -100}, discount_rate=0.10)
+   assert close(dated.npv, 121 / 1.1 ** (547 / 365) - 100)
+   assert close(dated.irr.rate, 1.21 ** (365 / 547) - 1)
+   assert dated.simple_payback == dated.discounted_payback == end
+
+   reversal = calculate_returns(
+       {2030: -100, 2031: 230, 2032: -132}, discount_rate=0.10
+   )
+   assert reversal.irr.status == "multiple" and reversal.irr.rate is None
+   assert len(reversal.irr.roots) == 2
+   assert all(
+       close(rate, expected)
+       for rate, expected in zip(reversal.irr.roots, (0.1, 0.2), strict=True)
+   )
+   assert reversal.simple_payback == reversal.discounted_payback == 2031
+   assert -100 + 230 - 132 < 0
+
+   # £105 recovers £100 in cash terms, but has PV below £100 at 10%.
+   recovery = calculate_returns({2030: -100, 2031: 105}, discount_rate=0.10)
+   assert recovery.simple_payback == 2031 and recovery.discounted_payback is None
+   assert recovery.levelised_margin is None
+
+   for flows, status in (
+       ((-100, -1, -2), "no_root"),
+       ((0, 0, 0), "all_rates"),
+       ((-100, 220, -121), "indeterminate"),  # A tangent at 10%.
+   ):
+       result = calculate_returns(dict(enumerate(flows, 2030)), discount_rate=0.10)
+       assert result.irr.status == status and result.irr.rate is None
 
 Portfolio calculations
 ----------------------
@@ -553,6 +605,9 @@ repricing.
 
 .. autoclass:: lconrg.DCFComparisonDecision
 
+DCF sensitivity and switching values
+------------------------------------
+
 .. autoclass:: lconrg.DCFSensitivityAxis
 
 .. autoclass:: lconrg.DCFSensitivityPoint
@@ -560,6 +615,15 @@ repricing.
 .. autofunction:: lconrg.calculate_dcf_sensitivity
 
 .. autofunction:: lconrg.calculate_dcf_switching_value
+
+Use a one-way sweep to see how NPV responds to a range of values for one
+cash schedule. Use a two-way sweep to test combinations of two schedules,
+such as revenue and operating costs. Use a switching value to find the
+zero-NPV threshold for one schedule within a chosen factor range.
+Choose that range using the sweep and the assumptions relevant to the
+decision. The threshold applies to a fixed hurdle and the existing
+annual schedules, so changing the hurdle or the baseline cash flows
+requires a fresh calculation.
 
 The following example uses nominal GBP and a 10% annual discount rate.
 Capex of £100 falls in the 2025 valuation year. Revenue of £132 and
@@ -570,9 +634,12 @@ The baseline yields £20. With revenue factors 0, 1 and 2, the one-way
 sweep gives −£100, £20 and £140. The two-way sweep with operating-cost
 factors 1 and 2 gives the paired NPVs (−£100, −£110), (£20, £10) and
 (£140, £130). The switching revenue factor at original costs is 5/6,
-which gives annual revenue of £110 and NPV of zero.
+so a revenue reduction of one sixth gives £110 of annual revenue and
+zero NPV.
 
 .. code-block:: python
+
+    from math import isclose
 
     from lconrg import (
         DCFProject,
@@ -583,6 +650,7 @@ which gives annual revenue of £110 and NPV of zero.
 
     project = DCFProject(
         currency="GBP", base_year=2025, discount_rate=0.10,
+        cash_flow_basis="nominal", discount_rate_basis="nominal",
         capex={2025: 100}, revenue={2026: 132},
         operating_costs={2026: 11}, residual_value={2027: 12.10},
     )
@@ -593,10 +661,25 @@ which gives annual revenue of £110 and NPV of zero.
     switch = calculate_dcf_switching_value(
         project, "revenue", lower_factor=0, upper_factor=2, npv_tolerance=1e-10,
     )
+    assert all(
+        isclose(point.npv, expected, rel_tol=0, abs_tol=1e-12)
+        for point, expected in zip(one_way, (-100, 20, 140), strict=True)
+    )
+    assert [point.factors for point in two_way] == [
+        (0, 1), (0, 2), (1, 1), (1, 2), (2, 1), (2, 2),
+    ]
+    assert all(
+        isclose(point.npv, expected, rel_tol=0, abs_tol=1e-12)
+        for point, expected in zip(two_way, (-100, -110, 20, 10, 140, 130), strict=True)
+    )
+    assert abs(switch.factors[0] - 5 / 6) <= 1e-11
+    assert abs(switch.npv) <= 1e-10
 
-The sweeps match the reference within £1e-12 and the switching calculation
-requires a residual within £1e-10 here. Switches are schedule multipliers.
-All other schedules, annual timing and the discount rate stay fixed.
+For example, the bounds 1 and 2 give positive NPVs of £20 and £140 in the
+revenue sweep. A switching request on that bracket raises ``ValueError``
+because zero lies outside it. An empty maintenance schedule leaves the
+NPV unchanged at both bounds and also raises ``ValueError``. The tolerance
+sets the acceptable residual in pounds for this example.
 
 Metered generation and monthly cash
 -----------------------------------
