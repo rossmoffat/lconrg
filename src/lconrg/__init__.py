@@ -57,7 +57,7 @@ from .portfolio import (
     load_portfolio,
 )
 from .project import ProjectCase, load_project
-from .replay import ReplayInputs, capture_replay, load_replay
+from .replay import MeasureRequest, ReplayInputs, capture_replay, load_replay
 from .reporting import (
     AnnualisedFixedCostBreakdown,
     FinanceDescription,
@@ -119,6 +119,7 @@ __all__ = [
     "load_json_without_duplicates",
     "parse_case",
     "Case",
+    "MeasureRequest",
     "ReplayInputs",
     "capture_replay",
     "load_replay",

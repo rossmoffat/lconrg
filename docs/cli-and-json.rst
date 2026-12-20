@@ -77,8 +77,8 @@ Use ``--case`` or ``case=`` when the manifest contains multiple members.
 exists. The start and positive term are required. The start year is inclusive.
 Use ``to_dict()`` to get the Python equivalent of CLI JSON. The JSON reports
 the unrounded quote and each input stream's forecast cash by payment year.
-Measure mode reports to the terminal. Use ``portfolio --dcf`` for existing
-DCF CSV and input replay workflows with a complete forecast.
+Use ``portfolio --dcf`` for the existing DCF CSV workflow.
+Measure mode also supports saving and replaying its complete request.
 
 Add ``annual_receipts`` to a portfolio member with a ``dcf`` section. Set
 ``schema_version`` to 1 and declare the project ``currency`` and
@@ -125,10 +125,74 @@ equivalent for that year.
 For a legacy case, reconcile the proposed separate receipts to the old total
 in each payment year before removing ``dcf.revenue``. The manifest rejects
 combining the total with named streams. A capacity quote needs the named
-capacity quantities and receipts. This example quotes a flat rate on the
-project cash-flow basis. The standalone Python capacity solver also supports
-indexed rates. Named indexed quotes and capture of the measure request
-in replay remain part of #232.
+capacity quantities and receipts.
+
+Choose a flat or indexed rate
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The default ``--quote-basis flat`` uses the project cash-flow basis for a
+constant rate. Use ``--quote-basis indexed`` or ``quote_basis="indexed"``
+to quote at the target stream's index reference. Add an ``indexation``
+object with a nonblank, printable ``name``, an integer ``reference_year`` from 1 to
+9999, and a ``multipliers`` schedule of finite, strictly positive factors
+for exactly the capacity forecast years. These are supplied factors per
+unit of the reference rate. They convert the quoted rate into each
+payment year's rate in the declared project cash basis. The index
+reference year describes the factor schedule. For real projects, the
+separate ``price_base_year`` still identifies the purchasing power of
+the modelled cash flows.
+
+Use ``indexed_price_per_kw_year`` for a forecast stated as one rate at the
+same index reference. Forecast cash then equals that rate times the
+year's multiplier times its billed kW. Alternatively, use
+``price_per_kw_year`` for forecast rates already in the project cash-flow
+basis. An indexed quote reports a forecast rate and signed difference
+only when the forecast explicitly uses the quoted index terms. A flat
+quote compares only with a constant forecast in the cash-flow basis.
+
+The solver excludes only the selected capacity stream inside the window.
+It divides the residual cost PV by discounted billed kW-years, also
+weighted by the index factors for an indexed quote. The output reports
+the quote basis, index reference and selected multipliers alongside
+the project currency and cash-flow basis. The solver puts unrounded
+replacement receipts back into the same annual ledger, including
+forecast receipts before and after the window.
+
+Capture and replay the measure
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: sh
+
+   lconrg portfolio samples/portfolio/named-capacity.json --measure capacity-break-even \
+     --target capacity-contract --start-year 2030 --term-years 15 \
+     --quote-basis indexed --replay-manifest capacity-replay.json --json
+   lconrg replay capacity-replay.json --json
+
+.. code-block:: python
+
+   from pathlib import Path
+   from lconrg import capture_replay, load_replay
+
+   inputs, document = capture_replay(
+       "samples/portfolio/named-capacity.json",
+       portfolio=True,
+       measure_request={
+           "measure": "capacity-break-even",
+           "target": "capacity-contract",
+           "start_year": 2030,
+           "term_years": 15,
+           "quote_basis": "indexed",
+       },
+   )
+   with Path("capacity-python-replay.json").open("x", encoding="utf-8") as output:
+       output.write(document)
+   assert load_replay("capacity-python-replay.json").measure.to_dict() == inputs.measure.to_dict()
+
+The snapshot records the resolved case, target, term, quantities, index,
+source files and result. Replay verifies these inputs and reproduces the
+annual cash lines and quote on the recorded runtime from the embedded source
+files. The same workflow captures project NPV and flat quotes. Measure
+capture and replay use terminal output and reject the legacy CSV options.
 
 Arithmetic check
 ~~~~~~~~~~~~~~~~
@@ -137,13 +201,20 @@ The CCGT produces 3,348,072 net MWh each operating year from 700 MW,
 8,760 hours, 91% availability and 60% load. At £85/MWh, energy receipts
 are £284,586,120. The sample contracts the plant's 700 MW at 90%
 eligibility and a full paid year. The resulting 630,000 billed kW earn
-£15,750,000 at £25 per kW-year, for £300,336,120 total annual receipts. Fuel, carbon and O&M
-cost £241,342,932 a year. Discount the annual net operating cash and
+£15,750,000 at £25 per kW-year, for £300,336,120 total annual receipts.
+Fuel, carbon and O&M cost £241,342,932 a year. Discount the annual net operating cash and
 the dated capex, maintenance and decommissioning payments at 8% real
 to 2029. The base NPV is £122,518,603.98 in real 2026 GBP. Replacing
 the 2030–2044 capacity receipts gives £2.27969405 per billed kW-year.
 Replacing 2030–2054 gives £6.78191551. The shorter term keeps the £25
 forecast for 2045–2054.
+
+For the indexed run the sample supplies 1.00 in 2030, increasing by
+0.01 per year to 1.24 in 2054. In 2030–2044, the indexed weight is
+5,694,151.256077 discounted billed kW-years and the required rate is
+£2.15891444 per billed kW-year at the 2030 index reference. The
+2030–2054 rate is £6.26647410. Both apply the multipliers to produce
+real 2026 GBP payments.
 
 The separate synthetic control sets annual operating costs equal to the
 £300,336,120 forecast receipts and adds £9,218,000 of 2029 capex. Its
