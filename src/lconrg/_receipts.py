@@ -59,13 +59,18 @@ def _schedule(value: object, label: str) -> dict[int, float]:
 
 
 def _annual_prices(
-    value: object, years: set[int], *, partial: bool
+    value: object, years: set[int], label: str, *, partial: bool
 ) -> dict[int, float]:
     if not isinstance(value, Mapping):
-        return dict.fromkeys(years, _finite(cast(float, value), "Receipt price"))
-    prices = _schedule(value, "Receipt price")
-    if prices.keys() - years or (not partial and years - prices.keys()):
-        raise ValueError("Receipt prices must match the supported payment years.")
+        return dict.fromkeys(years, _finite(cast(float, value), label))
+    prices = _schedule(value, label) if value or partial else {}
+    missing = sorted(years - prices.keys()) if not partial else []
+    extra = sorted(prices.keys() - years)
+    if missing or extra:
+        raise ValueError(
+            f"{label} must match the supported payment years "
+            f"(missing: {missing}, extra: {extra})."
+        )
     return prices
 
 
@@ -186,7 +191,9 @@ def _capacity_index(raw: object, years: set[int]) -> _CapacityIndex:
     multipliers = _schedule(index.get("multipliers"), "Index multipliers")
     if multipliers.keys() != years:
         raise ValueError(
-            "Index multipliers must cover exactly the capacity forecast years."
+            "Index multipliers must cover exactly the capacity forecast years "
+            f"(missing: {sorted(years - multipliers.keys())}, "
+            f"extra: {sorted(multipliers.keys() - years)})."
         )
     if min(multipliers.values()) <= 0:
         raise ValueError("Index multipliers must be positive.")
@@ -210,7 +217,7 @@ def _capacity_prices(
         }, price
     if "price_per_kw_year" in stream:
         return _annual_prices(
-            stream["price_per_kw_year"], set(volume), partial=True
+            stream["price_per_kw_year"], set(volume), "price_per_kw_year", partial=True
         ), None
     return {}, None
 
@@ -231,7 +238,10 @@ def _stream(
                 "Achieved energy prices require shared annual plant costs."
             )
         prices = _annual_prices(
-            stream["achieved_price_per_mwh"], set(generation.index), partial=False
+            stream["achieved_price_per_mwh"],
+            set(generation.index),
+            "achieved_price_per_mwh",
+            partial=False,
         )
         cash = {
             year: _cash_product(generation[year], price, year)
@@ -310,9 +320,13 @@ def _total_receipts(
 ) -> dict[int, float]:
     cash: dict[int, list[float]] = {}
     for key, stream in streams.items():
-        if stream.missing_price_years - (window if key == target else frozenset()):
+        missing = stream.missing_price_years - (
+            window if key == target else frozenset()
+        )
+        if missing:
             raise ValueError(
-                f"Forecast prices are missing for retained stream {key!r}."
+                f"Forecast prices are missing for retained stream {key!r}. "
+                f"price_per_kw_year missing years: {sorted(missing)}."
             )
         for year, amount in stream.cash.items():
             if key != target or year not in window:

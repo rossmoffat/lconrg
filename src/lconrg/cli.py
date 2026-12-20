@@ -30,6 +30,7 @@ from .comparison import ComparisonDecision, compare_results
 from .dated import ONS_CPI_URL, ons_cpi_snapshot
 from .measures import ProjectMeasure, calculate_measure
 from .portfolio import PortfolioEntry, PortfolioResult, calculate_portfolio
+from .refresh import compare_measures
 from .replay import MeasureRequest, capture_replay, load_replay
 from .reporting import FinanceDescription, describe_finance
 from .scenario import (
@@ -602,6 +603,16 @@ def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -
     type=click.Path(dir_okay=False, path_type=Path),
     help="Calculate project DCFs and save their ledgers to a new CSV.",
 )
+@click.option(
+    "--overrides",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Compare annual project NPV after applying sparse JSON overrides.",
+)
+@click.option(
+    "--compare",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Compare annual project NPV with a second portfolio manifest.",
+)
 @click.option("--measure", type=click.Choice(["project-npv", "capacity-break-even"]))
 @click.option("--case", "case_name", help="Select one member for a project measure.")
 @click.option("--target", help="Capacity stream ID.")
@@ -624,8 +635,32 @@ def portfolio(
     start_year: int | None,
     term_years: int | None,
     quote_basis: str | None,
+    overrides: Path | None,
+    compare: Path | None,
 ) -> None:
     """Calculate every named case in a JSON MANIFEST in declaration order."""
+    if overrides is not None or compare is not None:
+        if (
+            any(
+                value is not None
+                for value in (
+                    csv_path,
+                    audit_path,
+                    replay_manifest,
+                    dcf_path,
+                    target,
+                    start_year,
+                    term_years,
+                    quote_basis,
+                )
+            )
+            or include_dcf
+        ):
+            raise click.ClickException(
+                "Comparison cannot be combined with capacity, DCF, CSV or replay."
+            )
+        _refresh_report(manifest, overrides, compare, measure, case_name, as_json)
+        return
     if measure is not None:
         if any((csv_path, audit_path, include_dcf, dcf_path)):
             raise click.ClickException(
@@ -675,6 +710,39 @@ def portfolio(
         include_dcf=include_dcf,
         dcf_path=dcf_path,
     )
+
+
+def _refresh_report(
+    manifest: Path,
+    overrides: Path | None,
+    compare: Path | None,
+    measure: str | None,
+    case: str | None,
+    as_json: bool,
+) -> None:
+    try:
+        report = compare_measures(
+            manifest,
+            overrides=overrides,
+            compare=compare,
+            measures=(measure or "project-npv",),
+            case=case,
+        )
+        if as_json:
+            click.echo(json.dumps(report, indent=2, allow_nan=False))
+            return
+        for side in ("base", "alternative"):
+            result = report[side]
+            click.echo(
+                f"{side.capitalize()} NPV: {result['currency']} {result['npv']:,.2f}"
+            )
+        decision = report["measures"]["project-npv"]
+        if decision["comparable"]:
+            click.echo(f"NPV change: {decision['unit']} {decision['delta']:,.2f}")
+        else:
+            click.echo(f"NPV change unavailable ({', '.join(decision['reasons'])})")
+    except (OSError, ValueError, TypeError, OverflowError) as exc:
+        raise click.ClickException(str(exc)) from exc
 
 
 def _measure_report(
