@@ -71,3 +71,9 @@ and losses in pence across 1 April 2026 and reconciles liability to cash.
 The July–June hybrid checks upward rounding even when nearest rounding
 would give a different result. The reference records scope exclusions and
 the human specialist gate.
+
+The [M3 Irish tax reference](architecture/irish-tax.rst) checks separate
+actual and unlevered loss vintages, dated CT and withholding payments,
+two-month VAT and the terminal Part 35D restriction in EUR cents. It records
+the independent technical arithmetic, scope exclusions and pending specialist
+acceptance for #164.

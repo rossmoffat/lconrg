@@ -107,6 +107,7 @@ Validation and conventions
    architecture/construction
    architecture/debt
    architecture/uk-tax
+   architecture/irish-tax
    architecture/calculation-replay
    international-reference-cases
    license
