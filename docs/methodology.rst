@@ -98,6 +98,7 @@ Validation and conventions
    architecture/monthly-cash-periods
    architecture/metered-settlement
    architecture/power-contracts
+   architecture/concessions
    architecture/dated-fx
    architecture/currency-curves
    architecture/cash-reconciliation

@@ -102,3 +102,8 @@ overrides or complete manifests and records the fuel and capex controls.
 [Power contract settlement](architecture/power-contracts.rst) for [#156](https://github.com/rossmoffat/lconrg/issues/156)
 reconciles physical PPAs, two-way differences and merchant sales through
 accrual and cash, including the documented GB and Irish rule coverage.
+
+
+[Concession settlement](architecture/concessions.rst) for [#157](https://github.com/rossmoffat/lconrg/issues/157)
+reconciles availability and throughput payments, deductions and minimum
+billing for a dated water-service concession.

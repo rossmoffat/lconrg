@@ -38,6 +38,10 @@ The development CLI also supports ``lconrg settle-power request.json``.
 See :doc:`architecture/power-contracts` for the standalone versioned inputs
 and the interval and monthly JSON ledger.
 
+Use ``lconrg settle-concession request.json`` in the development CLI to
+settle an availability and throughput concession. See
+:doc:`architecture/concessions` for the versioned request and audit output.
+
 A case JSON contains plant, scenario and financial assumptions. A
 portfolio JSON names one or more cases, and can add separate project
 revenues and shared costs. A referenced market file is required alongside

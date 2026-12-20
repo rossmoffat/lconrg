@@ -4,9 +4,10 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from math import fsum, inf, nextafter
+from math import inf, nextafter
 from typing import Literal
 
+from ._settlement import _payment_date, _total
 from .dated import _finite, _require_date, monthly_periods
 from .metered import (
     MeteredInterval,
@@ -366,12 +367,6 @@ def _allocation(
     )
 
 
-def _payment_date(payment: date, accrual: date) -> None:
-    _require_date(payment, "Payment date")
-    if payment < accrual:
-        raise ValueError("Payment date cannot precede the local accrual date.")
-
-
 def _cash_line(
     component: _Component,
     contract_id: str | None,
@@ -438,13 +433,6 @@ def _contract_lines(
             terms.payment_date,
         ),
     )
-
-
-def _total(values: Iterable[float]) -> float:
-    try:
-        return _finite(fsum(values), "Settlement total")
-    except OverflowError as exc:
-        raise ValueError("Settlement total exceeds numeric range.") from exc
 
 
 def _monthly_cash(

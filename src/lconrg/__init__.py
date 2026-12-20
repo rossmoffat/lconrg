@@ -17,6 +17,15 @@ from .comparison import (
     DCFComparisonDecision,
     compare_results,
 )
+from .concessions import (
+    ConcessionCashLine,
+    ConcessionPeriod,
+    ConcessionPeriodSettlement,
+    ConcessionSettlement,
+    ConcessionTerms,
+    MonthlyConcessionCash,
+    settle_concession,
+)
 from .contracts import (
     PowerAllocation,
     PowerCashLine,
@@ -182,6 +191,13 @@ __all__ = [
     "MeteredSettlement",
     "MonthlyMeteredCash",
     "settle_metered_intervals",
+    "ConcessionCashLine",
+    "ConcessionPeriod",
+    "ConcessionPeriodSettlement",
+    "ConcessionSettlement",
+    "ConcessionTerms",
+    "MonthlyConcessionCash",
+    "settle_concession",
     "PowerAllocation",
     "PowerCashLine",
     "PowerContract",
