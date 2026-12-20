@@ -166,8 +166,9 @@ def _window(
 
 
 def _describe_receipts(streams: dict[str, _ReceiptStream]) -> dict[str, dict]:
-    return {
-        name: {
+    descriptions = {}
+    for name, stream in streams.items():
+        description: dict[str, object] = {
             "kind": stream.kind,
             "source": stream.source,
             "cash": {
@@ -175,8 +176,12 @@ def _describe_receipts(streams: dict[str, _ReceiptStream]) -> dict[str, dict]:
                 for year in sorted(stream.cash.keys() | stream.missing_price_years)
             },
         }
-        for name, stream in streams.items()
-    }
+        if stream.kind == "capacity":
+            description["billed_kw"] = {
+                str(year): kw for year, kw in sorted(stream.billed_kw.items())
+            }
+        descriptions[name] = description
+    return descriptions
 
 
 def _quote_capacity(
