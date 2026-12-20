@@ -776,3 +776,30 @@ funding orders and a reconciliation of the commissioning shortfall.
 .. autoclass:: lconrg.ConstructionFunding
 
 .. autofunction:: lconrg.schedule_construction
+
+
+Construction and term debt
+--------------------------
+
+Use :func:`lconrg.schedule_debt` with dated draws, rate terms and a payment
+calendar. See :doc:`architecture/debt` for the calculation and the worked
+reconciliation to the construction and cash schedules.
+
+.. autoclass:: lconrg.DebtAmount
+
+.. autoclass:: lconrg.FixedDebtRate
+
+.. autoclass:: lconrg.DebtRateReset
+
+.. autoclass:: lconrg.FloatingDebtRate
+
+.. autoclass:: lconrg.DebtFacility
+
+.. autoclass:: lconrg.DebtPeriod
+
+.. autoclass:: lconrg.DebtFacilitySchedule
+
+.. autoclass:: lconrg.DebtSchedule
+   :members: postings, postings_with_construction
+
+.. autofunction:: lconrg.schedule_debt

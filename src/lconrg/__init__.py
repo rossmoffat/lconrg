@@ -66,6 +66,17 @@ from .dcf import (
     calculate_dcf_break_even_capacity_rates,
     calculate_dcf_break_even_tariffs,
 )
+from .debt import (
+    DebtAmount,
+    DebtFacility,
+    DebtFacilitySchedule,
+    DebtPeriod,
+    DebtRateReset,
+    DebtSchedule,
+    FixedDebtRate,
+    FloatingDebtRate,
+    schedule_debt,
+)
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
 from .market import MarketProfile, load_market_profile
 from .measures import CapacityQuote, ProjectMeasure, calculate_measure
@@ -234,6 +245,15 @@ __all__ = [
     "ConstructionSpend",
     "ConstructionTerms",
     "schedule_construction",
+    "DebtAmount",
+    "DebtFacility",
+    "DebtFacilitySchedule",
+    "DebtPeriod",
+    "DebtRateReset",
+    "DebtSchedule",
+    "FixedDebtRate",
+    "FloatingDebtRate",
+    "schedule_debt",
     "PowerAllocation",
     "PowerCashLine",
     "PowerContract",

@@ -58,3 +58,8 @@ independent arithmetic, tolerances and the scope of the prior analyst checkpoint
 The [M3 construction reference](architecture/construction.rst) checks both
 funding orders against independently calculated draws in pence. It reconciles
 the six-month delay, contingency usage and cash shortfall at commissioning.
+
+The [M3 debt reference](architecture/debt.rst) reconciles a synthetic sterling
+facility and its construction cash to the penny. It checks the stub accrued at
+two floating fixings, capitalisation, fees and the maturity balloon. The
+runnable example gives the exact Python entry point and zero-pence tolerance.
