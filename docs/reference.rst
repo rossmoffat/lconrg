@@ -12,6 +12,9 @@ For input files, commands and exports, start with :doc:`cli-and-json`.
 Scenario API
 ------------
 
+See :ref:`analyst-plant-ledger` for a released Python example and a guide to
+reading the ledger and its CSV export.
+
 .. autofunction:: lconrg.calculate_lcoe
 
 .. autofunction:: lconrg.calculate_annual_cashflows
@@ -23,6 +26,12 @@ Scenario API
 .. autoclass:: lconrg.FinancialAssumptions
 
 .. autoclass:: lconrg.LCOEResult
+
+.. autoclass:: lconrg.PricingMetadata
+
+.. autoclass:: lconrg.BreakEvenTariffs
+
+.. autoclass:: lconrg.InflationAuditRow
 
 Annual operating revenue
 ------------------------

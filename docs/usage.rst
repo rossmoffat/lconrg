@@ -384,6 +384,8 @@ The CLI's JSON and Python result expose ``pricing_metadata`` in this mode.
 Older case files without source-specific pricing retain their existing
 behaviour, including legacy validation of CSV and case price dates.
 
+.. _analyst-dated-setup:
+
 **Use monthly price dates and financial-year cash flows**
 
 For new dated cases, give each plant a ``price_base_date`` such as
