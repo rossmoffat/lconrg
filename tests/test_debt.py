@@ -12,6 +12,7 @@ from lconrg import (
     DebtAmount,
     DebtFacility,
     DebtRateReset,
+    DebtRefinancing,
     FixedDebtRate,
     FloatingDebtRate,
     reconcile_cash,
@@ -53,8 +54,11 @@ def assert_roll_forward(rows):
         assert row.closing_minor == (
             row.opening_minor
             + row.draws_minor
+            + row.refinancing_draws_minor
             + row.capitalised_interest_minor
             - row.scheduled_principal_minor
+            - row.prepayments_minor
+            - row.refinancing_repayments_minor
             - row.balloon_minor
         )
         assert row.undrawn_minor >= 0
@@ -222,3 +226,222 @@ def test_construction_bridge_keeps_draws_once_and_keeps_funding_gap():
         schedule_debt((facility,)).postings_with_construction(
             funding, facility_id="other"
         )
+
+
+def test_fixed_annuity_levels_two_annual_payments():
+    annual_date = date(2026, 1, 1)
+    maturity = date(2027, 1, 1)
+    facility = terms(
+        commitment_minor=210_000,
+        draws=(DebtAmount(START, 210_000),),
+        rate=FixedDebtRate(0.10),
+        day_count="act_365f",
+        amortisation="annuity",
+        payment_dates=(annual_date,),
+        maturity=maturity,
+    )
+    rows = schedule(facility).periods
+    assert [r.cash_interest_minor for r in rows] == [0, 21_000, 11_000]
+    assert [r.scheduled_principal_minor for r in rows] == [0, 100_000, 110_000]
+    assert_roll_forward(rows)
+
+
+def test_annuity_uses_realised_interest_and_projects_at_reset_on_payment_date():
+    annual_date = date(2026, 1, 1)
+    facility = terms(
+        commitment_minor=210_000,
+        draws=(DebtAmount(START, 210_000),),
+        rate=FloatingDebtRate(
+            (
+                DebtRateReset(START, 0.10),
+                DebtRateReset(annual_date, 0.20),
+                DebtRateReset(date(2026, 7, 1), 0.20),
+            ),
+            margin=0,
+        ),
+        day_count="act_365f",
+        amortisation="annuity",
+        payment_dates=(annual_date,),
+        maturity=date(2027, 1, 1),
+    )
+    rows = schedule(facility).periods
+    assert rows[1].cash_interest_minor == 21_000
+    assert rows[1].scheduled_principal_minor == 105_000
+    assert rows[1].closing_minor == 105_000
+    assert rows[-1].cash_interest_minor == 21_000
+    assert rows[-1].scheduled_principal_minor == 105_000
+    assert_roll_forward(rows)
+
+
+def test_annuity_never_amortises_negative_principal_after_an_expensive_stub():
+    stub_end = START + timedelta(days=30)
+    next_payment = stub_end + timedelta(days=1)
+    facility = terms(
+        rate=FloatingDebtRate(
+            (DebtRateReset(START, 24), DebtRateReset(stub_end, 0)), margin=0
+        ),
+        amortisation="annuity",
+        payment_dates=(stub_end, next_payment),
+    )
+    rows = schedule(facility).periods
+    assert rows[1].cash_interest_minor == 20_000
+    assert rows[1].scheduled_principal_minor == 0
+    assert rows[1].closing_minor == 10_000
+    assert rows[2].scheduled_principal_minor == 5_000
+    assert_roll_forward(rows)
+
+
+def test_partial_prepayment_and_full_off_cycle_payoff():
+    partial = START + timedelta(days=15)
+    payoff = COD + timedelta(days=15)
+    facility = terms(
+        prepayments=(DebtAmount(partial, 2_000), DebtAmount(payoff, 8_000))
+    )
+    result = schedule(facility)
+    rows = {r.end: r for r in result.periods}
+    assert rows[partial].cash_interest_minor == 0
+    assert rows[partial].closing_minor == 8_000
+    assert rows[COD].cash_interest_minor == 90
+    assert rows[payoff].cash_interest_minor == 40
+    assert rows[payoff].closing_minor == 0
+    assert rows[MATURITY].balloon_minor == 0
+    assert_roll_forward(result.periods)
+
+
+def test_prepayment_can_recast_linear_amount_after_grace():
+    facility = terms(
+        amortisation="linear",
+        grace_until=COD,
+        prepayments=(DebtAmount(COD, 2_000), DebtAmount(SECOND, 2_000)),
+    )
+    rows = schedule(facility).periods
+    assert [row.cash_interest_minor for row in rows] == [0, 100, 80, 30]
+    assert [row.scheduled_principal_minor for row in rows] == [0, 0, 3_000, 3_000]
+    assert_roll_forward(rows)
+
+
+def test_refinance_and_prepayment_follow_construction_in_one_ledger():
+    start, conversion = date(2027, 1, 1), date(2027, 4, 1)
+    july, maturity = date(2027, 7, 1), date(2027, 10, 1)
+    march = date(2027, 3, 1)
+    funding = schedule_construction(
+        ConstructionTerms(ACCOUNT, conversion, conversion, 0, 90_000),
+        (
+            ConstructionSpend(start, base_build_minor=60_000),
+            ConstructionSpend(march, base_build_minor=30_000),
+        ),
+    )
+    original = DebtFacility(
+        facility_id="original",
+        account=ACCOUNT,
+        start=start,
+        conversion=conversion,
+        maturity=maturity,
+        commitment_minor=120_000,
+        rate=FloatingDebtRate(
+            (
+                DebtRateReset(start, 0.04),
+                DebtRateReset(date(2027, 2, 15), 0.10),
+                DebtRateReset(july, 0.07),
+            ),
+            margin=0.02,
+        ),
+        payment_dates=(july,),
+        day_count="act_360",
+        capitalise_construction_interest=True,
+        upfront_fee_rate=0.01,
+        commitment_fee_rate=0.036,
+        draws=(DebtAmount(start, 60_000), DebtAmount(march, 30_000)),
+        fees=(DebtAmount(july, 300),),
+        prepayments=(DebtAmount(july, 10_000),),
+    )
+    replacement = DebtFacility(
+        facility_id="replacement",
+        account=ACCOUNT,
+        start=july,
+        conversion=july,
+        maturity=maturity,
+        commitment_minor=40_000,
+        rate=FixedDebtRate(0),
+        payment_dates=(),
+    )
+    refi = DebtRefinancing(july, "original", "replacement", 40_000)
+    result = schedule_debt((original, replacement), refinancings=(refi,))
+    old, new = result.facilities
+    old_rows = {r.end: r for r in old.periods}
+    assert result.refinancings == (refi,)
+    assert old_rows[conversion].closing_minor == 91_660
+    assert old_rows[july].cash_interest_minor == 2_780
+    assert old_rows[july].refinancing_repayments_minor == 40_000
+    assert old_rows[july].prepayments_minor == 10_000
+    assert old_rows[july].closing_minor == 41_660
+    assert old_rows[maturity].cash_interest_minor == 958
+    assert old_rows[maturity].balloon_minor == 41_660
+    assert new.periods[0].refinancing_draws_minor == 40_000
+    assert new.periods[-1].balloon_minor == 40_000
+    assert_roll_forward(old.periods)
+    assert_roll_forward(new.periods)
+    combined = result.postings_with_construction(funding, facility_id="original")
+    (balance,) = reconcile_cash({ACCOUNT: 0}, combined, start=start, end=maturity)
+    assert (balance.receipts_minor, balance.payments_minor) == (130_000, 227_345)
+    assert balance.closing_minor == -97_345
+
+
+def test_refinance_at_maturity_displaces_balloon_and_carries_cash_interest():
+    maturity = COD
+    original = terms(maturity=maturity, payment_dates=())
+    replacement = terms(
+        facility_id="new",
+        start=maturity,
+        conversion=maturity,
+        payment_dates=(),
+        draws=(),
+    )
+    refi = DebtRefinancing(maturity, "build", "new", 10_000)
+    result = schedule_debt((original, replacement), refinancings=(refi,))
+    closing = result.facilities[0].periods[-1]
+    assert closing.cash_interest_minor == 100
+    assert closing.refinancing_repayments_minor == 10_000
+    assert closing.balloon_minor == 0
+    assert closing.closing_minor == 0
+
+
+def test_rejects_overpayment_and_invalid_refinancing_pairs():
+    original = terms()
+    replacement = terms(
+        facility_id="new", start=COD, conversion=COD, payment_dates=(), draws=()
+    )
+    valid = DebtRefinancing(COD, "build", "new", 1_000)
+    with pytest.raises(ValueError, match="Repayment exceeds debt"):
+        schedule(terms(prepayments=(DebtAmount(COD, 10_001),)))
+    with pytest.raises(ValueError, match="same entity, account and currency"):
+        other = replace(replacement, account=CashAccount("project", "cash", "EUR"))
+        schedule_debt((original, other), refinancings=(valid,))
+    with pytest.raises(ValueError, match="unknown facility"):
+        schedule_debt((original,), refinancings=(valid,))
+    with pytest.raises(ValueError, match="replacement availability"):
+        schedule_debt(
+            (original, replacement), refinancings=(replace(valid, on=SECOND),)
+        )
+    with pytest.raises(ValueError, match="Commitment exceeded"):
+        schedule_debt(
+            (original, replace(replacement, commitment_minor=999)),
+            refinancings=(valid,),
+        )
+    with pytest.raises(ValueError, match="Refinancing exceeds existing debt"):
+        schedule_debt(
+            (original, replacement), refinancings=(replace(valid, amount_minor=10_001),)
+        )
+    with pytest.raises(ValueError, match="two different facilities"):
+        replace(valid, replacement_facility_id="build")
+
+
+def test_refinancing_cannot_create_the_principal_it_replaces():
+    facility = terms(draws=())
+    other = replace(facility, facility_id="other")
+    legs = (
+        DebtRefinancing(START, "build", "other", 1_000),
+        DebtRefinancing(START, "other", "build", 1_000),
+    )
+    with pytest.raises(ValueError, match="Refinancing exceeds existing debt"):
+        schedule_debt((facility, other), refinancings=legs)

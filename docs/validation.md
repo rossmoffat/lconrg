@@ -63,3 +63,5 @@ The [M3 debt reference](architecture/debt.rst) reconciles a synthetic sterling
 facility and its construction cash to the penny. It checks the stub accrued at
 two floating fixings, capitalisation, fees and the maturity balloon. The
 runnable example gives the exact Python entry point and zero-pence tolerance.
+Companion checks reconcile a two-payment annuity and a partial refinancing
+with separate cash and principal movements for both facilities.

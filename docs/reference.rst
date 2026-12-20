@@ -795,6 +795,8 @@ reconciliation to the construction and cash schedules.
 
 .. autoclass:: lconrg.DebtFacility
 
+.. autoclass:: lconrg.DebtRefinancing
+
 .. autoclass:: lconrg.DebtPeriod
 
 .. autoclass:: lconrg.DebtFacilitySchedule

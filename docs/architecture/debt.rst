@@ -43,14 +43,43 @@ fees are additional explicit amounts. Fees are paid in cash and never
 increase principal.
 
 After interest and fee settlement, principal draws and capitalisation
-increase outstanding debt. Principal repayments reduce it on the same date.
+increase outstanding debt. Explicit prepayments and refinancing repayments
+reduce the resulting balance before scheduled principal. A partial
+off-cycle prepayment reduces subsequent interest from its date. A full
+off-cycle payoff also settles accrued interest on that date. Scheduled
+principal is limited to the remaining balance.
+
 Under linear amortisation, divide the outstanding balance across the
 remaining eligible payment dates, including the current date, and round
-half up. A supplied grace date delays scheduled principal through that date.
+half up. Under annuity amortisation, calculate a level cash payment
+from the balance plus the cash interest due today. The annuity factor
+includes today's immediate payment and one discount factor for each
+remaining eligible date. Compound those factors across the actual days
+between payment dates, using the annual rate effective today for the
+projection. The next payment recasts against the observed accrual, updated
+balance and current rate. The principal component is rounded payment less
+cash interest, bounded at zero and at the remaining balance. Interest is
+paid in full if it exceeds the implied payment.
+
+A supplied grace date delays scheduled principal through that date.
 With no grace date, principal may be scheduled strictly after conversion.
 Cash interest still settles during principal grace. Maturity pays any
 principal remaining after scheduled repayment, including the full balance
 under bullet amortisation.
+
+Refinancing a facility
+----------------------
+
+Supply a ``DebtRefinancing`` to identify the existing and replacement
+facilities, the date and the principal refinanced. Both facilities must
+share the project cash account. The replacement draws within its
+availability window and the existing facility repays within its term.
+The repayment is limited to principal outstanding before incoming
+refinancing proceeds. The amount is posted gross as a new source and a
+principal payment of the old facility on the same day. Interest and fees
+remain separate movements. The original facility can retain a balance after
+a partial refinance. The replacement facility follows its own dates,
+pricing and repayment terms.
 
 Construction sources and uses
 -----------------------------
@@ -140,13 +169,32 @@ principal balances exactly, with zero tolerance. Construction and debt
 together give 90,000 of receipts and 188,495 of payments, leaving projected
 cash of −98,495 from zero opening cash.
 
-Delivery scope
---------------
+Annuity and refinancing checks
+------------------------------
 
-This first slice of `#162 <https://github.com/rossmoffat/lconrg/issues/162>`_ covers dated balances, rate resets,
-interest, fees, conversion, principal grace, linear repayments and
-bullet maturities. The proposed follow-up adds annuity repayments,
-voluntary prepayment and paired same-account refinancing using the same
-facility and cash schedules. Track its acceptance under the same issue.
-The model assumes explicit dates and excludes automatic rate forecasts,
-business-day adjustment, tax and currency translation.
+Run ``uv run --locked pytest tests/test_debt.py`` for the annuity and
+refinancing examples. For the two-year annuity, assume a 210,000 draw on
+1 January 2025 and a fixed annual rate of 10% on ACT/365F. The annual
+payments fall on 1 January 2026 and 2027. First interest is 21,000.
+Solving ``payment × (1 + 1/1.10) = 210,000 + 21,000`` gives payments of
+121,000. The first repays 100,000 of principal. The second consists of
+11,000 interest and the 110,000 remaining principal.
+
+In the refinancing variation on the sterling case above, apply 10,000
+of voluntary prepayment and 40,000 from a zero-rate replacement facility
+on 1 July. The original facility owes 41,660 after the payments. The
+October interest is 41,660 × 9% × 92/360 = 958 after rounding. The
+original and replacement facilities each settle at maturity with
+balloons of 41,660 and 40,000. With the added refinancing receipt and
+repayment, the same construction and debt cash ledger has gross receipts
+of 130,000 and gross payments of 227,345, with a closing cash projection
+of −97,345 from zero opening cash. Compare settled rows, principal and
+cash exactly in pence.
+
+Scope
+-----
+
+The model uses explicit calendar dates and supplied rates. It excludes
+automatic rate forecasting, business-day adjustment, tax and currency
+translation. The dated results can be reconciled alongside independent
+cash flows in the project account.
