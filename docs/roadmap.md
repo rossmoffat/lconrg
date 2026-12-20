@@ -124,7 +124,8 @@ and bullet repayments, voluntary prepayment and refinancing to the
 project cash ledger.
 
 The [standalone UK corporation tax schedule](architecture/uk-tax.rst) is the
-first slice of [#163](https://github.com/rossmoffat/lconrg/issues/163). It
-reconciles dated allowance pools, trade losses and ordinary CT payments
-through separate actual and unlevered cases. Specialist review is required
+draft delivery for [#163](https://github.com/rossmoffat/lconrg/issues/163). It
+reconciles allowance pools, trade losses, evidenced interest restrictions
+and CT payments through separate actual and unlevered cases. It also
+reconciles VAT and withholding cash to supplied source postings. Specialist review is required
 before #163 acceptance.

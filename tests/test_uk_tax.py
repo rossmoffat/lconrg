@@ -5,16 +5,23 @@ from fractions import Fraction
 import pytest
 
 from lconrg import (
+    UKVAT,
     CashAccount,
     CashPosting,
+    InterestWithholding,
     TaxAccrual,
     TaxAsset,
+    TaxInstalmentPlan,
+    TaxInterestDetermination,
     TaxLoss,
     TaxOpening,
+    TaxRemittance,
     TaxSale,
     UKTaxCase,
     UKTaxPeriod,
     UKTaxScope,
+    UKWithholding,
+    VATInvoice,
     calculate_tax,
     reconcile_cash,
 )
@@ -176,7 +183,7 @@ def test_bands_at_boundaries(profit, tax):
 def test_interest_limit_and_deferred_payment_regime():
     result = calculate_tax(case(period(START, END, 0, 200_000_000)))
     assert result.actual[0].before_losses_minor == -200_000_000
-    with pytest.raises(ValueError, match="external CIR"):
+    with pytest.raises(ValueError, match="external CIR evidence"):
         calculate_tax(case(period(START, END, 0, 200_000_001)))
     with pytest.raises(ValueError, match="external CT payment plan"):
         calculate_tax(case(period(START, END, 150_000_001, paid=PAID)))
@@ -265,3 +272,285 @@ def test_actual_cash_rejects_hypothetical_and_relabelled_duplicate():
         result.combine_cash((hypothetical,))
     with pytest.raises(ValueError, match="Duplicate cash settlement"):
         result.combine_cash((replace(result.postings[0], posting_id="relabeled"),))
+
+
+def test_external_cir_cap_and_separate_restriction_balance():
+    loss = TaxLoss(date(2025, 4, 1), date(2026, 3, 31), 300_000_000, EVIDENCE)
+    opening = TaxOpening(
+        date(2026, 3, 31), EVIDENCE, unlevered_losses=(loss,), actual_losses=(loss,)
+    )
+    row = period(START, END, 340_000_000, 300_000_000)
+    row = replace(
+        row,
+        unlevered_paid_on=PAID,
+        interest_determination=TaxInterestDetermination(
+            EVIDENCE, 240_000_000, 60_000_000
+        ),
+    )
+    result = calculate_tax(case(row, opening=opening))
+    assert result.unlevered[0].liability_minor == 10_000_000
+    actual = result.actual[0]
+    assert actual.interest_minor == 240_000_000
+    assert actual.interest.closing_minor == 60_000_000
+    assert actual.losses[0].closing_minor == 200_000_000
+    assert actual.liability_minor == 0
+    assert result.postings == ()
+    bad = replace(
+        row,
+        interest_determination=TaxInterestDetermination(
+            EVIDENCE, 240_000_000, 100_000_000
+        ),
+    )
+    with pytest.raises(ValueError, match="do not reconcile"):
+        calculate_tax(case(bad, opening=opening))
+
+
+def test_evidenced_reactivation_uses_a_separate_limit():
+    first = replace(
+        period(date(2025, 4, 1), date(2026, 3, 31), 0, 300_000_000),
+        interest_determination=TaxInterestDetermination(
+            EVIDENCE, 240_000_000, 60_000_000
+        ),
+    )
+    second = replace(
+        period(START, END, 0, 90_000_000),
+        interest_determination=TaxInterestDetermination(
+            EVIDENCE,
+            200_000_000,
+            0,
+            30_000_000,
+            30_000_000,
+            EVIDENCE,
+        ),
+    )
+    opening = TaxOpening(date(2025, 3, 31), EVIDENCE)
+    actual = calculate_tax(case(first, second, opening=opening)).actual
+    assert [(row.interest_minor, row.interest.closing_minor) for row in actual] == [
+        (240_000_000, 60_000_000),
+        (120_000_000, 30_000_000),
+    ]
+    with pytest.raises(ValueError, match="external CIR evidence"):
+        calculate_tax(
+            case(first, replace(second, interest_determination=None), opening=opening)
+        )
+    under = TaxInterestDetermination(EVIDENCE, 200_000_000, 0, 1, 30_000_000, EVIDENCE)
+    with pytest.raises(ValueError, match="evidenced limit"):
+        calculate_tax(
+            case(first, replace(second, interest_determination=under), opening=opening)
+        )
+
+
+def test_ordinary_large_company_instalments_and_prepayments():
+    due = (date(2026, 10, 14), date(2027, 1, 14), date(2027, 4, 14), date(2027, 7, 14))
+    plan = TaxInstalmentPlan(EVIDENCE, due)
+    row = replace(
+        period(START, END, 350_000_000),
+        actual_instalments=plan,
+        unlevered_instalments=plan,
+    )
+    result = calculate_tax(case(row))
+    assert result.actual[0].liability_minor == 87_500_000
+    assert result.actual[0].payment is None
+    assert tuple(item.due_on for item in result.actual[0].settlements) == due
+    assert [(item.on, item.amount_minor) for item in result.postings] == [
+        (on, -21_875_000) for on in due
+    ]
+    (before_close,) = reconcile_cash(
+        {ACCOUNT: 0}, result.postings[:2], start=START, end=END
+    )
+    assert before_close.closing_minor == -43_750_000
+    hypothetical = result.unlevered[0].settlements[0].posting
+    assert hypothetical is not None
+    with pytest.raises(ValueError, match="Hypothetical"):
+        result.combine_cash((hypothetical,))
+    with pytest.raises(ValueError, match="ordered"):
+        late = TaxInstalmentPlan(EVIDENCE, (date(2026, 10, 15), *due[1:]))
+        calculate_tax(case(replace(row, actual_instalments=late)))
+    with pytest.raises(ValueError, match="profit band"):
+        large = replace(row.operating[0], amount_minor=2_000_000_001)
+        calculate_tax(case(replace(row, operating=(large,))))
+
+
+def _cash_case(treatment="deduct", refund=False):
+    sale = VATInvoice(
+        "customer",
+        date(2026, 9, 15),
+        date(2026, 9, 15),
+        date(2026, 12, 1),
+        1_000_000,
+        200_000,
+        EVIDENCE,
+    )
+    purchase = VATInvoice(
+        "supplier",
+        date(2026, 9, 20),
+        date(2026, 9, 20),
+        date(2026, 9, 25),
+        -300_000,
+        -60_000,
+        EVIDENCE,
+    )
+    interest = InterestWithholding(
+        "interest", date(2026, 10, 15), 100_000, treatment, EVIDENCE
+    )
+    vat = UKVAT(
+        EVIDENCE,
+        (purchase,) if refund else (sale, purchase),
+        (
+            TaxRemittance(
+                date(2026, 9, 30), date(2026, 11, 20 if refund else 6), EVIDENCE
+            ),
+        ),
+    )
+    withholding = UKWithholding(
+        EVIDENCE,
+        (interest,),
+        (TaxRemittance(date(2026, 12, 31), date(2027, 1, 13), EVIDENCE),)
+        if treatment == "deduct"
+        else (),
+    )
+    inputs = replace(
+        case(period(START, END, 0)),
+        scope=replace(SCOPE, vat_excluded=False, withholding_excluded=False),
+        vat=vat,
+        withholding=withholding,
+    )
+    return inputs, (
+        CashPosting("supplier", ACCOUNT, purchase.cash_on, purchase.net_minor),
+        CashPosting("interest", ACCOUNT, interest.on, -interest.gross_minor),
+        *(
+            (CashPosting("customer", ACCOUNT, sale.cash_on, sale.net_minor),)
+            if not refund
+            else ()
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("treatment", "refund", "closing"),
+    [
+        ("deduct", False, 2_600_000),
+        ("uk_corporate_exception", False, 2_600_000),
+        ("deduct", True, 1_600_000),
+    ],
+)
+def test_ancillary_cash_replaces_gross_and_preserves_timing(treatment, refund, closing):
+    inputs, base = _cash_case(treatment, refund)
+    result = calculate_tax(inputs)
+    (vat,) = result.vat_returns
+    assert vat.balance_minor == (-60_000 if refund else 140_000)
+    assert vat.output_vat_minor == (0 if refund else 200_000)
+    assert vat.recoverable_vat_minor == 60_000
+    assert vat.due_on == (None if refund else date(2026, 11, 7))
+    if treatment == "deduct":
+        (wht,) = result.withholding_returns
+        assert wht.due_on == date(2027, 1, 14)
+        assert wht.withheld_by_tax_year == ((date(2026, 4, 6), 20_000),)
+    else:
+        assert result.withholding_returns == ()
+    postings = result.combine_cash(base)
+    assert [p.amount_minor for p in postings if p.on == date(2026, 10, 15)] == [
+        -80_000 if treatment == "deduct" else -100_000,
+    ]
+    first = tuple(p for p in postings if p.on <= date(2026, 11, 6))
+    (short_cash,) = reconcile_cash(
+        {ACCOUNT: 2_000_000}, first, start=START, end=date(2026, 11, 6)
+    )
+    assert short_cash.closing_minor == (
+        1_560_000 if refund else (1_420_000 if treatment == "deduct" else 1_400_000)
+    )
+    (balance,) = reconcile_cash({ACCOUNT: 2_000_000}, postings, start=START, end=END)
+    assert balance.closing_minor == closing
+    with pytest.raises(ValueError, match="original evidenced cash"):
+        result.combine_cash(postings)
+    with pytest.raises(ValueError, match="original evidenced cash"):
+        result.combine_cash((replace(base[0], amount_minor=-360_000), *base[1:]))
+
+
+def test_rejects_unsupported_ancillary_inputs():
+    inputs, _ = _cash_case()
+    assert inputs.vat and inputs.withholding
+    with pytest.raises(ValueError, match="explicit VAT"):
+        calculate_tax(replace(inputs, scope=SCOPE))
+    with pytest.raises(ValueError, match="deadline"):
+        late = TaxRemittance(date(2026, 9, 30), date(2026, 11, 8), EVIDENCE)
+        calculate_tax(replace(inputs, vat=replace(inputs.vat, remittances=(late,))))
+    with pytest.raises(ValueError, match="one tax adjustment"):
+        duplicated = replace(inputs.vat, invoices=inputs.vat.invoices * 2)
+        calculate_tax(replace(inputs, vat=duplicated))
+    with pytest.raises(ValueError, match="exactly representable"):
+        replace(inputs.withholding.interest[0], gross_minor=99_999)
+
+
+def test_ct61_splits_tax_years_and_truncates_at_accounting_close():
+    first = date(2025, 7, 1)
+    end = date(2026, 6, 30)
+    # Both dates belong to the same ordinary return with separate tax-year detail.
+    interest = tuple(
+        InterestWithholding(f"gross-{day}", date(2026, 4, day), 100, "deduct", EVIDENCE)
+        for day in (5, 6)
+    )
+    inputs = case(
+        period(first, end, 0), opening=TaxOpening(date(2025, 6, 30), EVIDENCE)
+    )
+    result = calculate_tax(
+        replace(
+            inputs,
+            scope=replace(SCOPE, withholding_excluded=False),
+            withholding=UKWithholding(
+                EVIDENCE, interest, (TaxRemittance(end, date(2026, 7, 13), EVIDENCE),)
+            ),
+        )
+    )
+    (quarter,) = result.withholding_returns
+    assert quarter.withheld_by_tax_year == (
+        (date(2025, 4, 6), 20),
+        (date(2026, 4, 6), 20),
+    )
+    assert quarter.due_on == date(2026, 7, 14)
+    end = date(2026, 5, 31)
+    first = date(2025, 6, 1)
+    stub = case(period(first, end, 0), opening=TaxOpening(date(2025, 5, 31), EVIDENCE))
+    result = calculate_tax(
+        replace(
+            stub,
+            scope=replace(SCOPE, withholding_excluded=False),
+            withholding=UKWithholding(
+                EVIDENCE, interest, (TaxRemittance(end, date(2026, 6, 12), EVIDENCE),)
+            ),
+        )
+    )
+    assert result.withholding_returns[0].due_on == date(2026, 6, 14)
+
+
+def test_cir_release_cannot_exceed_remaining_capacity():
+    opening = TaxOpening(
+        date(2026, 3, 31), EVIDENCE, restricted_interest_minor=60_000_000
+    )
+    row = replace(
+        period(START, END, 0, 200_000_000),
+        interest_determination=TaxInterestDetermination(
+            EVIDENCE, 200_000_000, 0, 60_000_000, 60_000_000, EVIDENCE
+        ),
+    )
+    with pytest.raises(ValueError, match="remaining evidenced capacity"):
+        calculate_tax(case(row, opening=opening))
+
+
+def test_instalments_reject_known_first_large_year():
+    dates = (
+        date(2026, 10, 14),
+        date(2027, 1, 14),
+        date(2027, 4, 14),
+        date(2027, 7, 14),
+    )
+    plan = TaxInstalmentPlan(EVIDENCE, dates)
+    first = period(date(2025, 4, 1), date(2026, 3, 31), 0)
+    second = replace(
+        period(START, END, 350_000_000),
+        actual_instalments=plan,
+        unlevered_instalments=plan,
+    )
+    opening = TaxOpening(date(2025, 3, 31), EVIDENCE)
+    with pytest.raises(ValueError, match="first-large-year"):
+        calculate_tax(case(first, second, opening=opening))
