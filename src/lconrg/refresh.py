@@ -6,8 +6,8 @@ from functools import cache
 from pathlib import Path
 
 from ._overrides import _overlay
-from .comparison import DCFComparisonBasis, compare_results
-from .measures import ProjectMeasure, calculate_measure
+from ._refresh_results import _DECISIONS, _evaluate
+from .measures import _CapacityRequest
 from .portfolio import (
     PortfolioEntry,
     _base_case,
@@ -44,62 +44,6 @@ def _source_view(entry: PortfolioEntry) -> dict:
     }
 
 
-def _basis(value: ProjectMeasure) -> DCFComparisonBasis | None:
-    basis = value.cash_flow_basis
-    if basis == "nominal":
-        return DCFComparisonBasis(value.valuation_year, "nominal")
-    if basis == "real" and value.price_base_year is not None:
-        return DCFComparisonBasis(value.valuation_year, "real", value.price_base_year)
-    return None
-
-
-def _npv_decision(
-    base: ProjectMeasure,
-    alternative: ProjectMeasure,
-    base_entry: PortfolioEntry,
-    alternative_entry: PortfolioEntry,
-) -> dict:
-    left_basis, right_basis = _basis(base), _basis(alternative)
-    reasons = []
-    warnings: tuple[str, ...] = ()
-    delta = None
-    if left_basis is None or right_basis is None:
-        reasons.append("unknown_basis")
-    if base.base is None or alternative.base is None:
-        reasons.append("metric_unavailable")
-    if (
-        left_basis is not None
-        and right_basis is not None
-        and base.base is not None
-        and alternative.base is not None
-    ):
-        decision = compare_results(left_basis, base.base, right_basis, alternative.base)
-        reasons.extend(decision.reasons)
-        warnings = decision.warnings
-        delta = decision.npv_delta
-    if base.discount_rate != alternative.discount_rate:
-        reasons.append("discount_rate_mismatch")
-    if base.discount_rate_basis != alternative.discount_rate_basis:
-        reasons.append("discount_basis_mismatch")
-    if {name: stream["kind"] for name, stream in base.receipts.items()} != {
-        name: stream["kind"] for name, stream in alternative.receipts.items()
-    }:
-        reasons.append("receipt_scope_mismatch")
-    if (base_entry.shared_annual_costs is None) != (
-        alternative_entry.shared_annual_costs is None
-    ):
-        reasons.append("cost_model_mismatch")
-    return {
-        "unit": base.currency if base.currency == alternative.currency else None,
-        "base": base.npv,
-        "alternative": alternative.npv,
-        "delta": None if reasons else delta,
-        "comparable": not reasons,
-        "reasons": reasons,
-        "warnings": list(warnings),
-    }
-
-
 def _check_market_replacement(
     base: PortfolioEntry, alternative: PortfolioEntry
 ) -> None:
@@ -119,8 +63,12 @@ def compare_measures(
     compare: str | Path | None = None,
     measures: Sequence[str] = ("project-npv",),
     case: str | None = None,
+    target: str | None = None,
+    start_year: int | None = None,
+    term_years: int | None = None,
+    quote_basis: str | None = None,
 ) -> dict:
-    """Refresh one project's annual NPV from sparse edits or a second manifest.
+    """Refresh one project's measures from sparse edits or a second manifest.
 
     Supply exactly one alternative. With multiple base members, select a
     case ID explicitly. The alternative must use the same ID. Sparse edits
@@ -128,14 +76,24 @@ def compare_measures(
     inputs. Every supplied schedule replaces the whole field. A CSV path is
     relative to its declaring document.
 
-    The result contains both valuations, their annual cash flows and the
-    alternative-minus-base NPV when the valuation bases match. This first
-    slice supports only project NPV and returns the same data as the CLI.
+    Request any of ``lcoe``, ``project-npv`` and ``capacity-break-even``.
+    A capacity comparison uses one payment window and flat or indexed
+    convention for both cases. Give a target or each case's sole capacity
+    stream is selected. The alternative-minus-base delta is available
+    when the results are comparable. The CLI uses the same backend.
     """
     if (overrides is None) == (compare is None):
         raise ValueError("Provide exactly one of overrides or compare.")
-    if tuple(measures) != ("project-npv",):
-        raise ValueError("This comparison supports only project-npv.")
+    measures = tuple(measures)
+    if (
+        not measures
+        or len(set(measures)) != len(measures)
+        or set(measures) - _DECISIONS.keys()
+    ):
+        raise ValueError(
+            "Choose distinct measures: lcoe, project-npv, capacity-break-even."
+        )
+    capacity = _capacity_request(measures, target, start_year, term_years, quote_basis)
 
     base = Path(base)
     read_text = cache(_read_text)
@@ -146,11 +104,19 @@ def compare_measures(
     baseline = _resolve(
         deepcopy(member), base.parent, financial, markets, {}, read, read_text
     )
-    left = calculate_measure({name: baseline}, measure="project-npv")
+    left = _evaluate(name, baseline, measures, capacity)
     if overrides is not None:
         origin = Path(overrides)
         updated = _apply_overlay(
-            name, member, base, financial, markets, origin, read, read_text
+            name,
+            member,
+            base,
+            financial,
+            markets,
+            origin,
+            read,
+            read_text,
+            measures=measures,
         )
         alternative, edits = updated
         _check_market_replacement(baseline, alternative)
@@ -171,7 +137,7 @@ def compare_measures(
     else:
         raise ValueError("Provide exactly one of overrides or compare.")
 
-    right = calculate_measure({name: alternative}, measure="project-npv")
+    right = _evaluate(name, alternative, measures, capacity)
     return {
         "case": name,
         "assumptions_changed": edits,
@@ -179,17 +145,37 @@ def compare_measures(
             "scenario": "base",
             "manifest": str(base),
             "sources": _source_view(baseline),
-            **left.to_dict(),
+            **left.report(measures),
         },
         "alternative": {
             "scenario": "alternative",
             "manifest": str(base if overrides is not None else origin),
             "overrides": str(origin) if overrides is not None else None,
             "sources": _source_view(alternative),
-            **right.to_dict(),
+            **right.report(measures),
         },
-        "measures": {"project-npv": _npv_decision(left, right, baseline, alternative)},
+        "measures": {measure: _DECISIONS[measure](left, right) for measure in measures},
     }
+
+
+def _capacity_request(
+    measures: tuple[str, ...],
+    target: str | None,
+    start_year: int | None,
+    term_years: int | None,
+    quote_basis: str | None,
+) -> _CapacityRequest | None:
+    if "capacity-break-even" not in measures:
+        if any(x is not None for x in (target, start_year, term_years, quote_basis)):
+            raise ValueError(
+                "Capacity options require the capacity-break-even measure."
+            )
+        return None
+    if quote_basis not in (None, "flat", "indexed"):
+        raise ValueError("Capacity quote basis must be flat or indexed.")
+    request = _CapacityRequest(target, start_year, term_years, quote_basis)
+    request.years()
+    return request
 
 
 def _select_case(cases: dict, name: str | None) -> str:
@@ -212,21 +198,31 @@ def _apply_overlay(
     origin: Path,
     read: Callable[[Path], bytes],
     read_text: Callable[[Path], str],
+    *,
+    measures: tuple[str, ...],
 ) -> tuple[PortfolioEntry, list[dict]]:
     case_file, _ = _base_case(member, base.parent, read_text)
     amended, shared, curves, plant, edits = _overlay(
         name, member, case_file, financial, markets, _read(origin, read_text), origin
     )
-    if "shared_annual_costs" not in member and any(
-        edit["field"].startswith(
-            ("plant.", "scenario.", "financial.", "markets.", "case.market")
+    if (
+        measures != ("lcoe",)
+        and "shared_annual_costs" not in member
+        and any(
+            edit["field"].startswith(
+                ("plant.", "scenario.", "financial.", "markets.", "case.market")
+            )
+            for edit in edits
         )
-        for edit in edits
     ):
         raise ValueError(
             "Plant, operating, financial and market overrides require "
             "shared annual costs."
         )
+    if measures == ("lcoe",) and any(
+        edit["field"].startswith(("dcf.", "annual_receipts.")) for edit in edits
+    ):
+        raise ValueError("DCF and receipt overrides require a project measure.")
     entry = _resolve(
         deepcopy(amended),
         base.parent,

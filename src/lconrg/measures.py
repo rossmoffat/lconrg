@@ -6,8 +6,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from ._pricing import resolve_pricing
-from ._receipts import _constant_forecast, _ReceiptStream, _total_receipts
+from ._pricing import ResolvedPricing, resolve_pricing
+from ._receipts import (
+    _constant_forecast,
+    _MissingReceiptForecast,
+    _ReceiptStream,
+    _total_receipts,
+)
 from .case import Case
 from .dcf import (
     DCFProject,
@@ -212,10 +217,12 @@ def _member(
     return case, entry
 
 
-def _shared_ledger(entry: PortfolioEntry) -> pd.DataFrame | None:
+def _shared_ledgers(
+    entry: PortfolioEntry,
+) -> tuple[ResolvedPricing | None, pd.DataFrame | None, pd.DataFrame | None]:
     shared = entry.shared_annual_costs
     if shared is None:
-        return None
+        return None, None, None
     case = entry.case
     project = entry.dcf_project
     if (
@@ -225,8 +232,32 @@ def _shared_ledger(entry: PortfolioEntry) -> pd.DataFrame | None:
     ):
         raise ValueError("Shared annual costs require a plant case and DCF project.")
     pricing = resolve_pricing(case.plant, case.financial)
-    _, ledger = _resolve_shared_costs(case, project, shared, pricing)
-    return ledger
+    annual, ledger = _resolve_shared_costs(case, project, shared, pricing)
+    return pricing, annual, ledger
+
+
+class _QuoteUnavailable(ValueError):
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class _CapacityRequest:
+    target: str | None
+    start_year: int | None
+    term_years: int | None
+    quote_basis: str | None
+
+    def years(self) -> range:
+        start, term = self.start_year, self.term_years
+        if type(start) is not int or type(term) is not int or term <= 0:
+            raise ValueError(
+                "Provide an integer start year and positive term in years."
+            )
+        if start < 1 or start + term - 1 > 9999:
+            raise ValueError("Capacity window is outside calendar years 1 to 9999.")
+        return range(start, start + term)
 
 
 def _contract(
@@ -237,24 +268,24 @@ def _contract(
     }
     if target is None:
         if len(capacity) != 1:
-            raise ValueError("Select one named capacity stream explicitly.")
+            raise _QuoteUnavailable(
+                "capacity_target_unavailable",
+                "Select one named capacity stream explicitly.",
+            )
         target = next(iter(capacity))
     if target not in capacity:
-        raise ValueError(f"Unknown capacity stream {target!r}.")
+        raise _QuoteUnavailable(
+            "capacity_target_unavailable", f"Unknown capacity stream {target!r}."
+        )
     return target, capacity[target]
 
 
-def _window(
-    stream: _ReceiptStream, start_year: int | None, term_years: int | None
-) -> dict[int, float]:
-    if type(start_year) is not int or type(term_years) is not int or term_years <= 0:
-        raise ValueError("Provide an integer start year and positive term in years.")
-    if start_year < 1 or start_year + term_years - 1 > 9999:
-        raise ValueError("Capacity window is outside calendar years 1 to 9999.")
-    years = range(start_year, start_year + term_years)
-    if set(years) - stream.billed_kw.keys():
-        raise ValueError(
-            "Capacity window requires a billed kW value for every payment year."
+def _window(stream: _ReceiptStream, years: range) -> dict[int, float]:
+    if missing := sorted(set(years) - stream.billed_kw.keys()):
+        raise _QuoteUnavailable(
+            "capacity_term_unavailable",
+            "Capacity window requires a billed kW value for every payment year. "
+            f"Missing years: {missing}.",
         )
     return {year: stream.billed_kw[year] for year in years}
 
@@ -294,12 +325,13 @@ def _quote_capacity(
     target: str,
     capacity: dict[int, float],
     quote_basis: str,
-) -> CapacityQuote:
+) -> tuple[CapacityQuote, DCFResult]:
     selected = streams[target]
     index = selected.index if quote_basis == "indexed" else None
     if quote_basis == "indexed" and index is None:
-        raise ValueError(
-            "Indexed capacity quotes require indexation for the target stream."
+        raise _QuoteUnavailable(
+            "capacity_index_unavailable",
+            "Indexed capacity quotes require indexation for the target stream.",
         )
     factors = {year: index.multipliers[year] for year in capacity} if index else None
     retained = _total_receipts(streams, target, frozenset(capacity))
@@ -335,7 +367,7 @@ def _quote_capacity(
         -residual.npv,
         "Named capacity replacement cannot be represented with zero project NPV.",
     )
-    return CapacityQuote(
+    quote = CapacityQuote(
         target,
         min(capacity),
         len(capacity),
@@ -351,6 +383,7 @@ def _quote_capacity(
         index.reference_year if index else None,
         factors,
     )
+    return quote, repriced
 
 
 def calculate_measure(
@@ -414,20 +447,61 @@ def calculate_measure(
     if quote_basis not in (None, "flat", "indexed"):
         raise ValueError("Capacity quote basis must be flat or indexed.")
     name, entry = _member(portfolio, case)
+    _, _, ledger = _shared_ledgers(entry)
+    request = (
+        _CapacityRequest(target, start_year, term_years, quote_basis)
+        if measure == "capacity-break-even"
+        else None
+    )
+    result, _, _ = _project_measure(name, entry, ledger, request)
+    return result
+
+
+def _selected_capacity(
+    project: DCFProject,
+    ledger: pd.DataFrame | None,
+    streams: dict[str, _ReceiptStream],
+    request: _CapacityRequest,
+) -> tuple[CapacityQuote, DCFResult]:
+    target, selected = _contract(streams, request.target)
+    capacity = _window(selected, request.years())
+    if not any(capacity.values()):
+        raise _QuoteUnavailable(
+            "capacity_unpaid", "Discounted billed capacity must be positive."
+        )
+    return _quote_capacity(
+        project, ledger, streams, target, capacity, request.quote_basis or "flat"
+    )
+
+
+def _project_measure(
+    name: str,
+    entry: PortfolioEntry,
+    ledger: pd.DataFrame | None,
+    capacity_request: _CapacityRequest | None,
+    *,
+    allow_unavailable_quote: bool = False,
+) -> tuple[ProjectMeasure, DCFResult | None, str | None]:
     project = entry.dcf_project
     if project is None:
         raise ValueError(f"Case {name!r} requires a DCF project.")
-    ledger = _shared_ledger(entry)
     streams = _named_receipts(entry, project, ledger)
-    quote = None
-    if measure == "capacity-break-even":
-        target, selected = _contract(streams, target)
-        capacity = _window(selected, start_year, term_years)
-        quote = _quote_capacity(
-            project, ledger, streams, target, capacity, quote_basis or "flat"
-        )
+    quote = repriced = unavailable = None
+    if capacity_request is not None:
+        try:
+            quote, repriced = _selected_capacity(
+                project, ledger, streams, capacity_request
+            )
+        except _QuoteUnavailable as exc:
+            if not allow_unavailable_quote:
+                raise
+            unavailable = exc.reason
+        except _MissingReceiptForecast:
+            if not allow_unavailable_quote:
+                raise
+            unavailable = "capacity_retained_forecast_missing"
     base = None
-    if quote is None or not any(
+    if capacity_request is None or not any(
         stream.missing_price_years for stream in streams.values()
     ):
         base_project = (
@@ -442,9 +516,9 @@ def calculate_measure(
         if shared
         else None
     )
-    return ProjectMeasure(
+    value = ProjectMeasure(
         name,
-        measure,
+        "capacity-break-even" if capacity_request is not None else "project-npv",
         project.currency,
         project.cash_flow_basis,
         price_base_year,
@@ -456,3 +530,4 @@ def calculate_measure(
         _describe_receipts(streams),
         quote,
     )
+    return value, repriced, unavailable

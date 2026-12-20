@@ -613,7 +613,12 @@ def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="Compare annual project NPV with a second portfolio manifest.",
 )
-@click.option("--measure", type=click.Choice(["project-npv", "capacity-break-even"]))
+@click.option(
+    "--measure",
+    type=click.Choice(["lcoe", "project-npv", "capacity-break-even"]),
+    multiple=True,
+    help="Select a measure. Repeat in comparison mode to request multiple measures.",
+)
 @click.option("--case", "case_name", help="Select one member for a project measure.")
 @click.option("--target", help="Capacity stream ID.")
 @click.option("--start-year", type=int, help="First payment year of the replacement.")
@@ -629,7 +634,7 @@ def portfolio(
     replay_manifest: Path | None,
     include_dcf: bool,
     dcf_path: Path | None,
-    measure: str | None,
+    measure: tuple[str, ...],
     case_name: str | None,
     target: str | None,
     start_year: int | None,
@@ -639,41 +644,30 @@ def portfolio(
     compare: Path | None,
 ) -> None:
     """Calculate every named case in a JSON MANIFEST in declaration order."""
+    options: MeasureRequest = {
+        "measure": measure[0] if measure else "project-npv",
+        "case": case_name,
+        "target": target,
+        "start_year": start_year,
+        "term_years": term_years,
+        "quote_basis": quote_basis,
+    }
     if overrides is not None or compare is not None:
-        if (
-            any(
-                value is not None
-                for value in (
-                    csv_path,
-                    audit_path,
-                    replay_manifest,
-                    dcf_path,
-                    target,
-                    start_year,
-                    term_years,
-                    quote_basis,
-                )
-            )
-            or include_dcf
-        ):
+        if any((csv_path, audit_path, replay_manifest, dcf_path, include_dcf)):
             raise click.ClickException(
-                "Comparison cannot be combined with capacity, DCF, CSV or replay."
+                "Comparison cannot be combined with DCF, CSV or replay."
             )
-        _refresh_report(manifest, overrides, compare, measure, case_name, as_json)
+        _refresh_report(manifest, overrides, compare, measure, options, as_json)
         return
-    if measure is not None:
+    if measure:
+        if len(measure) != 1 or measure == ("lcoe",):
+            raise click.ClickException(
+                "Multiple measures and --measure lcoe require comparison."
+            )
         if any((csv_path, audit_path, include_dcf, dcf_path)):
             raise click.ClickException(
                 "Project measures cannot be combined with DCF or CSV options."
             )
-        options: MeasureRequest = {
-            "measure": measure,
-            "case": case_name,
-            "target": target,
-            "start_year": start_year,
-            "term_years": term_years,
-            "quote_basis": quote_basis,
-        }
         _measure_report(manifest, options, as_json, replay_manifest)
         return
     if any(
@@ -716,8 +710,8 @@ def _refresh_report(
     manifest: Path,
     overrides: Path | None,
     compare: Path | None,
-    measure: str | None,
-    case: str | None,
+    measures: tuple[str, ...],
+    options: MeasureRequest,
     as_json: bool,
 ) -> None:
     try:
@@ -725,22 +719,33 @@ def _refresh_report(
             manifest,
             overrides=overrides,
             compare=compare,
-            measures=(measure or "project-npv",),
-            case=case,
+            measures=measures or ("project-npv",),
+            case=options["case"],
+            target=options["target"],
+            start_year=options["start_year"],
+            term_years=options["term_years"],
+            quote_basis=options["quote_basis"],
         )
         if as_json:
             click.echo(json.dumps(report, indent=2, allow_nan=False))
             return
-        for side in ("base", "alternative"):
-            result = report[side]
-            click.echo(
-                f"{side.capitalize()} NPV: {result['currency']} {result['npv']:,.2f}"
-            )
-        decision = report["measures"]["project-npv"]
-        if decision["comparable"]:
-            click.echo(f"NPV change: {decision['unit']} {decision['delta']:,.2f}")
-        else:
-            click.echo(f"NPV change unavailable ({', '.join(decision['reasons'])})")
+        for name, result in report["measures"].items():
+            click.echo(name)
+            for side in ("base", "alternative"):
+                value = result[side]
+                if value is None:
+                    click.echo(f"  {side.capitalize()}: unavailable")
+                    continue
+                unit = "GBP/net MWh" if name == "lcoe" else report[side]["currency"]
+                if name == "capacity-break-even":
+                    unit += "/billed kW-year"
+                click.echo(f"  {side.capitalize()}: {value:,.8g} {unit}")
+            if result["comparable"]:
+                click.echo(f"  Change: {result['delta']:,.8g} {result['unit']}")
+            else:
+                click.echo(f"  Change unavailable ({', '.join(result['reasons'])})")
+            if result["warnings"]:
+                click.echo(f"  Warnings: {', '.join(result['warnings'])}")
     except (OSError, ValueError, TypeError, OverflowError) as exc:
         raise click.ClickException(str(exc)) from exc
 

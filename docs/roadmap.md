@@ -94,6 +94,6 @@ offline replay. The worked CCGT and synthetic shortfall have separate
 arithmetic controls.
 
 The [project NPV refresh walkthrough](project-npv-refresh.rst) covers the
-first slice of [#233](https://github.com/rossmoffat/lconrg/issues/233). It
-compares source-relative overrides and complete manifests against one base
-and records the fuel and capex controls.
+comparison slices of [#233](https://github.com/rossmoffat/lconrg/issues/233). It
+compares project NPV, LCOE and named capacity quotes using source-relative
+overrides or complete manifests and records the fuel and capex controls.
