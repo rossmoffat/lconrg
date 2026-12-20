@@ -22,7 +22,18 @@ Schedule: TypeAlias = Literal[
 
 @dataclass(frozen=True, slots=True)
 class DCFSensitivityAxis:
-    """A project schedule and the nonnegative factors applied to its amounts."""
+    """One annual cash-flow schedule and the factors to test on it.
+
+    Attributes
+    ----------
+    schedule : str
+        One of ``revenue``, ``operating_costs``, ``capex``,
+        ``major_maintenance``, ``decommissioning`` or ``residual_value``.
+    factors : sequence of float
+        Nonempty sequence of finite, nonnegative schedule multipliers.
+        A factor of 1.1 applies 110% of every scheduled amount. Zero
+        keeps the schedule's years and sets its amounts to zero.
+    """
 
     schedule: Schedule
     factors: Sequence[float]
@@ -30,7 +41,16 @@ class DCFSensitivityAxis:
 
 @dataclass(frozen=True, slots=True)
 class DCFSensitivityPoint:
-    """Input factors in axis order and NPV in the project currency."""
+    """Factors and the annual DCF result they produce.
+
+    Attributes
+    ----------
+    factors : tuple of float
+        Applied factors in argument order. A switching value has one factor.
+    npv : float
+        Resulting NPV in major units of the project currency, using
+        the project's price basis, discount rate and valuation year.
+    """
 
     factors: tuple[float, ...]
     npv: float
@@ -75,9 +95,29 @@ def calculate_dcf_sensitivity(
 ) -> tuple[DCFSensitivityPoint, ...]:
     """Evaluate one schedule or a Cartesian grid of two distinct schedules.
 
-    The first axis is outermost. Factor 1 preserves the original schedule;
-    factor 0 zeroes its amounts and keeps its years. Each point starts from
-    the same project and uses the existing annual DCF and hurdle.
+    Each point starts from the same project. The annual timing, discount
+    assumptions and schedules outside the selected axes stay fixed.
+
+    Parameters
+    ----------
+    project : DCFProject
+        Base annual DCF schedules and valuation settings.
+    first : DCFSensitivityAxis
+        First schedule and its factors. This is the outer axis of a grid.
+    second : DCFSensitivityAxis or None, optional
+        A distinct second schedule for a two-way grid. Omit for one-way.
+
+    Returns
+    -------
+    tuple of DCFSensitivityPoint
+        One point per factor or factor pair in supplied order. In a
+        two-way sweep the second factor varies fastest.
+
+    Raises
+    ------
+    ValueError
+        If the base DCF, axes or factors are invalid, or a scaled cash
+        flow or resulting valuation exceeds the supported numeric range.
     """
     axes = (first,) if second is None else (first, second)
     if second is not None and second.schedule == first.schedule:
@@ -107,9 +147,36 @@ def calculate_dcf_switching_value(
 ) -> DCFSensitivityPoint:
     """Find a scale factor that gives zero NPV within an explicit bracket.
 
-    Tolerance is absolute in the project's currency major units. Both bounds
-    are included. Require a crossing or an endpoint within tolerance, and
-    reject a non-unique or numerically indistinguishable bracket.
+    With the rest of the project fixed, scaling one cash schedule changes
+    NPV by a constant amount per unit of factor. This result is a schedule
+    multiplier. Keep its baseline cash schedule with the result.
+
+    Parameters
+    ----------
+    project : DCFProject
+        Base annual DCF schedules and valuation settings.
+    schedule : str
+        One cash schedule, using the names accepted by DCFSensitivityAxis.
+    lower_factor : float
+        Finite nonnegative inclusive lower bound.
+    upper_factor : float
+        Finite inclusive upper bound greater than the lower bound.
+    npv_tolerance : float, optional
+        Positive finite absolute NPV tolerance in project currency major
+        units. Defaults to 1e-8.
+
+    Returns
+    -------
+    DCFSensitivityPoint
+        One factor and the remaining NPV within the requested tolerance.
+        An endpoint can satisfy the tolerance.
+
+    Raises
+    ------
+    ValueError
+        If inputs are invalid, endpoints have indistinguishable NPVs,
+        neither endpoint meets tolerance and the bounds miss a crossing,
+        or no representable factor meets the tolerance.
     """
     amounts = _schedule(project, schedule)
     lower, upper = _factor(lower_factor), _factor(upper_factor)
