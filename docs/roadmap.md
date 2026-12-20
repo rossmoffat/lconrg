@@ -92,3 +92,8 @@ receipts and quotes flat or indexed replacements against explicit or
 calculated billed kW. It captures the full measure request and result for
 offline replay. The worked CCGT and synthetic shortfall have separate
 arithmetic controls.
+
+The [project NPV refresh walkthrough](project-npv-refresh.rst) covers the
+first slice of [#233](https://github.com/rossmoffat/lconrg/issues/233). It
+compares source-relative overrides and complete manifests against one base
+and records the fuel and capex controls.

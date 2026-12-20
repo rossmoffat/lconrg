@@ -181,7 +181,10 @@ def _read(path: Path, read_text: Callable[[Path], str]) -> dict:
 
 
 def _base_case(
-    entry: dict, root: Path, read_text: Callable[[Path], str]
+    entry: dict,
+    root: Path,
+    read_text: Callable[[Path], str],
+    plant_overrides: dict | None = None,
 ) -> tuple[dict, Path | None]:
     if "case_file" not in entry:
         return {}, None
@@ -191,6 +194,8 @@ def _base_case(
     base = _read(path, read_text)
     if set(base) != {"plant", "scenario", "financial"}:
         raise ValueError(f"{path}: expected plant, scenario and financial sections.")
+    if plant_overrides is not None:
+        base["plant"] = {**_object(base["plant"], "plant"), **plant_overrides}
     return base, path
 
 
@@ -202,6 +207,8 @@ def _resolve(
     curves: dict[Path, bytes],
     read: Callable[[Path], bytes],
     read_text: Callable[[Path], str],
+    *,
+    case_file_plant_overrides: dict | None = None,
 ) -> PortfolioEntry:
     entry = _object(
         raw,
@@ -220,7 +227,7 @@ def _resolve(
     if "plant" not in entry and "case_file" not in entry:
         return _resolve_dcf_only(entry)
 
-    base, path = _base_case(entry, root, read_text)
+    base, path = _base_case(entry, root, read_text, case_file_plant_overrides)
     source = str(path) if path else None
     market_root = path.parent if path else root
     original = _object(base.get("scenario", {}), "scenario")
@@ -455,9 +462,9 @@ def load_portfolio(path: str | Path) -> dict[str, PortfolioEntry]:
     return _load_portfolio(Path(path), Path.read_bytes, _read_text)
 
 
-def _load_portfolio(
-    path: Path, read: Callable[[Path], bytes], read_text: Callable[[Path], str]
-) -> dict[str, PortfolioEntry]:
+def _manifest_inputs(
+    path: Path, read_text: Callable[[Path], str]
+) -> tuple[dict, dict, dict]:
     data = _object(
         _read(path, read_text), "manifest", {"financial", "markets", "cases"}
     )
@@ -469,6 +476,13 @@ def _load_portfolio(
     cases = _object(data.get("cases"), "cases")
     if not cases:
         raise ValueError("Portfolio requires at least one case.")
+    return shared, markets, cases
+
+
+def _load_portfolio(
+    path: Path, read: Callable[[Path], bytes], read_text: Callable[[Path], str]
+) -> dict[str, PortfolioEntry]:
+    shared, markets, cases = _manifest_inputs(path, read_text)
     entries = {}
     curves: dict[Path, bytes] = {}
     for name, raw in cases.items():

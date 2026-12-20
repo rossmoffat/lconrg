@@ -57,6 +57,7 @@ from .portfolio import (
     load_portfolio,
 )
 from .project import ProjectCase, load_project
+from .refresh import compare_measures
 from .replay import MeasureRequest, ReplayInputs, capture_replay, load_replay
 from .reporting import (
     AnnualisedFixedCostBreakdown,
@@ -104,6 +105,7 @@ __all__ = [
     "ComparisonDecision",
     "ComparisonMeasure",
     "compare_results",
+    "compare_measures",
     "AnnualisedFixedCostBreakdown",
     "FinanceDescription",
     "annualised_fixed_cost_breakdown",

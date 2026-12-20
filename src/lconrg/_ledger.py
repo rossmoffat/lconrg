@@ -56,6 +56,7 @@ def _profile(
     label: str,
     *,
     year_scope: str = "operating years",
+    field: str | None = None,
 ) -> pd.Series:
     if isinstance(profile, (Mapping, pd.Series)):
         values = _dated_values(profile, label)
@@ -67,7 +68,8 @@ def _profile(
                 details.append(f"missing years: {', '.join(map(str, missing))}")
             if extra:
                 details.append(f"outside {year_scope}: {', '.join(map(str, extra))}")
-            raise ValueError(f"{label} has {'; '.join(details)}.")
+            context = f" Field: {field}." if field else ""
+            raise ValueError(f"{label} has {'; '.join(details)}.{context}")
         return pd.Series(values, dtype=float).reindex(years)
     return pd.Series(_finite(profile, label), index=years, dtype=float)
 
@@ -181,12 +183,20 @@ def _operating_costs(
     operating_years: pd.RangeIndex,
 ) -> tuple[pd.Series, dict[str, pd.Series], bool]:
     loads = _fraction(
-        _profile(scenario.load_factor, operating_years, "Load factor"), "Load factor"
+        _profile(
+            scenario.load_factor, operating_years, "Load factor", field="load_factor"
+        ),
+        "Load factor",
     )
     availability = _fraction(
-        _profile(plant.availability, operating_years, "Availability"), "Availability"
+        _profile(
+            plant.availability, operating_years, "Availability", field="availability"
+        ),
+        "Availability",
     )
-    hours = _profile(scenario.hours_in_year, operating_years, "Hours in year")
+    hours = _profile(
+        scenario.hours_in_year, operating_years, "Hours in year", field="hours_in_year"
+    )
     if (hours <= 0).any():
         raise ValueError("Hours in year must be positive.")
     production = inputs.capacity * (hours * availability * loads)
@@ -196,30 +206,45 @@ def _operating_costs(
                 plant.variable_opex_gbp_per_hour,
                 operating_years,
                 "Variable O&M (£/hour)",
+                field="variable_opex_gbp_per_hour",
             )
             / inputs.capacity
         )
     else:
         variable_opex_rate = _profile(
-            plant.variable_opex_gbp_per_mwh, operating_years, "Variable O&M (£/MWh)"
+            plant.variable_opex_gbp_per_mwh,
+            operating_years,
+            "Variable O&M (£/MWh)",
+            field="variable_opex_gbp_per_mwh",
         )
     fuel = production / inputs.efficiency
     emitted = fuel * inputs.intensity * (1 - inputs.capture)
     stored = fuel * inputs.intensity * inputs.capture
     costs = {
-        "fixed_opex_gbp": _profile(plant.fixed_opex_gbp, operating_years, "Fixed opex"),
+        "fixed_opex_gbp": _profile(
+            plant.fixed_opex_gbp, operating_years, "Fixed opex", field="fixed_opex_gbp"
+        ),
         "variable_opex_gbp": production * variable_opex_rate,
         "fuel_gbp": fuel
-        * _profile(scenario.fuel_price_gbp_per_mwh, operating_years, "Fuel price"),
+        * _profile(
+            scenario.fuel_price_gbp_per_mwh,
+            operating_years,
+            "Fuel price",
+            field="fuel_price_gbp_per_mwh",
+        ),
         "carbon_emissions_gbp": emitted
         * _profile(
-            scenario.carbon_price_gbp_per_tonne, operating_years, "Carbon price"
+            scenario.carbon_price_gbp_per_tonne,
+            operating_years,
+            "Carbon price",
+            field="carbon_price_gbp_per_tonne",
         ),
         "carbon_transport_storage_gbp": stored
         * _profile(
             scenario.co2_transport_storage_gbp_per_tonne,
             operating_years,
             "CO₂ storage price",
+            field="co2_transport_storage_gbp_per_tonne",
         ),
     }
     return production, costs, bool((loads.gt(0) & availability.gt(0)).any())

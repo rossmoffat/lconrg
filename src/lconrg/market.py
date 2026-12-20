@@ -7,6 +7,7 @@ import re
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from itertools import islice
 from numbers import Integral
 from os import PathLike
 from pathlib import Path
@@ -205,14 +206,16 @@ def _fields(header: list[str]) -> list[str]:
 def _check_coverage(
     selected_years: dict[int, float], years: range, fields: list[str]
 ) -> None:
-    # Find the first gap in time proportional to the file, even for a bad lifetime.
-    expected = years.start
-    for year in sorted(selected_years):
-        if year != expected:
-            break
-        expected += 1
-    if expected < years.stop:
-        raise ValueError(f"Missing operating year {expected} for {', '.join(fields)}.")
+    missing = list(islice((year for year in years if year not in selected_years), 1001))
+    if missing:
+        detail = ""
+        if len(missing) > 1:
+            shown = ", ".join(map(str, missing[:1000]))
+            suffix = ", …" if len(missing) > 1000 else ""
+            detail = f" Missing years: {shown}{suffix}."
+        raise ValueError(
+            f"Missing operating year {missing[0]} for {', '.join(fields)}.{detail}"
+        )
 
 
 def _read_rows(
