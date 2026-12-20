@@ -16,6 +16,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import FinancialAssumptions, LCOEResult, PlantSpec, Scenario, __version__
+from ._concession_json import settle_concession_json
 from ._export_files import _publish_exports
 from ._power_json import settle_power_json
 from ._serialization import (
@@ -447,6 +448,21 @@ def settle_power(request: Path) -> None:
         )
     except (OSError, ValueError, TypeError) as exc:
         raise click.ClickException(f"Could not settle power: {exc}") from exc
+
+
+@main.command("settle-concession")
+@click.argument("request", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+def settle_concession(request: Path) -> None:
+    """Settle capacity and delivered service from a concession JSON request."""
+    try:
+        result = settle_concession_json(request.read_bytes())
+        click.echo(
+            json.dumps(
+                asdict(result), default=lambda value: value.isoformat(), allow_nan=False
+            )
+        )
+    except (OSError, ValueError, TypeError) as exc:
+        raise click.ClickException(f"Could not settle concession: {exc}") from exc
 
 
 @main.command()

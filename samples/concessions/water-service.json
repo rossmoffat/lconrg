@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "terms": {
+    "contract_id": "water-service",
+    "source": "Synthetic water-service concession for validation",
+    "currency": "EUR",
+    "capacity_unit": "m3/day",
+    "volume_unit": "m3"
+  },
+  "periods": [
+    {
+      "start_date": "2028-06-01",
+      "end_date": "2028-07-01",
+      "payment_date": "2028-07-15",
+      "contracted_capacity": 100,
+      "available_capacity": 60,
+      "capacity_rate": 12,
+      "deduction_rate": 9,
+      "deduction_cap": 250,
+      "delivered_volume": 700,
+      "tariff_rate": 2.5,
+      "minimum_volume": 1000,
+      "minimum_relief_volume": 200,
+      "delivery_target": 850,
+      "penalty_rate": 4,
+      "penalty_cap": 450
+    },
+    {
+      "start_date": "2028-07-01",
+      "end_date": "2028-08-01",
+      "payment_date": "2028-09-10",
+      "contracted_capacity": 100,
+      "available_capacity": 100,
+      "capacity_rate": 12,
+      "deduction_rate": 9,
+      "deduction_cap": 250,
+      "delivered_volume": 1100,
+      "tariff_rate": 2.5,
+      "minimum_volume": 1000,
+      "minimum_relief_volume": 0,
+      "delivery_target": 950,
+      "penalty_rate": 4,
+      "penalty_cap": 450
+    }
+  ]
+}

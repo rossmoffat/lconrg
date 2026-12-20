@@ -727,3 +727,24 @@ walkthrough, commercial assumptions, applicable rules and reference cases.
 .. autoclass:: lconrg.PowerSettlement
 
 .. autofunction:: lconrg.settle_power_contracts
+
+
+Availability and throughput concessions
+---------------------------------------
+
+See :doc:`architecture/concessions` for contract and date conventions and
+the water-service reference.
+
+.. autoclass:: lconrg.ConcessionTerms
+
+.. autoclass:: lconrg.ConcessionPeriod
+
+.. autoclass:: lconrg.ConcessionCashLine
+
+.. autoclass:: lconrg.ConcessionPeriodSettlement
+
+.. autoclass:: lconrg.MonthlyConcessionCash
+
+.. autoclass:: lconrg.ConcessionSettlement
+
+.. autofunction:: lconrg.settle_concession

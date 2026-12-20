@@ -38,3 +38,8 @@ The [M2 power contract reference](architecture/power-contracts.rst) reconciles
 eligible and sold MWh, separate PPA, CfD and merchant cash, contract expiry,
 index lag and delayed payments. It records the scope of the versioned GB and
 Irish hourly rules and the acceptance tolerances.
+
+
+The [M2 water-service concession reference](architecture/concessions.rst)
+reconciles a capped outage deduction, an explicitly relieved take-or-pay
+minimum, a capped delivery penalty, and payment across reporting months.
