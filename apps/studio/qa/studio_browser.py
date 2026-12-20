@@ -325,14 +325,55 @@ def _edit_method(page: Page, name: str, method: str | None = None) -> None:
         ).to_be_visible()
 
 
-def _upload_and_recover(page: Page, url: str) -> None:
-    uploader = page.locator('[data-testid="stFileUploader"]').filter(
+def _open_portfolio_import(page: Page) -> Locator:
+    summary = page.locator("summary").filter(has=_text(page, "Import portfolio"))
+    expect(summary).to_be_visible()
+    details = summary.locator("..")
+    if details.get_attribute("open") is None:
+        summary.press("Enter")
+    expect(details).to_have_attribute("open", "")
+    uploader = details.get_by_test_id("stFileUploader").filter(
         has_text="Upload case JSONs and market CSVs"
     )
-    if not uploader.is_visible():
-        _text(page, "Import portfolio").click()
     expect(uploader).to_be_visible()
-    uploader = uploader.locator('input[type="file"]')
+    return uploader.locator('input[type="file"]')
+
+
+def _set_import_append(page: Page, *, enabled: bool) -> None:
+    checkbox = page.get_by_role("checkbox", name="Append to loaded cases", exact=True)
+    expect(checkbox).to_be_enabled()
+    if checkbox.is_checked() != enabled:
+        # The native checkbox supports Space even when scrolling the label
+        # into view would hit another expander during a Streamlit rerender.
+        checkbox.press("Space")
+    expect(checkbox).to_be_checked(checked=enabled)
+
+
+def _stage_replacement(page: Page) -> Locator:
+    uploader = _open_portfolio_import(page)
+    mapping = page.get_by_role(
+        "textbox", name="Technology ID — qa-replacement__qa-reference.json", exact=True
+    )
+    if not mapping.is_visible():
+        uploader.set_input_files(sample_upload("qa-replacement", "qa-reference"))
+    expect(mapping).to_have_value("qa-replacement")
+    _set_import_append(page, enabled=False)
+    stage = _button(page, "Stage import")
+    expect(stage).to_be_enabled()
+    stage.press("Enter")
+    expect(
+        page.get_by_text(re.compile(r"^Ready: qa-replacement / qa-reference"))
+    ).to_be_visible()
+    load = _button(page, "Load selected cases")
+    expect(load).to_be_enabled()
+    load.press("Enter")
+    confirm = _button(page, "Replace portfolio and discard working changes")
+    expect(confirm).to_be_enabled()
+    return confirm
+
+
+def _upload_and_recover(page: Page, url: str) -> None:
+    uploader = _open_portfolio_import(page)
     uploader.set_input_files(
         [
             sample_upload("qa-ccgt", "reference"),
@@ -371,9 +412,7 @@ def _upload_and_recover(page: Page, url: str) -> None:
     revision = _revision(page)
     edited = _metric(page).get_attribute("data-value")
     assert edited and "98.53" in edited
-    append = _text(page, "Append to loaded cases")
-    if not page.get_by_role("checkbox", name="Append to loaded cases").is_checked():
-        append.click()
+    _set_import_append(page, enabled=True)
     _button(page, "Stage import").press("Enter")
     expect(load).to_be_enabled()
     # Keyboard activation targets the settled button even while WebKit is
@@ -395,32 +434,14 @@ def _upload_and_recover(page: Page, url: str) -> None:
 
     # Cancellation has to preserve the old portfolio and not simply dismiss text.
     # Stage and confirm a fresh replacement case; do not depend on retained files.
-    upload_label = _text(page, "Import portfolio")
-    if not append.is_visible():
-        upload_label.click()
+    _open_portfolio_import(page)
     previous = page.locator('[data-testid="stFileUploaderFile"]').filter(
         has_text=re.compile(r"qa-cc", re.I)
     )
     if previous.is_visible():
         previous.get_by_role("button").click()
         expect(previous).to_have_count(0)
-    replace = _button(page, "Replace portfolio and discard working changes")
-
-    def stage_replacement() -> None:
-        if not append.is_visible():
-            upload_label.click()
-        mapping = page.get_by_text(re.compile(r"Technology ID.*qa-replacement"))
-        if not mapping.is_visible():
-            uploader.set_input_files(sample_upload("qa-replacement", "qa-reference"))
-        expect(mapping).to_be_visible()
-        if page.get_by_role("checkbox", name="Append to loaded cases").is_checked():
-            append.click()
-        _button(page, "Stage import").press("Enter")
-        expect(load).to_be_enabled()
-        load.press("Enter")
-        expect(replace).to_be_visible()
-
-    stage_replacement()
+    replace = _stage_replacement(page)
     _button(page, "Cancel replacement").click()
     expect(replace).not_to_be_visible()
     mapping = page.get_by_role(
@@ -436,23 +457,7 @@ def _upload_and_recover(page: Page, url: str) -> None:
         _open_focus(other, url)
         _edit(other, "Gas price", "+25")
         _wait_for_metric(other, "98.53")
-        _text(other, "Import portfolio").click()
-        file_input = (
-            other.locator('[data-testid="stFileUploader"]')
-            .filter(has_text="Upload case JSONs and market CSVs")
-            .locator('input[type="file"]')
-        )
-        file_input.set_input_files(sample_upload("qa-replacement", "qa-reference"))
-        expect(
-            other.get_by_text(re.compile(r"Technology ID.*qa-replacement"))
-        ).to_be_visible()
-        checkbox = other.get_by_role("checkbox", name="Append to loaded cases")
-        if checkbox.is_checked():
-            _text(other, "Append to loaded cases").click()
-        expect(checkbox).not_to_be_checked()
-        _button(other, "Stage import").click()
-        _button(other, "Load selected cases").click()
-        _button(other, "Replace portfolio and discard working changes").click()
+        _stage_replacement(other).press("Enter")
         _wait_for_metric(other, "86.79")
         assert _revision(other) == 0
     finally:
