@@ -228,6 +228,15 @@ def settle_metered_intervals(
         interval_minutes=interval_minutes,
         pricing_resolution_minutes=pricing_resolution_minutes,
     )
+    return _settle_observations(validated, calendar=calendar, currency=currency)
+
+
+def _settle_observations(
+    observations: Iterable[_MeteredObservation],
+    *,
+    calendar: Literal["GB", "IE"],
+    currency: Literal["GBP", "EUR"],
+) -> MeteredSettlement:
     intervals = tuple(
         IntervalSettlement(
             row.start_utc,
@@ -238,6 +247,6 @@ def settle_metered_intervals(
             row.price_per_mwh,
             _finite(row.energy_mwh * row.price_per_mwh, "Interval revenue"),
         )
-        for row in validated
+        for row in observations
     )
     return MeteredSettlement(calendar, currency, intervals, _monthly_cash(intervals))

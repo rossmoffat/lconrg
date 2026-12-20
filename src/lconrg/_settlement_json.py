@@ -1,7 +1,9 @@
 """Decode dates and records in versioned settlement requests."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
+
+from .metered import _utc
 
 
 def _date(value: object) -> date:
@@ -11,6 +13,12 @@ def _date(value: object) -> date:
     if value != parsed.isoformat():
         raise ValueError("Use YYYY-MM-DD for local dates.")
     return parsed
+
+
+def _timestamp(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("Use an ISO 8601 UTC timestamp.")
+    return _utc(datetime.fromisoformat(value), "Timestamp")
 
 
 def _object(value: object, label: str) -> dict[str, Any]:

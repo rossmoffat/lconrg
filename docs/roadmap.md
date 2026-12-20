@@ -107,3 +107,8 @@ accrual and cash, including the documented GB and Irish rule coverage.
 [Concession settlement](architecture/concessions.rst) for [#157](https://github.com/rossmoffat/lconrg/issues/157)
 reconciles availability and throughput payments, deductions and minimum
 billing for a dated water-service concession.
+
+
+[External generation and storage schedules](architecture/generation-schedules.rst)
+for [#158](https://github.com/rossmoffat/lconrg/issues/158) reconcile AC flows,
+thermal fuel and emissions, storage losses and shared-connection export cash.
