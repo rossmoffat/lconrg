@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "terms": {
+    "contract_id": "road-availability",
+    "source": "Synthetic lane availability example",
+    "currency": "GBP",
+    "capacity_unit": "lane",
+    "volume_unit": "vehicle passage"
+  },
+  "periods": [
+    {
+      "start_date": "2031-12-01",
+      "end_date": "2032-01-01",
+      "payment_date": "2032-01-15",
+      "contracted_capacity": 4,
+      "available_capacity": 3,
+      "delivered_volume": 0,
+      "capacity_rate": 50,
+      "deduction_rate": 80,
+      "deduction_cap": 60
+    },
+    {
+      "start_date": "2032-01-01",
+      "end_date": "2032-02-01",
+      "payment_date": "2032-02-15",
+      "contracted_capacity": 4,
+      "available_capacity": 4,
+      "delivered_volume": 0,
+      "capacity_rate": 50,
+      "deduction_rate": 80,
+      "deduction_cap": 60
+    }
+  ]
+}

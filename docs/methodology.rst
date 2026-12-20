@@ -100,6 +100,7 @@ Validation and conventions
    architecture/power-contracts
    architecture/generation-schedules
    architecture/concessions
+   architecture/commercial-settlement
    architecture/dated-fx
    architecture/currency-curves
    architecture/cash-reconciliation
