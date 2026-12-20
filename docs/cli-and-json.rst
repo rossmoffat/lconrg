@@ -4,7 +4,7 @@ CLI & JSON
 Run a project from a JSON file, save the annual ledgers and take them into
 Excel. The :doc:`quick-start` shows how to run the commands and obtain the
 worked case. If you are using its isolated environment, replace ``lconrg``
-at the start of each command below with
+at the start of the released commands in the table with
 ``uvx --python 3.12 --from 'lconrg-uk==2026.12.19.1' lconrg``. Replace the
 example filenames with your case paths and choose new filenames for exports.
 
@@ -44,41 +44,64 @@ the JSON; paths are relative to the file in which they are declared.
 
    usage
 
+.. _project-dcf-csv:
+
+Reconcile the project CSV
+-------------------------
+
+From the development checkout named in :ref:`named-capacity-measures`,
+export the illustrative CCGT's base forecast to a new CSV:
+
+.. code-block:: sh
+
+   uv run --locked lconrg portfolio samples/portfolio/named-capacity.json \
+     --dcf --dcf-csv ccgt-dcf.csv
+
+The export is the annual **project** ledger, separate from the LCOE
+ledger produced by ``--csv``. In Excel, filter to ``case=ccgt`` and
+``currency=GBP`` before reconciling. Compare the ``net_cash`` and
+``discounted_net_cash`` columns for each payment year:
+
+* Net cash is revenue less operating costs, capex, maintenance,
+  decommissioning and any development costs, plus residual proceeds.
+  ``lifecycle_costs`` is the sum of the maintenance and decommissioning
+  columns. Use either the subtotal or its two components when reconciling.
+* Use ``(1 + rate)^(valuation_year - year)`` for each discount factor.
+  For the CCGT the 2028 capex of £200 million compounds to a £216 million
+  discounted outflow in the 2029 valuation. The 2030 net cash of
+  £58,993,188 discounts to £54,623,322.22.
+* Sum ``discounted_net_cash`` across all 2028–2055 rows for that case or
+  read its 2055 ``cumulative_discounted_cash``. In a filtered Excel table,
+  use ``SUBTOTAL(109, ...)`` to sum only visible rows. The cash is already
+  discounted. Both checks give £122,518,603.98 in real 2026 GBP. Keep the
+  manifest's 8% real rate and 2029 valuation year with the CSV.
+
+This is the valuation of the original forecast. The named capacity quote
+uses a replacement rate for the chosen term and is reported separately.
+
 .. _named-capacity-measures:
 
 Value a project or quote a named capacity contract
 --------------------------------------------------
 
-Install from a checkout containing this example. The named measure commands
-and manifest block require that checkout. They are unavailable in
-v2026.12.19 and v2026.12.19.1.
+Run from a development checkout containing the example. The worked output
+below uses commit ``b9f43c3e2f14c2a4461b31b991da67654b60537e``. The named
+measure commands and manifest block require a compatible checkout and are
+unavailable in v2026.12.19 and v2026.12.19.1.
 
 .. code-block:: sh
 
-   pip install .
-   lconrg portfolio samples/portfolio/named-capacity.json --measure project-npv --json
-   lconrg portfolio samples/portfolio/named-capacity.json --measure capacity-break-even \
+   uv run --locked lconrg portfolio samples/portfolio/named-capacity.json --measure project-npv --json
+   uv run --locked lconrg portfolio samples/portfolio/named-capacity.json --measure capacity-break-even \
      --target capacity-contract --start-year 2030 --term-years 15 --json
 
-.. code-block:: python
-
-   from lconrg import calculate_measure, load_portfolio
-
-   entries = load_portfolio("samples/portfolio/named-capacity.json")
-   result = calculate_measure(
-       entries, measure="capacity-break-even", target="capacity-contract",
-       start_year=2030, term_years=15,
-   )
-   print(result.npv, result.quote.rate_per_kw_year, result.quote.repriced_npv)
-
-Pass the manifest path or the entries returned by ``load_portfolio``.
-Use ``--case`` or ``case=`` when the manifest contains multiple members.
-``--target`` or ``target=`` can be omitted when exactly one capacity stream
-exists. The start and positive term are required. The start year is inclusive.
-Use ``to_dict()`` to get the Python equivalent of CLI JSON. The JSON reports
-the unrounded quote and each input stream's forecast cash by payment year.
-Use ``portfolio --dcf`` for the existing DCF CSV workflow.
-Measure mode also supports saving and replaying its complete request.
+Use ``--case`` when the manifest contains multiple members. ``--target`` can
+be omitted when exactly one capacity stream exists. The start and positive
+term are required. The start year is inclusive. The JSON reports the unrounded
+quote and each input stream's forecast cash by payment year.
+Use ``portfolio --dcf`` for the DCF CSV workflow. Measure mode also supports
+saving and replaying the complete request.
+See :ref:`ccgt-python-dcf` for the same case in Python.
 
 Add ``annual_receipts`` to a portfolio member with a ``dcf`` section. Set
 ``schema_version`` to 1 and declare the project ``currency`` and
@@ -111,10 +134,10 @@ nonblank ``source``.
 * Both forms accept an optional scalar or annual ``price_per_kw_year``
   in project currency. Supply quantities for every year in the requested
   term, using zero for an unpaid year. Use an explicit zero price for no
-  forecast receipt in a billed year. An omitted forecast in the replacement
-  window leaves base NPV unavailable while allowing the quote. Supply a
-  forecast for positive billed quantities outside that window and for
-  all other contracts.
+  forecast receipt in a billed year. An omitted price for positive billed
+  capacity in the replacement window leaves base NPV unavailable while
+  allowing the quote. Zero billed kW needs no price. Supply prices for
+  positive billed quantities outside that window and in other contracts.
 
 The JSON and Python receipt audit report each capacity stream's effective
 ``billed_kw`` over its whole schedule, including unpaid years. The quote's
@@ -130,8 +153,9 @@ capacity quantities and receipts.
 Choose a flat or indexed rate
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The default ``--quote-basis flat`` uses the project cash-flow basis for a
-constant rate. Use ``--quote-basis indexed`` or ``quote_basis="indexed"``
+For capacity replacement, the default ``--quote-basis flat`` uses a
+constant rate in the project cash-flow basis. Use ``--quote-basis indexed``
+or ``quote_basis="indexed"``
 to quote at the target stream's index reference. Add an ``indexation``
 object with a nonblank, printable ``name``, an integer ``reference_year`` from 1 to
 9999, and a ``multipliers`` schedule of finite, strictly positive factors
@@ -163,10 +187,10 @@ Capture and replay the measure
 
 .. code-block:: sh
 
-   lconrg portfolio samples/portfolio/named-capacity.json --measure capacity-break-even \
+   uv run --locked lconrg portfolio samples/portfolio/named-capacity.json --measure capacity-break-even \
      --target capacity-contract --start-year 2030 --term-years 15 \
      --quote-basis indexed --replay-manifest capacity-replay.json --json
-   lconrg replay capacity-replay.json --json
+   uv run --locked lconrg replay capacity-replay.json --json
 
 .. code-block:: python
 
