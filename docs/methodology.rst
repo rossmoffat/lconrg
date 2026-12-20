@@ -106,6 +106,7 @@ Validation and conventions
    architecture/cash-reconciliation
    architecture/construction
    architecture/debt
+   architecture/uk-tax
    architecture/calculation-replay
    international-reference-cases
    license

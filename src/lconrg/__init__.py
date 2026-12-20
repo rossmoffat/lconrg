@@ -149,6 +149,22 @@ from .sensitivity import (
     calculate_dcf_switching_value,
 )
 from .shared_costs import SharedAnnualCosts
+from .tax import (
+    TaxAccrual,
+    TaxAsset,
+    TaxFinancialYear,
+    TaxLoss,
+    TaxLossRow,
+    TaxOpening,
+    TaxPeriodResult,
+    TaxPoolRow,
+    TaxSale,
+    TaxSchedule,
+    UKTaxCase,
+    UKTaxPeriod,
+    UKTaxScope,
+    calculate_tax,
+)
 
 __all__ = [
     "PortfolioEntry",
@@ -256,6 +272,20 @@ __all__ = [
     "FixedDebtRate",
     "FloatingDebtRate",
     "schedule_debt",
+    "TaxAccrual",
+    "TaxAsset",
+    "TaxFinancialYear",
+    "TaxLoss",
+    "TaxLossRow",
+    "TaxOpening",
+    "TaxPeriodResult",
+    "TaxPoolRow",
+    "TaxSale",
+    "TaxSchedule",
+    "UKTaxCase",
+    "UKTaxPeriod",
+    "UKTaxScope",
+    "calculate_tax",
     "PowerAllocation",
     "PowerCashLine",
     "PowerContract",

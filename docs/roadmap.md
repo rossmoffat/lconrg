@@ -122,3 +122,9 @@ compares equity-first and proportional draws through delayed commissioning.
 floating facilities, fees and conversion. It reconciles linear, annuity
 and bullet repayments, voluntary prepayment and refinancing to the
 project cash ledger.
+
+The [standalone UK corporation tax schedule](architecture/uk-tax.rst) is the
+first slice of [#163](https://github.com/rossmoffat/lconrg/issues/163). It
+reconciles dated allowance pools, trade losses and ordinary CT payments
+through separate actual and unlevered cases. Specialist review is required
+before #163 acceptance.
