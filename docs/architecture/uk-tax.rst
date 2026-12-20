@@ -113,7 +113,8 @@ preserves the ordinary initial credit. If unpaid at that date, the model
 reduces allowable input tax in that return and restores it in the supplier
 payment return, given evidence of filing and cash settlement of the
 clawback return before paying the supplier. Provide each HMRC settlement
-date separately. The calculation rejects incomplete return windows,
+date separately. A refund cannot precede a supplied filing date.
+The calculation rejects incomplete return windows,
 same-quarter repayment and restoration, adjustments with a zero-balance
 clawback return, special tax-point rules, and unresolved cases. Partial
 payment, disputes, insolvency and non-cash settlements remain outside the

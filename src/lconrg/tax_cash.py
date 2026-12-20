@@ -339,8 +339,13 @@ def _vat_cash(
         deadline = _month_start(close, 2) + timedelta(days=6)
         due = deadline if balance > 0 else None
         remittance = projected.pop(close, None)
-        if remittance and remittance.filed_on and remittance.filed_on > deadline:
-            raise ValueError("VAT filing must meet the ordinary return deadline.")
+        if remittance and remittance.filed_on:
+            if remittance.filed_on > deadline:
+                raise ValueError("VAT filing must meet the ordinary return deadline.")
+            if balance < 0 and remittance.on < remittance.filed_on:
+                raise ValueError(
+                    "VAT refund cannot precede the evidenced return filing."
+                )
         posting = _return_posting(
             account, f"{prefix}:return:{close}", balance, due, remittance
         )
