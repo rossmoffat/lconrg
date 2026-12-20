@@ -49,6 +49,7 @@ def _fields(
     edits: list[dict],
     *,
     inherited: dict | None = None,
+    reference_root: Path | None = None,
 ) -> dict:
     """Replace one field at a time, leaving all field values indivisible."""
     existing = {**(inherited or {}), **base}
@@ -66,8 +67,10 @@ def _fields(
                 "source": str(origin),
             }
         )
-        if section == "markets" or section == "scenario" and field == "market_data_csv":
-            value = str(origin.parent.absolute() / _path(value))
+        if reference_root is not None and (
+            section == "markets" or section == "scenario" and field == "market_data_csv"
+        ):
+            value = str(reference_root / _path(value))
         updated[field] = value
     return updated
 
@@ -119,6 +122,7 @@ def _overlay(
     markets: dict,
     patch: dict,
     origin: Path,
+    reference_root: Path,
 ) -> tuple[dict, dict, dict, dict | None, list[dict]]:
     _object(patch, "overrides", {"cases", "financial", "markets"})
     members = _object(patch.get("cases", {}), "overrides.cases")
@@ -166,13 +170,21 @@ def _overlay(
             amended[section] = _receipt_fields(base_fields, fields, origin, edits)
         else:
             amended[section] = _fields(
-                base_fields, fields, section, origin, edits, inherited=inherited
+                base_fields,
+                fields,
+                section,
+                origin,
+                edits,
+                inherited=inherited,
+                reference_root=reference_root,
             )
 
     market_patch = _object(patch.get("markets", {}), "overrides.markets", set(markets))
     if market_patch.keys() - {amended.get("market")}:
         raise ValueError("Override only the named market used by the selected case.")
-    markets = _fields(markets, market_patch, "markets", origin, edits)
+    markets = _fields(
+        markets, market_patch, "markets", origin, edits, reference_root=reference_root
+    )
     if not edits:
         raise ValueError("Supply at least one override field.")
     return amended, financial, markets, case_file_plant, edits

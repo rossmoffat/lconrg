@@ -21,12 +21,13 @@ def _record(
     prefix: _Field,
     values: dict,
     source: Path,
+    resolve_reference: Callable[[Path], Path],
 ) -> None:
     for field, value in values.items():
         path = None
         if prefix == ("markets",) or field in ("case_file", "market_data_csv"):
             if isinstance(value, str):
-                path = (source.parent / value).resolve()
+                path = resolve_reference(source.parent / value)
         declarations[(*prefix, field)] = _Declaration(value, source, path)
 
 
@@ -37,19 +38,32 @@ def _manifest_declarations(
     markets: dict,
     entry: PortfolioEntry,
     read_text: Callable[[Path], str],
+    resolve_reference: Callable[[Path], Path],
 ) -> dict[_Field, _Declaration]:
     declarations: dict[_Field, _Declaration] = {}
     case, case_source = _base_case(member, source.parent, read_text)
     if case_source is not None:
         for section, values in case.items():
-            _record(declarations, ("case_file", section), values, case_source)
+            _record(
+                declarations,
+                ("case_file", section),
+                values,
+                case_source,
+                resolve_reference,
+            )
     if entry.case is not None:
-        _record(declarations, ("shared", "financial"), financial, source)
+        _record(
+            declarations, ("shared", "financial"), financial, source, resolve_reference
+        )
     if entry.market is not None:
         _record(
-            declarations, ("markets",), {entry.market: markets[entry.market]}, source
+            declarations,
+            ("markets",),
+            {entry.market: markets[entry.market]},
+            source,
+            resolve_reference,
         )
-    _member_declarations(declarations, member, source)
+    _member_declarations(declarations, member, source, resolve_reference)
     profile = entry.market_profile
     if profile is not None:
         market_source = Path(profile.source_name)
@@ -67,12 +81,17 @@ def _manifest_declarations(
 
 
 def _member_declarations(
-    declarations: dict[_Field, _Declaration], member: dict, source: Path
+    declarations: dict[_Field, _Declaration],
+    member: dict,
+    source: Path,
+    resolve_reference: Callable[[Path], Path],
 ) -> None:
     for section, values in member.items():
         if section == "annual_receipts":
             metadata = {key: value for key, value in values.items() if key != "streams"}
-            _record(declarations, ("member", section), metadata, source)
+            _record(
+                declarations, ("member", section), metadata, source, resolve_reference
+            )
             streams = _object(values.get("streams", {}), "annual_receipts.streams")
             for stream, fields in streams.items():
                 _record(
@@ -80,13 +99,18 @@ def _member_declarations(
                     ("member", section, "streams", stream),
                     _object(fields, "receipt stream"),
                     source,
+                    resolve_reference,
                 )
         elif isinstance(values, dict) and not values:
             declarations[("member", section)] = _Declaration(values, source)
         elif isinstance(values, dict):
-            _record(declarations, ("member", section), values, source)
+            _record(
+                declarations, ("member", section), values, source, resolve_reference
+            )
         else:
-            _record(declarations, ("member",), {section: values}, source)
+            _record(
+                declarations, ("member",), {section: values}, source, resolve_reference
+            )
 
 
 def _manifest_changes(
