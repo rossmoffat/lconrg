@@ -456,6 +456,13 @@ def _value_dated_ledger(
     return _apply_discount(ledger, discount)
 
 
+def _first_operating_fraction(start_year: int, timeline: Timeline | None) -> float:
+    if timeline is None or timeline.first_operating_date is None:
+        return 1.0
+    period = financial_period(start_year, timeline.year_end)
+    return stub_fraction(period, timeline.first_operating_date)
+
+
 def _resolve_annual_ledger(
     plant: PlantSpec,
     scenario: Scenario,
@@ -474,10 +481,8 @@ def _resolve_annual_ledger(
     )
 
     timeline = pricing.timeline
-    fraction = 1.0
-    if timeline is not None and timeline.first_operating_date is not None:
-        first_period = financial_period(start_year, timeline.year_end)
-        fraction = stub_fraction(first_period, timeline.first_operating_date)
+    fraction = _first_operating_fraction(start_year, timeline)
+    if fraction != 1:
         production.iloc[0] *= fraction
         for operating_amounts in operating_costs.values():
             operating_amounts.iloc[0] *= fraction

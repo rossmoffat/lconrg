@@ -31,8 +31,10 @@ from .dcf import DCFProject
 from .fx import _CURRENCIES, _finite
 from .scenario import _MarketYearPrecedence
 
-RevenueUnit = Literal["cash", "per_mwh", "per_kw_year"]
+_MARKET_PROFIT = "market_profit"
+RevenueUnit = Literal["cash", "per_mwh", "per_kw_year", "per_installed_mw_year"]
 _UNITS: tuple[tuple[str, RevenueUnit], ...] = (
+    ("_per_installed_mw_year", "per_installed_mw_year"),
     ("_per_kw_year", "per_kw_year"),
     ("_per_mwh", "per_mwh"),
     ("", "cash"),
@@ -42,22 +44,24 @@ _ID = re.compile(r"[a-z][a-z0-9]*(?:[_-][a-z0-9]+)*")
 
 @dataclass(frozen=True, kw_only=True)
 class RevenueSchedule:
-    """One named gross revenue input for a portfolio DCF.
+    """One named annual revenue input for a portfolio DCF.
 
     Parameters
     ----------
     stream : str
         Existing identifier in annual_receipts.streams. Use lower-case
         ASCII letters, digits and single underscores or hyphens, starting
-        with a letter.
+        with a letter. Use "market_profit" for the full modelled merchant
+        energy scope, paired with a stream definition of kind "market_profit".
     values : float, mapping of int to float or pandas.Series
         Finite signed scalar or calendar-year profile. Scalars repeat over
         eligible years. A profile uses unique integer year labels. Zero
         is a supplied value. Coverage and billing are checked against the
         selected project's stream terms.
-    unit : {'cash', 'per_mwh', 'per_kw_year'}
-        Annual currency total, currency per net MWh for an energy stream,
-        or currency per billed kW-year for a capacity stream.
+    unit : {'cash', 'per_mwh', 'per_kw_year', 'per_installed_mw_year'}
+        Annual currency total, currency per net MWh for energy or market
+        profit, currency per billed kW-year for capacity, or GBP per
+        installed MW-year for market profit.
     currency : {'GBP', 'EUR', 'USD'}
         Currency of the input. It must match the project's DCF currency.
     price_basis : {'real', 'nominal'}
@@ -79,9 +83,13 @@ class RevenueSchedule:
     Notes
     -----
     The DCF normalizes cash to its declared price basis before aggregation.
-    Annual totals are used without proration. The rate forms use modelled
-    net MWh or the existing contract's billed kW-years. This gross input
-    keeps fuel and carbon costs in the DCF.
+    Annual totals are used without proration. The market profit option is
+    GBP energy sales less fuel and carbon emissions costs for the full
+    modelled energy scope in every operating period. The DCF uses that
+    margin in place of gross energy cash and the two covered cost lines.
+    LCOE keeps both costs. A per-installed-MW-year rate uses plant nameplate
+    capacity and the operating fraction of each period. A per-MWh rate
+    uses the actual modelled net MWh for that period.
 
     Examples
     --------
@@ -94,6 +102,11 @@ class RevenueSchedule:
     ...     values={2027: 80, 2028: 70})
     >>> energy.values[2028]
     70.0
+    >>> margin = RevenueSchedule(stream="market_profit",
+    ...     unit="per_installed_mw_year", currency="GBP", price_basis="nominal",
+    ...     values={2028: 20_000})
+    >>> margin.values[2028]
+    20000.0
     """
 
     stream: str
@@ -112,14 +125,7 @@ class RevenueSchedule:
         """Resolve the source basis and copy the supplied annual profile."""
         if not isinstance(self.stream, str) or not _ID.fullmatch(self.stream):
             raise ValueError(f"Invalid revenue stream identifier: {self.stream!r}.")
-        if self.stream == "market_profit":
-            raise ValueError(
-                "Net market profit is not supported by gross revenue schedules."
-            )
-        if self.unit not in ("cash", "per_mwh", "per_kw_year"):
-            raise ValueError(f"Unsupported revenue unit: {self.unit!r}.")
-        if self.currency not in _CURRENCIES:
-            raise ValueError(f"Unsupported revenue currency: {self.currency!r}.")
+        _validate_revenue_unit(self.stream, self.unit, self.currency)
         if not isinstance(self.source, str) or not self.source.strip():
             raise ValueError("A revenue schedule requires a nonblank source.")
         year, date = self.price_base_year, self.price_base_date
@@ -154,6 +160,22 @@ class RevenueSchedule:
             ),
         )
         object.__setattr__(self, "values", _revenue_profile(self.values, self.stream))
+
+
+def _validate_revenue_unit(stream: str, unit: RevenueUnit, currency: str) -> None:
+    if currency not in _CURRENCIES:
+        raise ValueError(f"Unsupported revenue currency: {currency!r}.")
+    if stream == _MARKET_PROFIT:
+        if currency != "GBP" or unit not in (
+            "cash",
+            "per_mwh",
+            "per_installed_mw_year",
+        ):
+            raise ValueError(
+                "Market profit requires GBP cash, per_mwh or per_installed_mw_year."
+            )
+    elif unit not in ("cash", "per_mwh", "per_kw_year"):
+        raise ValueError(f"Unsupported revenue unit {unit!r} for {stream!r}.")
 
 
 def _revenue_profile(
@@ -249,7 +271,7 @@ def _revenue_from_bytes(data: bytes, source: str) -> tuple[RevenueSchedule, ...]
 
 
 def load_revenue_schedules(path: str | Path) -> tuple[RevenueSchedule, ...]:
-    r"""Read named annual gross revenue schedules from a wide UTF-8 CSV.
+    r"""Read named annual gross receipts or market profit from a wide UTF-8 CSV.
 
     Parameters
     ----------
@@ -257,7 +279,10 @@ def load_revenue_schedules(path: str | Path) -> tuple[RevenueSchedule, ...]:
         File with year, price_basis, and at least one of price_base_date or
         price_base_year. Value headings use <stream>_<currency>, optionally
         ending in _per_mwh or _per_kw_year. Use lower-case currency codes and
-        one currency and basis per file. A blank value supplies no entry.
+        one currency and basis per file. Market profit accepts exactly one
+        of market_profit_gbp, market_profit_gbp_per_mwh or
+        market_profit_gbp_per_installed_mw_year. A blank value supplies no
+        entry. Use zero for a declared zero margin.
 
     Returns
     -------
@@ -277,6 +302,8 @@ def load_revenue_schedules(path: str | Path) -> tuple[RevenueSchedule, ...]:
     A valid real base month takes precedence over a legacy base year.
     Nominal inputs omit base values. The project validates eligible-year
     coverage and applies any needed conversion when valuing receipts.
+    Market profit covers every operating year, in place of gross energy
+    receipts and the matching fuel and carbon emissions costs in the DCF.
 
     Examples
     --------

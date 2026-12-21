@@ -363,7 +363,7 @@ def test_parser_errors(manifest, contents, message):
         ("merchant_power_gbp,merchant_power_gbp_per_mwh", "exactly one heading"),
         ("merchant_power_gbp,ancillary_eur", "one revenue currency"),
         ("other_gbp_per_unit,ancillary_gbp", "Unsupported revenue heading"),
-        ("market_profit_gbp,ancillary_gbp", "Net market profit"),
+        ("market_profit_gbp_per_kw_year,ancillary_gbp", "Market profit requires GBP"),
     ],
 )
 def test_ambiguous_or_unsupported_headings(manifest, headings, message):

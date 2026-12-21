@@ -82,3 +82,14 @@ control uses actual December CPI of 100, annualized forecast growth of
 2%, and discount powers of 365/365.25 and 731/365.25. It yields
 −£643,846.50 at the same operating cash amounts. Tests also compare Python
 and CLI and replay with the original files moved.
+
+The [net market profit reference](analyst-guide.rst#analyst-market-profit)
+reconciles three signed input forms to gross merchant energy less fuel and
+carbon emissions. The independent half-year control gives 100,000 net MWh,
+100 installed MW-years and a separate 50,000 billed kW-years. The annual
+control uses a 100 MW plant for a full operating year. Its £26/billed
+kW-year replacement reconciles to zero NPV at half-penny
+absolute tolerance. The dated case uses 183/366 operating days and signed
+elapsed days divided by 365.25 for discounting. The tests confirm identical
+LCOE, the retained CO₂ transport and storage deduction, annual and dated
+CLI/Python parity, and replay after the CSVs are moved.

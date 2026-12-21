@@ -13,6 +13,7 @@ from ._pricing import ResolvedPricing, _effective_rate, resolve_pricing
 from ._receipts import (
     _bind_revenue_schedules,
     _describe_receipts,
+    _net_market_costs,
     _ReceiptStream,
     _streams,
     _total_receipts,
@@ -76,13 +77,16 @@ class PortfolioEntry:
         capacity terms here. Leave value fields out for names supplied in
         revenue_schedules.
     revenue_schedules : tuple of RevenueSchedule, optional
-        Source-basis gross inputs keyed to existing named receipt definitions.
-        Use one schedule per stream. Empty by default.
+        Source-basis inputs keyed to named receipt definitions. Use one
+        schedule per stream. Empty by default. The GBP market_profit stream
+        requires shared plant costs and covers every operating period.
 
     Notes
     -----
     Revenue schedules convert at valuation time and only affect project DCF.
     Supply either inline values or a revenue schedule for each named stream.
+    Market profit replaces gross energy receipts and the covered fuel and
+    carbon emissions cost lines in DCF. LCOE still uses both cost lines.
     """
 
     case: Case | None = None
@@ -536,6 +540,8 @@ def load_portfolio(path: str | Path) -> dict[str, PortfolioEntry]:
         Manifest path. A member's revenue_data_csv accepts one path or a
         nonempty list of paths relative to this manifest. One file may
         supply several distinct named streams, each in that file's basis.
+        A market_profit schedule declares a full-scope GBP margin
+        for a plant-backed DCF with shared annual costs.
 
     Returns
     -------
@@ -837,19 +843,19 @@ def _calculate_dated_member(
     )
 
 
-def _named_receipts(
+def _project_receipts(
     entry: PortfolioEntry,
     project: DCFProject,
     ledger: pd.DataFrame | None,
     *,
     timeline: Timeline | None = None,
-) -> dict[str, _ReceiptStream]:
+) -> tuple[dict[str, _ReceiptStream], pd.DataFrame | None]:
     if entry.annual_receipts is None:
         if entry.revenue_schedules:
             raise ValueError(
                 "Revenue schedules require annual_receipts stream definitions."
             )
-        return {}
+        return {}, ledger
     if (isinstance(project.revenue, pd.Series) and not project.revenue.empty) or (
         not isinstance(project.revenue, pd.Series) and project.revenue
     ):
@@ -866,7 +872,7 @@ def _named_receipts(
             operating_years = set(range(start, end + 1))
         if ledger is not None:
             generation = ledger["generation_mwh"].loc[start:end]
-    return _streams(
+    streams = _streams(
         entry.annual_receipts,
         project,
         shared.dcf_real_price_base_year if shared else None,
@@ -879,6 +885,7 @@ def _named_receipts(
         else None,
         timeline=timeline,
     )
+    return streams, _net_market_costs(streams, ledger)
 
 
 def _value_project(
@@ -888,7 +895,7 @@ def _value_project(
     *,
     timeline: Timeline | None = None,
 ) -> tuple[DCFResult, dict[str, dict] | None]:
-    streams = _named_receipts(entry, project, ledger, timeline=timeline)
+    streams, ledger = _project_receipts(entry, project, ledger, timeline=timeline)
     if streams:
         project = replace(project, revenue=_total_receipts(streams))
     return _calculate_dcf(project, ledger, timeline=timeline), (
