@@ -346,10 +346,19 @@ def _resolved_record(inputs: ReplayInputs) -> dict:
 def _resolved_entries(inputs: ReplayInputs) -> dict:
     entries = {label: asdict(entry) for label, entry in inputs.entries.items()}
     for entry in entries.values():
+        # Provenance is derived from the checksummed original market bytes.
+        # Keep the resolved v1 record compatible with existing snapshots.
+        if entry["market_profile"] is not None:
+            del entry["market_profile"]["_year_precedence"]
+        if not entry["revenue_schedules"]:
+            del entry["revenue_schedules"]
         if entry["annual_receipts"] is None:
             del entry["annual_receipts"]
-        if entry["shared_annual_costs"] is None:
+        shared = entry["shared_annual_costs"]
+        if shared is None:
             del entry["shared_annual_costs"]
+        elif shared["dcf_valuation_date"] is None:
+            del shared["dcf_valuation_date"]
         if entry["dcf_discount_rate_source"] is None:
             del entry["dcf_discount_rate_source"]
         project = entry["dcf_project"]

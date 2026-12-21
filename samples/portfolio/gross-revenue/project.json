@@ -1,0 +1,42 @@
+{
+  "cases": {
+    "ccgt": {
+      "plant": {
+        "capacity_mw": 100,
+        "efficiency": 0.5,
+        "start_year": 2027,
+        "lifetime_years": 2,
+        "capital_cost_gbp": {"2026": 10000000},
+        "fixed_opex_gbp": 4000000
+      },
+      "scenario": {"load_factor": 0.25, "hours_in_year": 4000},
+      "financial": {
+        "base_year": 2026,
+        "discount_rate": 0.10,
+        "discount_rate_basis": "nominal",
+        "price_basis": "nominal",
+        "reporting_price_base_year": 2026,
+        "inflation_rate": 0.02
+      },
+      "dcf": {"currency": "GBP", "cash_flow_basis": "nominal"},
+      "shared_annual_costs": {},
+      "annual_receipts": {
+        "schema_version": 1,
+        "currency": "GBP",
+        "cash_flow_basis": "nominal",
+        "streams": {
+          "merchant_power": {"kind": "energy"},
+          "ancillary": {"kind": "ancillary"},
+          "cm_contract": {
+            "kind": "capacity",
+            "contracted_mw": "plant",
+            "eligibility_factor": 0.5,
+            "paid_year_fraction": {"2027": 1}
+          },
+          "residual_capacity": {"kind": "capacity"}
+        }
+      },
+      "revenue_data_csv": ["merchant.csv", "capacity.csv", "services.csv"]
+    }
+  }
+}

@@ -44,6 +44,7 @@ from .scenario import (
     COST_LABELS,
     MAX_YEAR,
     MIN_YEAR,
+    MarketPriceBasis,
     calculate_lcoe,
     negative_prices,
 )
@@ -223,6 +224,16 @@ def _show_tariff_pair(console: Console, label: str, result: LCOEResult) -> None:
         )
 
 
+_MARKET_PRICE_REASONS = {
+    "explicit_month": "explicit price_base_date",
+    "year_to_december": "December fallback from price_base_year",
+    "explicit_year": "explicit price_base_year",
+    "inherited_default": "inherited financial price base",
+    "nominal_no_uplift": "already nominal, no CPI uplift",
+    "as_entered": "no price base specified",
+}
+
+
 def _show_input_prices(console: Console, label: str, result: LCOEResult) -> None:
     ledger = result.annual_cashflows
     if (metadata := result.pricing_metadata) is not None:
@@ -233,6 +244,8 @@ def _show_input_prices(console: Console, label: str, result: LCOEResult) -> None
         if metadata.year_end is not None:
             console.print(f"{label} year end: {metadata.year_end}", style="dim")
         for name, basis in metadata.input_price_bases.items():
+            if name in result.market_price_bases:
+                continue
             price_year = metadata.input_price_base_years[name]
             if price_year is not None:
                 price_date = (metadata.input_price_base_dates or {}).get(name)
@@ -246,6 +259,31 @@ def _show_input_prices(console: Console, label: str, result: LCOEResult) -> None
             f"{label} input price base year: {ledger.price_base_year.iloc[0]}",
             style="dim",
         )
+
+    _show_market_prices(console, label, result)
+
+
+def _show_market_prices(console: Console, label: str, result: LCOEResult) -> None:
+    for name, basis in result.market_price_bases.items():
+        price = _describe_market_basis(basis)
+        console.print(Text(f"{label} {PRICE_LABELS[name]}: {price}"), style="dim")
+
+
+def _describe_market_basis(basis_info: MarketPriceBasis) -> str:
+    source = "market CSV" if basis_info.source == "market_csv" else "inline"
+    details = [_MARKET_PRICE_REASONS[basis_info.reason]]
+    if basis_info.ignored_legacy_years:
+        years = ", ".join(map(str, basis_info.ignored_legacy_years))
+        details.append(f"price_base_date took precedence over price_base_year {years}")
+    if basis_info.ignored_invalid_legacy_year:
+        details.append(
+            "price_base_date took precedence over an unrecognised price_base_year"
+        )
+    if basis_info.base_cpi_source:
+        details.append(f"base CPI: {basis_info.base_cpi_source.replace('_', ' ')}")
+    period = basis_info.price_base_month or basis_info.price_base_year
+    convention = f"{basis_info.basis} {period} GBP" if period else basis_info.basis
+    return f"{convention}, {source} ({', '.join(details)})"
 
 
 def _show_cost_breakdown(
@@ -573,6 +611,8 @@ def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -
     console = Console(highlight=False)
     console.print(table)
     for name, member in members.items():
+        if member.result is not None:
+            _show_market_prices(console, name, member.result)
         project_input = member.entry.dcf_project
         rate_source = member.dcf_discount_rate_source
         if project_input is not None and rate_source is not None:
@@ -840,9 +880,9 @@ def _show_measure(result: ProjectMeasure, as_json: bool) -> None:
         if result.npv is not None
         else "unavailable"
     )
-    click.echo(
-        f"{result.case} project NPV: {npv} (valuation year {result.valuation_year})"
-    )
+    date = result.base.valuation_date if result.base is not None else None
+    valuation = f"date {date}" if date is not None else f"year {result.valuation_year}"
+    click.echo(f"{result.case} project NPV: {npv} (valuation {valuation})")
     if result.quote is not None:
         quote = result.quote
         end_year = quote.start_year + quote.term_years - 1
@@ -879,6 +919,22 @@ def _portfolio_report(
             include_dcf=include_dcf,
         )
         output = portfolio_json(members) if as_json else None
+        if audit_path is not None:
+
+            def write_portfolio_audit(
+                output: IO[str], results: dict[str, LCOEResult]
+            ) -> None:
+                write_inflation_audit(
+                    output,
+                    results,
+                    additional_rows={
+                        name: member.shared_cost_inflation_audit
+                        for name, member in members.items()
+                        if member.result is None and member.shared_cost_inflation_audit
+                    },
+                )
+
+            exports[audit_path] = write_portfolio_audit
         if dcf_path is not None:
 
             def write_dcf(output: IO[str], _results: dict[str, LCOEResult]) -> None:

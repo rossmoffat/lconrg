@@ -1,6 +1,7 @@
 """Construct the annual physical and discounted cashflow ledger."""
 
 from collections.abc import Mapping
+from datetime import date
 from numbers import Integral
 from typing import NamedTuple
 
@@ -17,6 +18,7 @@ from .dated import (
     InflationAuditRow,
     Period,
     Timeline,
+    _cpi_source,
     date_month,
     financial_period,
     inflation_levels,
@@ -337,13 +339,6 @@ def _record_inflation_audit(
     vintage = actuals.get("vintage")
     anchor = min(levels, default=None)
 
-    def source(point: int) -> str:
-        if cutoff is not None and point <= cutoff:
-            return "actual"
-        if cutoff is None and point == anchor:
-            return "forecast_anchor"
-        return "forecast"
-
     for i, (period, values) in enumerate(
         zip(periods, ledger[columns].itertuples(index=False, name=None), strict=True)
     ):
@@ -364,8 +359,10 @@ def _record_inflation_audit(
                     month_text(end_month),
                     levels.get(base) if base is not None and indexed else None,
                     levels.get(end_month) if indexed else None,
-                    source(base) if base is not None and indexed else None,
-                    source(end_month) if indexed else None,
+                    _cpi_source(base, cutoff, anchor)
+                    if base is not None and indexed
+                    else None,
+                    _cpi_source(end_month, cutoff, anchor) if indexed else None,
                     float(factors[base][i]) if base is not None and indexed else 1.0,
                     "indexed"
                     if indexed
@@ -376,21 +373,18 @@ def _record_inflation_audit(
             )
 
 
-def _apply_dated_prices(
+def _normalize_dated_costs(
     ledger: pd.DataFrame,
-    finance: FinancialAssumptions,
     costs: dict[str, ResolvedCostPrice],
     timeline: Timeline,
-    rate: float,
     *,
     audit: list[InflationAuditRow] | None = None,
-) -> np.ndarray:
+) -> np.ndarray | None:
+    """Normalize cash in place and return the deflator for real LCOE discounting."""
     periods = [financial_period(year, timeline.year_end) for year in ledger.index]
     dates = [period.end for period in periods]
     months = [date_month(day) for day in dates]
-    term = np.array([(day - timeline.valuation).days / 365.25 for day in dates])
-    with np.errstate(over="ignore", under="ignore"):
-        discount = np.power(1 + rate, -term)
+    deflator = None
     bases = {name: c.base_month for name, c in costs.items()}
     valuation_month = date_month(timeline.valuation)
     levels: dict[int, float] = {}
@@ -407,14 +401,9 @@ def _apply_dated_prices(
             for base in set(bases.values())
             if base is not None
         }
-        if finance.discount_rate_basis == "real":
-            discount *= levels[valuation_month] / price_index
+        deflator = levels[valuation_month] / price_index
         ledger["index_multiplier"] = price_index / levels[timeline.reporting_month]
     else:
-        if finance.discount_rate_basis != "real":
-            raise ValueError(
-                "A dated case without inflation needs a real discount rate."
-            )
         for column, name in _LEDGER_MONETARY_INPUTS.items():
             if (
                 name in bases
@@ -424,8 +413,6 @@ def _apply_dated_prices(
                 raise ValueError(
                     f"{name} is not in the reporting price month; supply inflation."
                 )
-    if not (np.isfinite(discount) & (discount > 0)).all():
-        raise ValueError("The dated discount factors must be positive and finite.")
     if audit is not None:
         _record_inflation_audit(
             audit, ledger, periods, bases, levels, factors, timeline
@@ -434,7 +421,46 @@ def _apply_dated_prices(
         if (base := bases.get(name)) is not None and base in factors:
             ledger[column] *= factors[base]
     ledger["payment_date_ordinal"] = [day.toordinal() for day in dates]
+    return deflator
+
+
+def _dated_discount_factors(
+    rate: float,
+    valuation_date: date,
+    payment_ordinals: np.ndarray,
+    deflator: np.ndarray | None = None,
+) -> np.ndarray:
+    term = (payment_ordinals - valuation_date.toordinal()) / 365.25
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        discount = np.power(1 + rate, -term)
+        if deflator is not None:
+            discount *= deflator
+    if not (np.isfinite(discount) & (discount > 0)).all():
+        raise ValueError("The dated discount factors must be positive and finite.")
     return discount
+
+
+def _value_dated_ledger(
+    ledger: pd.DataFrame,
+    pricing: ResolvedPricing,
+    timeline: Timeline,
+    deflator: np.ndarray | None,
+) -> pd.DataFrame:
+    financial = pricing.financial
+    discount = _dated_discount_factors(
+        _finite(financial.discount_rate, "Discount rate"),
+        timeline.valuation,
+        ledger.payment_date_ordinal.to_numpy(),
+        deflator if financial.discount_rate_basis == "real" else None,
+    )
+    return _apply_discount(ledger, discount)
+
+
+def _first_operating_fraction(start_year: int, timeline: Timeline | None) -> float:
+    if timeline is None or timeline.first_operating_date is None:
+        return 1.0
+    period = financial_period(start_year, timeline.year_end)
+    return stub_fraction(period, timeline.first_operating_date)
 
 
 def _resolve_annual_ledger(
@@ -455,10 +481,8 @@ def _resolve_annual_ledger(
     )
 
     timeline = pricing.timeline
-    fraction = 1.0
-    if timeline is not None and timeline.first_operating_date is not None:
-        first_period = financial_period(start_year, timeline.year_end)
-        fraction = stub_fraction(first_period, timeline.first_operating_date)
+    fraction = _first_operating_fraction(start_year, timeline)
+    if fraction != 1:
         production.iloc[0] *= fraction
         for operating_amounts in operating_costs.values():
             operating_amounts.iloc[0] *= fraction
@@ -503,9 +527,12 @@ def _value_annual_ledger(
         else {}
     )
     if timeline is not None:
-        discount = _apply_dated_prices(
-            ledger, financial, costs, timeline, rate, audit=audit
-        )
+        if not timeline.indexed and financial.discount_rate_basis != "real":
+            raise ValueError(
+                "A dated case without inflation needs a real discount rate."
+            )
+        deflator = _normalize_dated_costs(ledger, costs, timeline, audit=audit)
+        return _value_dated_ledger(ledger, pricing, timeline, deflator), costs
     else:
         if financial.inflation_rate is not None:
             rate = _apply_inflation(
@@ -516,11 +543,15 @@ def _value_annual_ledger(
         discount = _discount_factors(
             rate, calendar_year(financial.base_year), ledger.index
         )
+    return _apply_discount(ledger, discount), costs
+
+
+def _apply_discount(ledger: pd.DataFrame, discount: np.ndarray) -> pd.DataFrame:
     ledger["discount_factor"] = discount
     ledger["total_cost_gbp"] = ledger[_cost_columns(ledger)].sum(axis=1)
     ledger["discounted_cost_gbp"] = ledger.total_cost_gbp * discount
     ledger["discounted_generation_mwh"] = ledger.generation_mwh * discount
-    return ledger, costs
+    return ledger
 
 
 def _build_ledger(

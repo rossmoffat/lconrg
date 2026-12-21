@@ -72,6 +72,28 @@ The July–June hybrid checks upward rounding even when nearest rounding
 would give a different result. The reference records scope exclusions and
 the human specialist gate.
 
+
+The [gross CCGT revenue reference](analyst-guide.rst#analyst-gross-revenue)
+uses synthetic analyst inputs in one shared-basis file or separate files.
+The two-year independent receipt and NPV controls use a half-penny absolute
+tolerance. The annual capacity quote excludes only the selected payment
+and reconciles to zero NPV with the full returned rate. The dated NPV
+control uses actual December CPI of 100, annualized forecast growth of
+2%, and discount powers of 365/365.25 and 731/365.25. It yields
+−£643,846.50 at the same operating cash amounts. Tests also compare Python
+and CLI and replay with the original files moved.
+
+The [net market profit reference](analyst-guide.rst#analyst-market-profit)
+reconciles three signed input forms to gross merchant energy less fuel and
+carbon emissions. The independent half-year control gives 100,000 net MWh,
+100 installed MW-years and a separate 50,000 billed kW-years. The annual
+control uses a 100 MW plant for a full operating year. Its £26/billed
+kW-year replacement reconciles to zero NPV at half-penny
+absolute tolerance. The dated case uses 183/366 operating days and signed
+elapsed days divided by 365.25 for discounting. The tests confirm identical
+LCOE, the retained CO₂ transport and storage deduction, annual and dated
+CLI/Python parity, and replay after the CSVs are moved.
+
 The [M3 Irish tax reference](architecture/irish-tax.rst) checks separate
 actual and unlevered loss vintages, dated CT and withholding payments,
 two-month VAT and the terminal Part 35D restriction in EUR cents. It records

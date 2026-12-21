@@ -9,11 +9,13 @@ import pandas as pd
 from ._pricing import ResolvedPricing, resolve_pricing
 from ._receipts import (
     _constant_forecast,
+    _describe_receipts,
     _MissingReceiptForecast,
     _ReceiptStream,
     _total_receipts,
 )
 from .case import Case
+from .dated import Timeline
 from .dcf import (
     DCFProject,
     DCFResult,
@@ -26,12 +28,13 @@ from .dcf import (
 from .fx import _finite
 from .portfolio import (
     PortfolioEntry,
+    _dated_member_costs,
     _dcf_hurdle_source,
-    _named_receipts,
+    _project_receipts,
     load_portfolio,
 )
 from .scenario import calendar_year
-from .shared_costs import SharedAnnualCosts, _resolve_shared_costs
+from .shared_costs import SharedAnnualCosts, _dcf_cost_ledger, _resolve_shared_costs
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +139,8 @@ class ProjectMeasure:
         Input stream audit keyed by identifier. Annual cash is keyed by
         year strings. Missing capacity cash is None, distinct from a zero
         forecast. Capacity streams include the full billed kW schedule
-        and the supplied indexation when available.
+        and the supplied indexation when available. Market profit includes
+        its coverage, billing quantity and DCF cost deductions avoided.
     quote : CapacityQuote or None
         Full replacement results. None for a project NPV-only request.
     """
@@ -182,6 +186,8 @@ class ProjectMeasure:
             if self.base
             else None
         )
+        if self.base is not None and self.base.valuation_date is not None:
+            result["valuation_date"] = self.base.valuation_date
         quote = None
         if self.quote is not None:
             quote = asdict(self.quote)
@@ -231,7 +237,9 @@ def _shared_ledgers(
         or project is None
     ):
         raise ValueError("Shared annual costs require a plant case and DCF project.")
-    pricing = resolve_pricing(case.plant, case.financial)
+    if shared.dcf_valuation_date is not None:
+        raise ValueError("Annual comparisons do not support dated shared costs.")
+    pricing = resolve_pricing(case.plant, case.financial, scenario=case.scenario)
     annual, ledger = _resolve_shared_costs(case, project, shared, pricing)
     return pricing, annual, ledger
 
@@ -288,34 +296,6 @@ def _window(stream: _ReceiptStream, years: range) -> dict[int, float]:
             f"Missing years: {missing}.",
         )
     return {year: stream.billed_kw[year] for year in years}
-
-
-def _describe_receipts(streams: dict[str, _ReceiptStream]) -> dict[str, dict]:
-    descriptions = {}
-    for name, stream in streams.items():
-        description: dict[str, object] = {
-            "kind": stream.kind,
-            "source": stream.source,
-            "cash": {
-                str(year): stream.cash.get(year)
-                for year in sorted(stream.cash.keys() | stream.missing_price_years)
-            },
-        }
-        if stream.kind == "capacity":
-            description["billed_kw"] = {
-                str(year): kw for year, kw in sorted(stream.billed_kw.items())
-            }
-        if stream.index is not None:
-            description["indexation"] = {
-                "name": stream.index.name,
-                "reference_year": stream.index.reference_year,
-                "multipliers": {
-                    str(year): factor
-                    for year, factor in sorted(stream.index.multipliers.items())
-                },
-            }
-        descriptions[name] = description
-    return descriptions
 
 
 def _quote_capacity(
@@ -396,12 +376,16 @@ def calculate_measure(
     term_years: int | None = None,
     quote_basis: str | None = None,
 ) -> ProjectMeasure:
-    """Value one annual project or quote a flat or indexed capacity replacement.
+    """Value a project or quote a flat or indexed annual capacity replacement.
 
+    Dated shared GBP projects support project NPV with aggregate nominal or
+    named source-basis receipts. Capacity replacement uses annual timing.
     Capacity replacement excludes the target forecast for the requested
     payment years and keeps all other cash, including the same contract
     outside the window. A missing forecast price for positive billed kW
     inside the target window leaves base NPV unavailable.
+    Market profit can replace gross energy receipts and matching fuel and
+    carbon emissions charges in either measure.
     A flat quote uses the project's real or nominal cash-flow basis.
     An indexed quote uses the target's index reference and payment-year factors.
 
@@ -447,6 +431,26 @@ def calculate_measure(
     if quote_basis not in (None, "flat", "indexed"):
         raise ValueError("Capacity quote basis must be flat or indexed.")
     name, entry = _member(portfolio, case)
+    shared = entry.shared_annual_costs
+    if isinstance(shared, SharedAnnualCosts) and shared.dcf_valuation_date is not None:
+        if measure != "project-npv":
+            raise ValueError("Dated shared costs support project-npv only.")
+        plant_case, project = entry.case, entry.dcf_project
+        if not isinstance(plant_case, Case) or not isinstance(project, DCFProject):
+            raise ValueError("Dated shared costs require a plant case and DCF project.")
+        pricing = resolve_pricing(
+            plant_case.plant, plant_case.financial, scenario=plant_case.scenario
+        )
+        schedule = _dated_member_costs(entry, plant_case, project, shared, pricing)
+        result, _, _ = _project_measure(
+            name,
+            entry,
+            _dcf_cost_ledger(schedule.nominal),
+            None,
+            timeline=schedule.dcf_timeline,
+        )
+        return result
+
     _, _, ledger = _shared_ledgers(entry)
     request = (
         _CapacityRequest(target, start_year, term_years, quote_basis)
@@ -481,11 +485,12 @@ def _project_measure(
     capacity_request: _CapacityRequest | None,
     *,
     allow_unavailable_quote: bool = False,
+    timeline: Timeline | None = None,
 ) -> tuple[ProjectMeasure, DCFResult | None, str | None]:
     project = entry.dcf_project
     if project is None:
         raise ValueError(f"Case {name!r} requires a DCF project.")
-    streams = _named_receipts(entry, project, ledger)
+    streams, ledger = _project_receipts(entry, project, ledger, timeline=timeline)
     quote = repriced = unavailable = None
     if capacity_request is not None:
         try:
@@ -507,7 +512,7 @@ def _project_measure(
         base_project = (
             replace(project, revenue=_total_receipts(streams)) if streams else project
         )
-        base = _calculate_dcf(base_project, ledger)
+        base = _calculate_dcf(base_project, ledger, timeline=timeline)
     shared = entry.shared_annual_costs
     price_base_year = (
         entry.annual_receipts.get("price_base_year")

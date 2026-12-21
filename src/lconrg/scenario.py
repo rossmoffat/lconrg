@@ -1,6 +1,6 @@
 """Calculate levelised costs from a single annual cashflow ledger."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from numbers import Integral
@@ -14,7 +14,7 @@ from .dated import (
 )
 
 if TYPE_CHECKING:
-    from ._pricing import ResolvedPricing
+    from ._pricing import ResolvedCostPrice, ResolvedPricing
 
 Year = int | date | np.datetime64
 # Mapping keys are invariant, so list each key type that callers use.
@@ -190,6 +190,30 @@ class PlantSpec:
 
 
 @dataclass(frozen=True)
+class _MarketYearPrecedence:
+    """Legacy years displaced by the explicit market month."""
+
+    ignored_years: tuple[int, ...] = ()
+    ignored_invalid_year: bool = False
+
+
+class _ImportedMarketPrice(dict[int, float]):
+    """A market schedule whose provenance follows the imported values."""
+
+    def __init__(
+        self,
+        prices: Mapping[int, float] | Iterable[tuple[int, float]],
+        *,
+        price_base_date: str | None = None,
+        year_precedence: _MarketYearPrecedence = _MarketYearPrecedence(),
+    ) -> None:
+        # Dict serialization deliberately emits only the annual amounts.
+        super().__init__(prices)
+        self.price_base_date = price_base_date
+        self.year_precedence = year_precedence
+
+
+@dataclass(frozen=True)
 class Scenario:
     """Assumptions for the plant's operating years.
 
@@ -362,6 +386,45 @@ class FinancialAssumptions:
 
 
 @dataclass(frozen=True)
+class MarketPriceBasis:
+    """Explain the effective GBP price basis for one market input.
+
+    Attributes
+    ----------
+    source : {'market_csv', 'inline'}
+        Source of the input price, without a filesystem path.
+    basis : {'real', 'nominal'}
+        Monetary convention of the input.
+    price_base_year : int or None
+        Effective purchasing-power year for real prices.
+    price_base_month : str or None
+        Effective purchasing-power month (YYYY-MM) for dated real prices.
+    reason : str
+        One of ``explicit_month``, ``year_to_december``, ``explicit_year``,
+        ``inherited_default``, ``nominal_no_uplift`` or ``as_entered``.
+    ignored_legacy_years : tuple of int
+        Distinct differing years supplied alongside the explicit month,
+        considering the CSV rows selected for this case or the inline
+        per-input year override.
+    ignored_invalid_legacy_year : bool
+        Whether a superseded CSV year was present in an unrecognised form.
+        Its raw text is not published.
+    base_cpi_source : str or None
+        Origin of the CPI level for this price base in an indexed dated
+        calculation. See ``InflationAuditRow.base_cpi_source``.
+    """
+
+    source: str
+    basis: str
+    price_base_year: int | None
+    price_base_month: str | None
+    reason: str
+    ignored_legacy_years: tuple[int, ...] = ()
+    ignored_invalid_legacy_year: bool = False
+    base_cpi_source: str | None = None
+
+
+@dataclass(frozen=True)
 class PricingMetadata:
     """Resolved price and hurdle conventions for source-aware LCOE.
 
@@ -496,6 +559,10 @@ class LCOEResult:
     inflation_audit : tuple of InflationAuditRow
         Opt-in dated audit records for nonzero costs. An empty tuple
         indicates no audit rows, including when the audit was not requested.
+    market_price_bases : mapping of str to MarketPriceBasis
+        Effective source price bases for imported market curves and inline
+        market inputs contributing to the ledger. Reporting and valuation
+        dates are separate in ``pricing_metadata`` when using dated pricing.
     """
 
     lcoe_gbp_per_mwh: float
@@ -506,6 +573,7 @@ class LCOEResult:
     pricing_metadata: PricingMetadata | None = None
     tariffs: BreakEvenTariffs | None = None
     inflation_audit: tuple[InflationAuditRow, ...] = ()
+    market_price_bases: Mapping[str, MarketPriceBasis] = field(default_factory=dict)
 
 
 def calendar_year(value: object) -> int:
@@ -554,7 +622,7 @@ def calculate_annual_cashflows(
     from ._ledger import _build_ledger
     from ._pricing import resolve_pricing
 
-    pricing = resolve_pricing(plant, financial)
+    pricing = resolve_pricing(plant, financial, scenario=scenario)
     ledger, _ = _build_ledger(plant, scenario, pricing)
     if not np.isfinite(ledger.select_dtypes(include="number").to_numpy()).all():
         raise ValueError(
@@ -622,7 +690,7 @@ def calculate_lcoe(
     from ._ledger import _resolve_annual_ledger
     from ._pricing import resolve_pricing
 
-    pricing = resolve_pricing(plant, financial)
+    pricing = resolve_pricing(plant, financial, scenario=scenario)
     annual = _resolve_annual_ledger(plant, scenario, pricing)
     return _value_lcoe(pricing, annual, include_inflation_audit=include_inflation_audit)
 
@@ -638,17 +706,27 @@ def _value_lcoe(
     include_inflation_audit: bool,
 ) -> LCOEResult:
     """Value a resolved annual ledger owned by the caller."""
-    from ._ledger import _cost_columns, _value_annual_ledger
-    from ._pricing import _pricing_metadata
-    from ._tariffs import _break_even_tariffs
+    from ._ledger import _value_annual_ledger
 
-    effective = pricing.financial
-    if include_inflation_audit and effective.dated is None:
+    if include_inflation_audit and pricing.timeline is None:
         raise ValueError("Inflation audit requires financial.dated.")
     audit: list[InflationAuditRow] = []
     ledger, costs = _value_annual_ledger(
         annual_ledger, pricing, audit=audit if include_inflation_audit else None
     )
+    return _summarize_lcoe(pricing, ledger, costs, tuple(audit))
+
+
+def _summarize_lcoe(
+    pricing: "ResolvedPricing",
+    ledger: pd.DataFrame,
+    costs: dict[str, "ResolvedCostPrice"],
+    audit: tuple[InflationAuditRow, ...],
+) -> LCOEResult:
+    from ._ledger import _cost_columns
+    from ._pricing import _market_price_bases, _pricing_metadata
+    from ._tariffs import _break_even_tariffs
+
     discount = ledger.discount_factor
     cost_columns = _cost_columns(ledger)
     discounted_costs = ledger[cost_columns].multiply(discount, axis=0).sum()
@@ -678,7 +756,8 @@ def _value_lcoe(
     annual = operating.div(ledger.generation_mwh.where(producing)) + spread_cost
     annual = annual.rename("annual_lcoe_gbp_per_mwh")
     metadata = _pricing_metadata(pricing, ledger, costs)
-    tariffs = _break_even_tariffs(ledger, effective, lcoe)
+    market_bases = _market_price_bases(pricing, ledger, costs)
+    tariffs = _break_even_tariffs(ledger, pricing.financial, lcoe)
     return LCOEResult(
         lcoe,
         breakdown,
@@ -687,7 +766,8 @@ def _value_lcoe(
         _annualised_fixed_cost(ledger),
         metadata,
         tariffs,
-        tuple(audit),
+        audit,
+        market_bases,
     )
 
 

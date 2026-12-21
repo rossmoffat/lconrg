@@ -10,12 +10,22 @@ import pandas as pd
 
 from .dated import InflationAuditRow
 from .portfolio import PortfolioResult
-from .scenario import LCOEResult, calendar_year
+from .scenario import _LEDGER_MONETARY_INPUTS, LCOEResult, calendar_year
 
 
 def _summary(result: LCOEResult) -> dict:
     return {
         "lcoe_gbp_per_mwh": result.lcoe_gbp_per_mwh,
+        **(
+            {
+                "market_price_bases": {
+                    name: asdict(basis)
+                    for name, basis in result.market_price_bases.items()
+                }
+            }
+            if result.market_price_bases
+            else {}
+        ),
         **({"tariffs": asdict(result.tariffs)} if result.tariffs is not None else {}),
         **(
             {"pricing_metadata": asdict(result.pricing_metadata)}
@@ -61,17 +71,38 @@ def write_cashflows(output: IO[str], results: dict[str, LCOEResult]) -> None:
         pd.concat(ledgers, names=["case"]).to_csv(output)
 
 
-def write_inflation_audit(output: IO[str], results: dict[str, LCOEResult]) -> None:
+def write_inflation_audit(
+    output: IO[str],
+    results: dict[str, LCOEResult],
+    *,
+    additional_rows: dict[str, tuple[InflationAuditRow, ...]] | None = None,
+) -> None:
     names = ["case", *(field.name for field in fields(InflationAuditRow))]
+    explain_market = any(result.market_price_bases for result in results.values())
+    if explain_market:
+        names.append("market_price_bases")
     writer = csv.DictWriter(output, fieldnames=names)
     writer.writeheader()
-    for name, result in results.items():
-        for row in result.inflation_audit:
+    audits = {name: result.inflation_audit for name, result in results.items()} | (
+        additional_rows or {}
+    )
+    for name, rows in audits.items():
+        result = results.get(name)
+        for row in rows:
             values = asdict(row)
             values["cost_lines"] = "; ".join(row.cost_lines)
             vintage = row.actuals_vintage
             if vintage and vintage.lstrip().startswith(("=", "+", "-", "@")):
                 values["actuals_vintage"] = "'" + vintage
+            if explain_market and result is not None:
+                bases = {
+                    field: asdict(result.market_price_bases[field])
+                    for column in row.cost_lines
+                    if (field := _LEDGER_MONETARY_INPUTS[column])
+                    in result.market_price_bases
+                }
+                if bases:
+                    values["market_price_bases"] = json.dumps(bases, allow_nan=False)
             writer.writerow({"case": name, **values})
 
 
@@ -116,6 +147,8 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
                 "dcf_currency": project.currency,
                 "fx_source": shared.fx_source,
             }
+        if member.receipts is not None:
+            summaries[name]["receipts"] = member.receipts
         if member.dcf is not None and project is not None:
             summaries[name]["dcf"] = {
                 "currency": member.dcf.currency,
@@ -123,6 +156,8 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
                 "discount_rate": float(project.discount_rate),
                 "npv": member.dcf.npv,
             }
+            if member.dcf.valuation_date is not None:
+                summaries[name]["dcf"]["valuation_date"] = member.dcf.valuation_date
             if project.cash_flow_basis is not None:
                 summaries[name]["dcf"].update(
                     cash_flow_basis=project.cash_flow_basis,

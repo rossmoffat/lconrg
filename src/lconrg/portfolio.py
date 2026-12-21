@@ -8,21 +8,38 @@ from typing import Literal
 
 import pandas as pd
 
-from ._pricing import _effective_rate, resolve_pricing
-from ._receipts import _ReceiptStream, _streams, _total_receipts
+from ._ledger import _cost_columns, _value_dated_ledger
+from ._pricing import ResolvedPricing, _effective_rate, resolve_pricing
+from ._receipts import (
+    _bind_revenue_schedules,
+    _describe_receipts,
+    _net_market_costs,
+    _ReceiptStream,
+    _streams,
+    _total_receipts,
+)
 from .case import Case, _parse_sections, _year_keys, load_json_without_duplicates
+from .dated import InflationAuditRow, Timeline
 from .dcf import _DCF_COSTS, DCFProject, DCFResult, _calculate_dcf
 from .market import MarketProfile, _market_from_bytes
 from .reporting import FinanceDescription, describe_finance
+from .revenue_inputs import RevenueSchedule, _revenue_from_bytes
 from .scenario import (
     FinancialAssumptions,
     LCOEResult,
     PlantSpec,
+    _summarize_lcoe,
     _value_lcoe,
     _ZeroGenerationError,
     calculate_lcoe,
 )
-from .shared_costs import SharedAnnualCosts, _resolve_shared_costs
+from .shared_costs import (
+    SharedAnnualCosts,
+    _DatedSharedCosts,
+    _dcf_cost_ledger,
+    _resolve_dated_shared_costs,
+    _resolve_shared_costs,
+)
 
 
 @dataclass(frozen=True)
@@ -56,7 +73,20 @@ class PortfolioEntry:
         Opt in to resolve one annual cost schedule for LCOE and DCF. This
         requires both a plant case and a DCF project.
     annual_receipts : mapping or None, optional
-        Named receipts on the DCF basis. See the project-measure JSON schema.
+        Receipt definitions on the DCF basis. Supply stream kinds and
+        capacity terms here. Leave value fields out for names supplied in
+        revenue_schedules.
+    revenue_schedules : tuple of RevenueSchedule, optional
+        Source-basis inputs keyed to named receipt definitions. Use one
+        schedule per stream. Empty by default. The GBP market_profit stream
+        requires shared plant costs and covers every operating period.
+
+    Notes
+    -----
+    Revenue schedules convert at valuation time and only affect project DCF.
+    Supply either inline values or a revenue schedule for each named stream.
+    Market profit replaces gross energy receipts and the covered fuel and
+    carbon emissions cost lines in DCF. LCOE still uses both cost lines.
     """
 
     case: Case | None = None
@@ -69,6 +99,7 @@ class PortfolioEntry:
     dcf_discount_rate_source: str | None = None
     shared_annual_costs: SharedAnnualCosts | None = None
     annual_receipts: Mapping | None = None
+    revenue_schedules: tuple[RevenueSchedule, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -94,6 +125,15 @@ class PortfolioResult:
     annual_project_costs : pandas.DataFrame or None
         Undiscounted GBP costs and net MWh by year for a shared-cost case.
         This is an input-cost breakdown; do not add it to the DCF totals.
+    normalized_project_costs : pandas.DataFrame or None
+        Undiscounted nominal GBP costs and net MWh in a dated shared-cost
+        case, with the exact payment date recorded as a date ordinal.
+    shared_cost_inflation_audit : tuple of InflationAuditRow
+        Requested CPI provenance for dated shared costs, including when
+        there is no LCOE because generation is zero.
+    receipts : dict or None
+        When source-basis revenue schedules were valued, the named receipt
+        audit with cash amounts, source conventions and applied multipliers.
     lcoe_status : {"calculated", "not_requested", "unavailable"}
         Distinguishes numeric LCOE, absence of a plant request, and a
         plant case with no LCOE result in the combined DCF workflow.
@@ -104,6 +144,9 @@ class PortfolioResult:
     finance: FinanceDescription | None
     dcf: DCFResult | None = None
     annual_project_costs: pd.DataFrame | None = None
+    normalized_project_costs: pd.DataFrame | None = None
+    shared_cost_inflation_audit: tuple[InflationAuditRow, ...] = ()
+    receipts: dict[str, dict] | None = None
 
     @property
     def lcoe_status(self) -> Literal["calculated", "not_requested", "unavailable"]:
@@ -222,10 +265,13 @@ def _resolve(
             "dcf",
             "shared_annual_costs",
             "annual_receipts",
+            "revenue_data_csv",
         },
     )
+    receipts = _receipt_block(entry)
+    schedules = _load_revenue_inputs(entry, root, curves, read, receipts)
     if "plant" not in entry and "case_file" not in entry:
-        return _resolve_dcf_only(entry)
+        return _resolve_dcf_only(entry, receipts, schedules)
 
     base, path = _base_case(entry, root, read_text, case_file_plant_overrides)
     source = str(path) if path else None
@@ -302,14 +348,45 @@ def _resolve(
         project,
         rate_source,
         cost_inputs,
-        _receipt_block(entry),
+        receipts,
+        schedules,
     )
 
 
-def _resolve_dcf_only(entry: dict) -> PortfolioEntry:
+def _load_revenue_inputs(
+    entry: dict,
+    root: Path,
+    files: dict[Path, bytes],
+    read: Callable[[Path], bytes],
+    receipts: dict | None,
+) -> tuple[RevenueSchedule, ...]:
+    if "revenue_data_csv" not in entry:
+        return ()
+    if receipts is None:
+        raise ValueError(
+            "revenue_data_csv requires annual_receipts stream definitions."
+        )
+    raw = entry["revenue_data_csv"]
+    references = raw if isinstance(raw, list) else [raw]
+    if not references:
+        raise ValueError("revenue_data_csv must declare at least one path.")
+    schedules: list[RevenueSchedule] = []
+    for reference in references:
+        path = root / _path(reference)
+        if path not in files:
+            files[path] = read(path)
+        schedules.extend(_revenue_from_bytes(files[path], str(path)))
+    resolved = tuple(schedules)
+    _bind_revenue_schedules(receipts.get("streams"), resolved)
+    return resolved
+
+
+def _resolve_dcf_only(
+    entry: dict, receipts: dict | None, schedules: tuple[RevenueSchedule, ...]
+) -> PortfolioEntry:
     if "dcf" not in entry:
         raise ValueError("Expected plant or case_file, or a DCF-only member.")
-    if entry.keys() - {"dcf", "annual_receipts"}:
+    if entry.keys() - {"dcf", "annual_receipts", "revenue_data_csv"}:
         raise ValueError(
             "A DCF-only member accepts only the dcf section and named receipts."
         )
@@ -317,7 +394,8 @@ def _resolve_dcf_only(entry: dict) -> PortfolioEntry:
     return PortfolioEntry(
         dcf_project=project,
         dcf_discount_rate_source=rate_source,
-        annual_receipts=_receipt_block(entry),
+        annual_receipts=receipts,
+        revenue_schedules=schedules,
     )
 
 
@@ -454,10 +532,38 @@ def _resolve_dcf_basis(
 
 
 def load_portfolio(path: str | Path) -> dict[str, PortfolioEntry]:
-    """Load a JSON manifest in declaration order, without calculating results.
+    """Load a portfolio JSON manifest without calculating results.
 
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        Manifest path. A member's revenue_data_csv accepts one path or a
+        nonempty list of paths relative to this manifest. One file may
+        supply several distinct named streams, each in that file's basis.
+        A market_profit schedule declares a full-scope GBP margin
+        for a plant-backed DCF with shared annual costs.
+
+    Returns
+    -------
+    dict of str to PortfolioEntry
+        Members in declaration order with resolved files and conventions.
+
+    Raises
+    ------
+    ValueError
+        If a manifest or referenced input is unreadable or invalid.
+
+    Notes
+    -----
     Shared financial fields replace case-file fields. Per-member fields win
-    over both. Each named CSV is read once and sliced to each plant's years.
+    over both. Revenue CSV terms bind to annual_receipts.streams by name.
+    Billing, year coverage and basis conversion are checked at valuation.
+
+    Examples
+    --------
+    Load a manifest that declares revenue_data_csv and calculate combined
+    results with calculate_portfolio(load_portfolio("cases.json"), include_dcf=True).
+    See load_revenue_schedules for a runnable CSV example.
     """
     return _load_portfolio(Path(path), Path.read_bytes, _read_text)
 
@@ -502,7 +608,7 @@ def calculate_portfolio(
     include_inflation_audit: bool = False,
     include_dcf: bool = False,
 ) -> dict[str, PortfolioResult]:
-    """Calculate named cases with optional annual DCF and shared costs.
+    """Calculate named cases with optional DCF and shared costs.
 
     Parameters
     ----------
@@ -514,7 +620,7 @@ def calculate_portfolio(
         Ask dated LCOE cases to expose their inflation audit. Plant cases
         must use dated settings when this is requested.
     include_dcf : bool, default False
-        Calculate each supplied annual DCF beside LCOE. At least one entry
+        Calculate each supplied project DCF beside LCOE. At least one entry
         must supply a project when True. DCF-only entries require True.
 
     Returns
@@ -605,7 +711,8 @@ def _calculate_member(
     if case is None:
         if project is None or shared is not None:
             raise ValueError("A DCF-only member requires a DCFProject and DCF enabled.")
-        return PortfolioResult(entry, None, None, _value_project(entry, project, None))
+        value, audit = _value_project(entry, project, None)
+        return PortfolioResult(entry, None, None, value, receipts=audit)
     if not isinstance(case, Case):
         raise ValueError("Expected a Case for LCOE.")
 
@@ -625,7 +732,19 @@ def _calculate_member(
                 raise ValueError(
                     "Provide SharedAnnualCosts and a DCFProject to share costs."
                 )
-            pricing = resolve_pricing(case.plant, case.financial)
+            pricing = resolve_pricing(
+                case.plant, case.financial, scenario=case.scenario
+            )
+            if shared.dcf_valuation_date is not None:
+                return _calculate_dated_member(
+                    entry,
+                    case,
+                    project,
+                    shared,
+                    pricing,
+                    include_dcf=include_dcf,
+                    include_inflation_audit=include_inflation_audit,
+                )
             annual, dcf_ledger = _resolve_shared_costs(case, project, shared, pricing)
             result = _value_lcoe(
                 pricing, annual.copy(), include_inflation_audit=include_inflation_audit
@@ -634,45 +753,151 @@ def _calculate_member(
         if not include_dcf or project is None:
             raise
 
+    dcf, receipts = (
+        _value_project(entry, project, dcf_ledger)
+        if include_dcf and project is not None
+        else (None, None)
+    )
     return PortfolioResult(
         entry,
         result,
         describe_finance(case, result) if result is not None else None,
-        _value_project(entry, project, dcf_ledger)
-        if include_dcf and project is not None
-        else None,
+        dcf,
         annual,
+        receipts=receipts,
     )
 
 
-def _named_receipts(
-    entry: PortfolioEntry, project: DCFProject, ledger: pd.DataFrame | None
-) -> dict[str, _ReceiptStream]:
+def _dated_member_costs(
+    entry: PortfolioEntry,
+    case: Case,
+    project: DCFProject,
+    shared: SharedAnnualCosts,
+    pricing: ResolvedPricing,
+    *,
+    include_inflation_audit: bool = False,
+) -> _DatedSharedCosts:
+    if entry.annual_receipts is not None and not entry.revenue_schedules:
+        raise ValueError(
+            "Dated shared costs require aggregate receipts in dcf.revenue "
+            "or source-basis revenue schedules."
+        )
+    return _resolve_dated_shared_costs(
+        case, project, shared, pricing, include_inflation_audit=include_inflation_audit
+    )
+
+
+def _calculate_dated_member(
+    entry: PortfolioEntry,
+    case: Case,
+    project: DCFProject,
+    shared: SharedAnnualCosts,
+    pricing: ResolvedPricing,
+    *,
+    include_dcf: bool,
+    include_inflation_audit: bool,
+) -> PortfolioResult:
+    schedule = _dated_member_costs(
+        entry,
+        case,
+        project,
+        shared,
+        pricing,
+        include_inflation_audit=include_inflation_audit,
+    )
+    timeline = pricing.timeline
+    assert timeline is not None  # noqa: S101
+    valued = _value_dated_ledger(
+        schedule.nominal.copy(), pricing, timeline, schedule.real_discount_deflator
+    )
+    try:
+        result = _summarize_lcoe(pricing, valued, schedule.prices, schedule.audit)
+    except _ZeroGenerationError:
+        if not include_dcf:
+            raise
+        result = None
+    dcf, receipts = (
+        _value_project(
+            entry,
+            project,
+            _dcf_cost_ledger(schedule.nominal),
+            timeline=schedule.dcf_timeline,
+        )
+        if include_dcf
+        else (None, None)
+    )
+    columns = [
+        *_cost_columns(schedule.nominal),
+        "generation_mwh",
+        "payment_date_ordinal",
+    ]
+    return PortfolioResult(
+        entry,
+        result,
+        describe_finance(case, result) if result is not None else None,
+        dcf,
+        schedule.source,
+        schedule.nominal[columns],
+        schedule.audit,
+        receipts,
+    )
+
+
+def _project_receipts(
+    entry: PortfolioEntry,
+    project: DCFProject,
+    ledger: pd.DataFrame | None,
+    *,
+    timeline: Timeline | None = None,
+) -> tuple[dict[str, _ReceiptStream], pd.DataFrame | None]:
     if entry.annual_receipts is None:
-        return {}
+        if entry.revenue_schedules:
+            raise ValueError(
+                "Revenue schedules require annual_receipts stream definitions."
+            )
+        return {}, ledger
     if (isinstance(project.revenue, pd.Series) and not project.revenue.empty) or (
         not isinstance(project.revenue, pd.Series) and project.revenue
     ):
         raise ValueError("Named receipts conflict with aggregate dcf.revenue.")
     shared = entry.shared_annual_costs
+    case = entry.case
+    plant = case.plant if isinstance(case, Case) else None
+    operating_years = None
     generation = None
-    if ledger is not None and entry.case is not None:
-        plant = entry.case.plant
-        generation = ledger["generation_mwh"].loc[
-            plant.start_year : plant.start_year + plant.lifetime_years - 1
-        ]
-    return _streams(
+    if plant is not None:
+        start = plant.start_year
+        end = start + plant.lifetime_years - 1
+        if entry.revenue_schedules:
+            operating_years = set(range(start, end + 1))
+        if ledger is not None:
+            generation = ledger["generation_mwh"].loc[start:end]
+    streams = _streams(
         entry.annual_receipts,
         project,
         shared.dcf_real_price_base_year if shared else None,
         generation,
-        plant_mw=entry.case.plant.capacity_mw if isinstance(entry.case, Case) else None,
+        plant_mw=plant.capacity_mw if plant is not None else None,
+        operating_years=operating_years,
+        schedules=entry.revenue_schedules,
+        inflation_rate=case.financial.inflation_rate
+        if isinstance(case, Case)
+        else None,
+        timeline=timeline,
     )
+    return streams, _net_market_costs(streams, ledger)
 
 
 def _value_project(
-    entry: PortfolioEntry, project: DCFProject, ledger: pd.DataFrame | None
-) -> DCFResult:
-    if streams := _named_receipts(entry, project, ledger):
+    entry: PortfolioEntry,
+    project: DCFProject,
+    ledger: pd.DataFrame | None,
+    *,
+    timeline: Timeline | None = None,
+) -> tuple[DCFResult, dict[str, dict] | None]:
+    streams, ledger = _project_receipts(entry, project, ledger, timeline=timeline)
+    if streams:
         project = replace(project, revenue=_total_receipts(streams))
-    return _calculate_dcf(project, ledger)
+    return _calculate_dcf(project, ledger, timeline=timeline), (
+        _describe_receipts(streams) if entry.revenue_schedules else None
+    )

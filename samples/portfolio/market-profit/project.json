@@ -1,0 +1,58 @@
+{
+  "cases": {
+    "ccgt": {
+      "plant": {
+        "capacity_mw": 200,
+        "efficiency": 0.5,
+        "fuel_carbon_intensity_t_per_mwh": 0.2,
+        "start_year": 2028,
+        "lifetime_years": 1,
+        "capital_cost_gbp": {"2027": 3000000},
+        "fixed_opex_gbp": 800000,
+        "variable_opex_gbp_per_mwh": 1
+      },
+      "scenario": {
+        "load_factor": 0.5,
+        "hours_in_year": 2000,
+        "fuel_price_gbp_per_mwh": 25,
+        "carbon_price_gbp_per_tonne": 25
+      },
+      "financial": {
+        "base_year": 2027,
+        "discount_rate": 0.1,
+        "discount_rate_basis": "nominal",
+        "price_basis": "nominal",
+        "dated": {
+          "valuation_date": "2027-12-31",
+          "reporting_price_date": "2027-12",
+          "year_end": "12-31",
+          "first_operating_date": "2028-07-02",
+          "inflation_actuals": {
+            "source": "uk_cpi",
+            "vintage": "synthetic-2027-12",
+            "months": {"2027-11": 98, "2027-12": 100}
+          },
+          "inflation_forecast": 0
+        }
+      },
+      "dcf": {"currency": "GBP", "cash_flow_basis": "nominal", "base_year": 2027},
+      "shared_annual_costs": {"dcf_valuation_date": "2027-12-31"},
+      "annual_receipts": {
+        "schema_version": 1,
+        "currency": "GBP",
+        "cash_flow_basis": "nominal",
+        "streams": {
+          "market_profit": {"kind": "market_profit"},
+          "ancillary": {"kind": "ancillary"},
+          "cm_contract": {
+            "kind": "capacity",
+            "contracted_mw": 150,
+            "eligibility_factor": 0.6666666666666666,
+            "paid_year_fraction": {"2028": 0.5}
+          }
+        }
+      },
+      "revenue_data_csv": ["margin-installed.csv", "services.csv"]
+    }
+  }
+}

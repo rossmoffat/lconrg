@@ -61,6 +61,8 @@ def _evaluate(
     measures: tuple[str, ...],
     capacity: _CapacityRequest | None,
 ) -> _Valuation:
+    if entry.revenue_schedules:
+        raise ValueError("Revenue schedules are not supported by refresh comparisons.")
     pricing, annual, dcf_ledger = _shared_ledgers(entry)
     levelised = None
     case = entry.case
