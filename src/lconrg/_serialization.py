@@ -147,6 +147,8 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
                 "dcf_currency": project.currency,
                 "fx_source": shared.fx_source,
             }
+        if member.receipts is not None:
+            summaries[name]["receipts"] = member.receipts
         if member.dcf is not None and project is not None:
             summaries[name]["dcf"] = {
                 "currency": member.dcf.currency,

@@ -315,3 +315,157 @@ Next steps
 * Check the :doc:`international-reference-cases` for independent
   reconciliations and :doc:`architecture/calculation-replay` to save and
   rerun resolved inputs for assurance.
+
+.. _analyst-gross-revenue:
+
+Gross revenue schedules
+-----------------------
+
+Use ``revenue_data_csv`` on a portfolio member with a named
+``annual_receipts`` block and declared DCF basis. Supply one CSV path or an
+array of paths relative to the portfolio manifest. Each file uses one
+currency and one source price basis. Keep fuel and carbon in the case's
+market and cost inputs. Define each receipt's ``kind`` under
+``annual_receipts.streams`` and keep capacity terms there. For imported
+streams, omit the inline cash or rate and optionally omit ``source``. The
+audit takes the source from the CSV. Use separate stream identifiers
+for separate contracts, and one energy stream for the model's net output.
+Leave ``dcf.revenue`` out of the project.
+
+.. list-table:: Gross revenue CSV headings
+   :header-rows: 1
+   :widths: 28 21 51
+
+   * - Heading
+     - Unit or metadata
+     - Rules
+   * - ``year``
+     - Integer model year
+     - Required. One row per year per file. For a dated project, use the
+       closing year of the fiscal period.
+   * - ``price_basis``
+     - ``real`` or ``nominal``
+     - Required and identical across all rows.
+   * - ``price_base_date``
+     - ``YYYY-MM``
+     - Either this heading or ``price_base_year`` must appear. For real
+       prices a valid date takes precedence over the year and requires a
+       dated calculation. An invalid explicit date is an error. Leave
+       both values blank for nominal prices.
+   * - ``price_base_year``
+     - Integer calendar year
+     - Required for real prices without an explicit date. In a dated
+       project, a year-only source uses December.
+   * - ``<stream>_<ccy>``
+     - Annual cash in major currency units
+     - Supported for ``energy``, ``ancillary``, ``other`` and ``capacity``.
+       The value is the full amount even in a partial operating or payment
+       year. Energy, ancillary and other profiles for a plant cover every
+       operating year. For capacity with billing terms, cover every year with
+       positive billed kW and optionally supply residual forecast cash in
+       other years. A capacity cash profile without billing terms can specify
+       any cash-flow years and supplies no strike denominator.
+   * - ``<stream>_<ccy>_per_mwh``
+     - Currency per net MWh
+     - Energy only. Applied to modelled net generation in each operating
+       year. Cover every operating year, including zero-generation years.
+   * - ``<stream>_<ccy>_per_kw_year``
+     - Currency per billed kW-year
+     - Capacity only. Use the configured ``billed_kw`` or contracted MW
+       times 1,000, eligibility and paid-year fraction. Supply all years with
+       positive billed kW, with optional entries for configured zero-billed
+       years. Leave the cell empty for years outside that capacity forecast.
+
+For ``<stream>`` use a lower-case ASCII identifier beginning with a letter.
+Digits and single underscores or hyphens may follow. For ``<ccy>`` use
+``gbp``, ``eur`` or ``usd``, matching the DCF currency. Choose exactly one
+heading per named stream across all files and inline inputs. A blank
+value cell supplies no value. Use ``0`` to declare zero. Signed values
+are allowed. Ancillary and other streams currently use annual cash.
+
+For an annual GBP case, conversion between annual price bases uses
+``financial.inflation_rate``. For dated project NPV, real inputs convert
+to nominal GBP using the pinned CPI levels for the source month and the
+period-end payment month. Nominal inputs to a nominal DCF pass through at
+face value. The audit includes the source basis, effective year or month,
+any superseded legacy year, the applied multiplier and CPI provenance
+where applicable. A dated project can combine sourced schedules with\ndisjoint inline streams on the nominal DCF basis. At least one sourced\nschedule is required to use named receipts with dated project NPV.\nNon-GBP inputs need to be supplied in the DCF currency
+and basis. Capacity break-even supports annual timing. Refresh comparisons
+with these schedules and net market profit are follow-up work.
+
+Runnable CCGT
+^^^^^^^^^^^^^
+
+The complete `samples/portfolio/gross-revenue/project.json` manifest points
+to three source files. The energy and capacity forecasts are in real 2026
+GBP and the services and residual capacity forecasts are in nominal GBP.
+
+.. literalinclude:: ../samples/portfolio/gross-revenue/merchant.csv
+   :language: text
+
+.. literalinclude:: ../samples/portfolio/gross-revenue/capacity.csv
+   :language: text
+
+.. literalinclude:: ../samples/portfolio/gross-revenue/services.csv
+   :language: text
+
+To use one shared-basis file, set ``revenue_data_csv`` to ``"single-file.csv"``.
+It contains the equivalent nominal cash and rates.
+
+.. literalinclude:: ../samples/portfolio/gross-revenue/single-file.csv
+   :language: text
+
+Run the annual capacity quote from the repository root.
+
+.. code-block:: sh
+
+   lconrg portfolio samples/portfolio/gross-revenue/project.json \
+     --measure capacity-break-even --target cm_contract --start-year 2027 \
+     --term-years 1 --json
+
+Equivalent direct Python inputs use the same stream definitions and plant.
+Scalars repeat over operating years for energy, ancillary and other cash.
+For capacity with billing terms, a cash scalar repeats in years with
+positive billed kW, and a rate scalar applies to the configured billed
+years. A cash-only capacity scalar without billing terms uses the plant's
+operating years. A DCF-only case without eligible years requires an explicit
+profile. Mappings and pandas Series use the same year coverage checks as CSVs.
+
+.. code-block:: python
+
+   from dataclasses import replace
+   from pathlib import Path
+
+   from lconrg import RevenueSchedule, calculate_measure, load_portfolio
+
+   portfolio = Path("samples/portfolio/gross-revenue/project.json")
+   case = load_portfolio(portfolio)["ccgt"]
+   base = calculate_measure(portfolio, measure="project-npv")
+   direct = replace(case, revenue_schedules=(
+       RevenueSchedule(stream="merchant_power", unit="per_mwh", currency="GBP",
+                       price_basis="real", price_base_year=2026, values=80),
+       RevenueSchedule(stream="cm_contract", unit="per_kw_year", currency="GBP",
+                       price_basis="real", price_base_year=2026, values={2027: 20}),
+       RevenueSchedule(stream="ancillary", unit="cash", currency="GBP",
+                       price_basis="nominal", values=500_000),
+       RevenueSchedule(stream="residual_capacity", unit="cash", currency="GBP",
+                       price_basis="nominal", values={2028: 250_000}),
+   ))
+   assert calculate_measure({"ccgt": direct}, measure="project-npv").npv == base.npv
+   assert round(base.npv, 2) == -643_636.36
+
+At reference quantities, 100,000 MWh × £80 plus £500,000 plus
+50,000 billed kW-years × £20 gives £9.5m before price-basis conversion.
+For this two-year case, 2% annual inflation on the real inputs produces
+£9.68m and £9.0732m nominal receipts. Outflows are £10m in 2026 and £4m
+in each operating year. Discounting net cash to 2026 at 10% yields
+−£643,636.36. The 2027 quote is £34.56 per billed kW-year in the DCF's
+nominal basis. Use the returned full precision to replace the original
+2027 payment and reconcile to zero NPV within half a penny. The £250,000
+2028 capacity receipt and all other streams stay in the valuation.
+
+To test only the energy curve, change ``merchant.csv`` to
+``merchant-downside.csv``. The £70/MWh real downside leaves generation,
+cost LCOE and the other receipts unchanged, and reduces NPV to
+−£2,430,743.80. Export the measure with ``--replay-manifest`` to capture
+the manifest and the original CSVs for offline replay.

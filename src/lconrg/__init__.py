@@ -111,6 +111,7 @@ from .reporting import (
 )
 from .returns import IRRResult, ProjectReturns, calculate_returns
 from .revenue import calculate_annual_revenue
+from .revenue_inputs import RevenueSchedule, load_revenue_schedules
 from .scenario import (
     COST_LABELS,
     LIFECYCLE_COSTS,
@@ -325,6 +326,8 @@ __all__ = [
     "Scenario",
     "calculate_annual_cashflows",
     "calculate_annual_revenue",
+    "RevenueSchedule",
+    "load_revenue_schedules",
     "calculate_dcf",
     "calculate_dcf_break_even_capacity_rates",
     "calculate_dcf_break_even_tariffs",

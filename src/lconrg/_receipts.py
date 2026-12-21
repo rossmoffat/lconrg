@@ -1,15 +1,17 @@
 """Resolve named annual project receipts on the declared DCF basis."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from math import fsum, isclose
 from typing import cast
 
 import pandas as pd
 
+from .dated import Timeline
 from .dcf import DCFProject
 from .fx import _finite
+from .revenue_inputs import RevenueSchedule, _normalize_receipt
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,7 @@ class _ReceiptStream:
     missing_price_years: frozenset[int]
     index: _CapacityIndex | None = None
     indexed_price: float | None = None
+    price_source: dict | None = None
 
 
 def _object(value: object, label: str, allowed: set[str] | None = None) -> Mapping:
@@ -129,7 +132,13 @@ def _calculated_billed_kw(stream: Mapping, plant_mw: float | None) -> dict[int, 
     return billed
 
 
-def _capacity(stream: Mapping, source: str, plant_mw: float | None) -> _ReceiptStream:
+def _capacity(
+    stream: Mapping,
+    source: str,
+    plant_mw: float | None,
+    schedule: RevenueSchedule | None = None,
+    operating_years: set[int] | None = None,
+) -> _ReceiptStream:
     calculated_fields = {"contracted_mw", "eligibility_factor", "paid_year_fraction"}
     _object(
         stream,
@@ -150,6 +159,8 @@ def _capacity(stream: Mapping, source: str, plant_mw: float | None) -> _ReceiptS
         volume = _schedule(stream["billed_kw"], "Billed capacity kW")
         if min(volume.values()) < 0:
             raise ValueError("Billed capacity kW must be nonnegative.")
+    elif schedule and schedule.unit == "cash" and not calculated_fields & stream.keys():
+        volume = {}
     else:
         if missing_fields := calculated_fields - stream.keys():
             raise ValueError(
@@ -160,7 +171,20 @@ def _capacity(stream: Mapping, source: str, plant_mw: float | None) -> _ReceiptS
     index = (
         _capacity_index(stream["indexation"], years) if "indexation" in stream else None
     )
-    prices, reference_price = _capacity_prices(stream, index, volume)
+    if schedule is not None:
+        paid = {year for year, kw in volume.items() if kw > 0}
+        if schedule.unit == "cash":
+            required = paid if volume else None
+            cash = _revenue_values(
+                schedule, required, scalar_years=paid if volume else operating_years
+            )
+            return _ReceiptStream("capacity", source, cash, volume, frozenset(), index)
+        prices = _revenue_values(
+            schedule, paid, scalar_years=set(volume), allowed=set(volume)
+        )
+        reference_price = None
+    else:
+        prices, reference_price = _capacity_prices(stream, index, volume)
     missing = frozenset(
         year for year, kw in volume.items() if kw > 0 and year not in prices
     )
@@ -255,6 +279,69 @@ def _stream(
     return _ReceiptStream(kind, source, cash, {}, frozenset())
 
 
+def _revenue_values(
+    schedule: RevenueSchedule,
+    required: set[int] | None,
+    *,
+    scalar_years: set[int] | None,
+    allowed: set[int] | None = None,
+) -> dict[int, float]:
+    values = schedule.values
+    if not isinstance(values, Mapping):
+        if not scalar_years:
+            raise ValueError("A scalar revenue schedule requires eligible years.")
+        return dict.fromkeys(
+            sorted(scalar_years), _finite(cast(float, values), schedule.stream)
+        )
+    missing = sorted((required or set()) - values.keys())
+    extra = sorted(values.keys() - allowed) if allowed is not None else []
+    if missing or extra:
+        raise ValueError(
+            f"Revenue coverage has missing years {missing} and extra years {extra}."
+        )
+    return dict(values)
+
+
+def _source_stream(
+    schedule: RevenueSchedule,
+    stream: Mapping,
+    generation: pd.Series | None,
+    plant_mw: float | None,
+    operating_years: set[int] | None,
+) -> _ReceiptStream:
+    if "source" in stream and (
+        not isinstance(stream["source"], str) or not stream["source"].strip()
+    ):
+        raise ValueError("A receipt stream requires a nonblank source.")
+    stream = {**stream, "source": schedule.source}
+    kind = stream.get("kind")
+    if kind == "capacity" and schedule.unit in ("cash", "per_kw_year"):
+        return _capacity(stream, schedule.source, plant_mw, schedule, operating_years)
+    if kind == "energy" and schedule.unit == "per_mwh":
+        if generation is None:
+            raise ValueError("Achieved energy prices require shared plant costs.")
+        values = _revenue_values(
+            schedule,
+            operating_years,
+            scalar_years=operating_years,
+            allowed=operating_years,
+        )
+        return _stream(
+            {**stream, "achieved_price_per_mwh": values}, generation, plant_mw
+        )
+    if kind in ("energy", "ancillary", "other") and schedule.unit == "cash":
+        cash = _revenue_values(
+            schedule,
+            operating_years,
+            scalar_years=operating_years,
+            allowed=operating_years,
+        )
+        return _stream({**stream, "cash": cash}, generation, plant_mw)
+    raise ValueError(
+        f"Revenue unit {schedule.unit!r} is unsupported for kind {kind!r}."
+    )
+
+
 def _streams(
     raw: object,
     project: DCFProject,
@@ -262,6 +349,10 @@ def _streams(
     generation: pd.Series | None,
     *,
     plant_mw: float | None,
+    operating_years: set[int] | None,
+    schedules: tuple[RevenueSchedule, ...],
+    inflation_rate: float | None,
+    timeline: Timeline | None,
 ) -> dict[str, _ReceiptStream]:
     block = _object(
         raw,
@@ -281,6 +372,7 @@ def _streams(
     configured = _object(block.get("streams"), "annual_receipts.streams")
     if not configured:
         raise ValueError("annual_receipts requires at least one named stream.")
+    supplied = _bind_revenue_schedules(configured, schedules)
     streams = {}
     for key, raw_stream in configured.items():
         if (
@@ -291,12 +383,60 @@ def _streams(
         ):
             raise ValueError(f"Invalid receipt stream identifier: {key!r}.")
         try:
-            streams[key] = _stream(raw_stream, generation, plant_mw)
+            if schedule := supplied.get(key):
+                priced = _source_stream(
+                    schedule,
+                    _object(raw_stream, "receipt stream"),
+                    generation,
+                    plant_mw,
+                    operating_years,
+                )
+                cash, audit = _normalize_receipt(
+                    schedule,
+                    priced.cash,
+                    project,
+                    block.get("price_base_year"),
+                    inflation_rate,
+                    timeline,
+                )
+                streams[key] = replace(priced, cash=cash, price_source=audit)
+            else:
+                streams[key] = _stream(raw_stream, generation, plant_mw)
         except ValueError as exc:
             raise ValueError(f"Stream {key!r}: {exc}") from exc
     if sum(stream.kind == "energy" for stream in streams.values()) > 1:
         raise ValueError("Supply one energy stream to allocate net generation once.")
     return streams
+
+
+def _bind_revenue_schedules(
+    configured: object,
+    schedules: tuple[RevenueSchedule, ...],
+) -> dict[str, RevenueSchedule]:
+    definitions = _object(configured, "annual_receipts.streams")
+    supplied: dict[str, RevenueSchedule] = {}
+    for schedule in schedules:
+        if not isinstance(schedule, RevenueSchedule):
+            raise ValueError("Expected RevenueSchedule objects.")
+        name = schedule.stream
+        if name in supplied:
+            raise ValueError(f"Duplicate revenue stream {name!r}.")
+        if name not in definitions:
+            raise ValueError(
+                f"Revenue stream {name!r} requires a named stream definition."
+            )
+        stream = _object(definitions[name], f"receipt stream {name!r}")
+        if stream.keys() & {
+            "cash",
+            "achieved_price_per_mwh",
+            "price_per_kw_year",
+            "indexed_price_per_kw_year",
+        }:
+            raise ValueError(
+                f"Revenue stream {name!r} appears in a schedule and inline."
+            )
+        supplied[name] = schedule
+    return supplied
 
 
 def _validate_price_year(
@@ -356,3 +496,33 @@ def _constant_forecast(
         )
         else None
     )
+
+
+def _describe_receipts(streams: dict[str, _ReceiptStream]) -> dict[str, dict]:
+    descriptions = {}
+    for name, stream in streams.items():
+        description: dict[str, object] = {
+            "kind": stream.kind,
+            "source": stream.source,
+            "cash": {
+                str(year): stream.cash.get(year)
+                for year in sorted(stream.cash.keys() | stream.missing_price_years)
+            },
+        }
+        if stream.price_source is not None:
+            description["price_source"] = stream.price_source
+        if stream.kind == "capacity":
+            description["billed_kw"] = {
+                str(year): kw for year, kw in sorted(stream.billed_kw.items())
+            }
+        if stream.index is not None:
+            description["indexation"] = {
+                "name": stream.index.name,
+                "reference_year": stream.index.reference_year,
+                "multipliers": {
+                    str(year): factor
+                    for year, factor in sorted(stream.index.multipliers.items())
+                },
+            }
+        descriptions[name] = description
+    return descriptions
