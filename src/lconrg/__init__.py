@@ -152,6 +152,13 @@ from .sensitivity import (
 )
 from .shared_costs import SharedAnnualCosts
 from .tax import (
+    IrishInterestLimit,
+    IrishPlantAllowanceRow,
+    IrishPlantAsset,
+    IrishTaxCase,
+    IrishTaxPaymentPlan,
+    IrishTaxPeriod,
+    IrishTaxScope,
     TaxAccrual,
     TaxAsset,
     TaxFinancialYear,
@@ -179,6 +186,12 @@ from .tax_cash import (
     UKWithholding,
     VATInvoice,
     VATPurchaseTerms,
+)
+from .tax_ie_cash import (
+    IrishInterestWithholding,
+    IrishVAT,
+    IrishVATInvoice,
+    IrishWithholding,
 )
 
 __all__ = [
@@ -288,6 +301,17 @@ __all__ = [
     "FixedDebtRate",
     "FloatingDebtRate",
     "schedule_debt",
+    "IrishInterestLimit",
+    "IrishPlantAllowanceRow",
+    "IrishPlantAsset",
+    "IrishInterestWithholding",
+    "IrishTaxCase",
+    "IrishTaxPaymentPlan",
+    "IrishTaxPeriod",
+    "IrishTaxScope",
+    "IrishVAT",
+    "IrishVATInvoice",
+    "IrishWithholding",
     "TaxAccrual",
     "TaxAsset",
     "TaxFinancialYear",

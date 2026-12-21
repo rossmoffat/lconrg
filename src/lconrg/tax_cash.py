@@ -157,7 +157,7 @@ class InterestWithholding:
 
 @dataclass(frozen=True, slots=True)
 class TaxRemittance:
-    """Projected bank date for an HMRC return, including evidenced refund timing."""
+    """Projected bank date for a tax return, including evidenced refund timing."""
 
     period_end: date
     on: date
@@ -167,7 +167,7 @@ class TaxRemittance:
     def __post_init__(self) -> None:
         """Validate remittance dates and provenance."""
         _require_date(self.period_end, "Tax return end")
-        _require_date(self.on, "Projected HMRC bank date")
+        _require_date(self.on, "Projected tax bank date")
         _require_id(self.evidence, "Projected remittance evidence")
         if self.filed_on is not None:
             _require_date(self.filed_on, "VAT return filing date")
@@ -315,6 +315,8 @@ def _vat_cash(
     projected = _remittance_index(schedule.remittances)
     adjustments = []
     for item in schedule.invoices:
+        if not isinstance(item, VATInvoice):
+            raise ValueError("UK VAT requires UK invoice inputs.")
         close = _vat_quarter(item.tax_point, start, end)
         quarterly[close].append(item.vat_minor)
         _record_late_vat(item, (start, end), projected, clawbacks, restorations)
@@ -376,6 +378,8 @@ def _withholding_cash(
     projected = _remittance_index(schedule.remittances)
     adjustments = []
     for item in schedule.interest:
+        if not isinstance(item, InterestWithholding):
+            raise ValueError("UK withholding requires UK yearly interest inputs.")
         period_end = next(
             (end for start, end in periods if start <= item.on <= end), None
         )

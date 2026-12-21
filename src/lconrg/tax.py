@@ -1,4 +1,4 @@
-"""Dated current corporation tax for a bounded standalone UK trading case."""
+"""Dated current corporation tax for supported project trading cases."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -17,6 +17,7 @@ from .tax_cash import (
     _ancillary_cash,
     _month_start,
 )
+from .tax_ie_cash import IrishVAT, IrishWithholding
 
 _Pool = Literal["main", "special"]
 _Basis = Literal["unlevered", "actual"]
@@ -306,6 +307,197 @@ class UKTaxCase:
 
 
 @dataclass(frozen=True, slots=True)
+class IrishTaxScope:
+    """Evidence for a continuing Irish ordinary trade and the stated claims."""
+
+    evidence: str
+    ordinary_irish_trade: bool
+    no_opening_loss_or_interest_balances: bool
+    same_trade_carryforward_only: bool
+    small_company_current_year_ros: bool
+    vat_excluded: bool
+    withholding_excluded: bool
+
+    def __post_init__(self) -> None:
+        """Require affirmative scope and explicit ancillary coverage."""
+        _require_id(self.evidence, "Irish tax scope evidence")
+        if any(
+            value is not True
+            for value in (
+                self.ordinary_irish_trade,
+                self.no_opening_loss_or_interest_balances,
+                self.same_trade_carryforward_only,
+                self.small_company_current_year_ros,
+            )
+        ):
+            raise ValueError("The Irish tax profile requires all scope confirmations.")
+        if (
+            type(self.vat_excluded) is not bool
+            or type(self.withholding_excluded) is not bool
+        ):
+            raise ValueError("Specify explicit Irish VAT and withholding coverage.")
+
+
+@dataclass(frozen=True, slots=True)
+class IrishInterestLimit:
+    """Part 35D classification of the complete eligible debit for one full year.
+
+    The ordinary 30% route requires confirmed single-rate tax EBITDA and no
+    exemptions, elections, interest income, opening capacity or other offsets.
+    An entity outside the legal standalone exemption can still be modeled on
+    its own for tax purposes.
+    """
+
+    evidence: str
+    treatment: Literal["de_minimis", "ordinary_30_percent"]
+    tax_ebitda_minor: int | None = None
+    standalone_exemption_unavailable: bool = False
+
+    def __post_init__(self) -> None:
+        """Validate the supplied Part 35D classification and amounts."""
+        _require_id(self.evidence, "Irish Part 35D evidence")
+        if (
+            self.treatment == "de_minimis"
+            and self.tax_ebitda_minor is None
+            and self.standalone_exemption_unavailable is False
+        ):
+            return
+        if self.treatment != "ordinary_30_percent" or self.tax_ebitda_minor is None:
+            raise ValueError("Specify a supported Irish Part 35D treatment and inputs.")
+        if self.standalone_exemption_unavailable is not True:
+            raise ValueError(
+                "Confirm that the Irish standalone exemption is unavailable."
+            )
+        object.__setattr__(
+            self, "tax_ebitda_minor", _nonnegative(self.tax_ebitda_minor, "Tax EBITDA")
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class IrishPlantAsset:
+    """Owned ordinary plant with documented expenditure and trade use dates.
+
+    The confirmation covers ordinary relief, continuous wholly exclusive
+    trade use from first use, and ownership through the case close.
+    """
+
+    asset_id: str
+    source_id: str
+    expenditure_on: date
+    first_in_use_on: date
+    expenditure_minor: int
+    qualifying_cost_minor: int
+    evidence: str
+    ordinary_owned_trade_plant: bool
+    opening_claimed_minor: int = 0
+
+    def __post_init__(self) -> None:
+        """Check identity, dates, cost and scope evidence."""
+        _require_id(self.asset_id, "Irish plant asset ID")
+        _require_id(self.source_id, "Irish plant expenditure source ID")
+        _require_id(self.evidence, "Irish plant eligibility and use evidence")
+        _require_date(self.expenditure_on, "Irish plant expenditure date")
+        _require_date(self.first_in_use_on, "Irish plant first use date")
+        if not date(2003, 2, 1) <= self.expenditure_on <= self.first_in_use_on:
+            raise ValueError(
+                "Irish plant requires supported expenditure and first use dates."
+            )
+        if self.ordinary_owned_trade_plant is not True:
+            raise ValueError(
+                "Irish plant requires ordinary owned trade use without disposals, "
+                "cessation, leasing or accelerated relief."
+            )
+        for name in (
+            "expenditure_minor",
+            "qualifying_cost_minor",
+            "opening_claimed_minor",
+        ):
+            object.__setattr__(self, name, _nonnegative(getattr(self, name), name))
+        if not 0 < self.qualifying_cost_minor <= self.expenditure_minor:
+            raise ValueError(
+                "Irish qualifying original cost must be positive and within spend."
+            )
+        if self.opening_claimed_minor > self.qualifying_cost_minor:
+            raise ValueError(
+                "Opening Irish plant claims cannot exceed qualifying original cost."
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class IrishPlantAllowanceRow:
+    """One period's original-cost and cumulative-allowance movement in EUR cents."""
+
+    asset: IrishPlantAsset
+    opening_cost_minor: int
+    additions_minor: int
+    closing_cost_minor: int
+    opening_claimed_minor: int
+    allowance_minor: int
+    closing_claimed_minor: int
+
+    @property
+    def unallowed_minor(self) -> int:
+        """Return the original cost still unallowed at period close."""
+        return self.closing_cost_minor - self.closing_claimed_minor
+
+
+@dataclass(frozen=True, slots=True)
+class IrishTaxPaymentPlan:
+    """Projected preliminary and balance bank dates on one calculation basis."""
+
+    evidence: str
+    preliminary_on: date
+    balance_on: date
+
+    def __post_init__(self) -> None:
+        """Validate dates and their evidence."""
+        _require_id(self.evidence, "Irish tax payment evidence")
+        _require_date(self.preliminary_on, "Irish preliminary tax payment date")
+        _require_date(self.balance_on, "Irish balance tax payment date")
+
+
+@dataclass(frozen=True, slots=True)
+class IrishTaxPeriod:
+    """A calendar accounting year of a continuing Irish trade."""
+
+    period_id: str
+    start: date
+    end: date
+    operating: tuple[TaxAccrual, ...]
+    finance: tuple[TaxAccrual, ...]
+    interest_limit: IrishInterestLimit
+    unlevered_payments: IrishTaxPaymentPlan | None = None
+    actual_payments: IrishTaxPaymentPlan | None = None
+
+    def __post_init__(self) -> None:
+        """Freeze the activity records."""
+        object.__setattr__(self, "operating", tuple(self.operating))
+        object.__setattr__(self, "finance", tuple(self.finance))
+
+
+@dataclass(frozen=True, slots=True)
+class IrishTaxCase:
+    """One Irish entity in EUR cents, with separate actual and hypothetical bases."""
+
+    case_id: str
+    account: CashAccount
+    rule_id: str
+    scope: IrishTaxScope
+    prior_unlevered_ct_minor: int
+    prior_actual_ct_minor: int
+    prior_period_evidence: str
+    periods: tuple[IrishTaxPeriod, ...]
+    vat: IrishVAT | None = None
+    withholding: IrishWithholding | None = None
+    plant_assets: tuple[IrishPlantAsset, ...] = ()
+
+    def __post_init__(self) -> None:
+        """Freeze the accounting period sequence."""
+        object.__setattr__(self, "periods", tuple(self.periods))
+        object.__setattr__(self, "plant_assets", tuple(self.plant_assets))
+
+
+@dataclass(frozen=True, slots=True)
 class TaxPoolRow:
     """Allowance and disposal bridge from opening to closing written-down value."""
 
@@ -344,7 +536,7 @@ class TaxFinancialYear:
 class TaxPeriodResult:
     """Tax and cash reconciliation for one period and basis."""
 
-    period: UKTaxPeriod
+    period: UKTaxPeriod | IrishTaxPeriod
     operating_minor: int
     interest_minor: int
     before_losses_minor: int
@@ -362,13 +554,14 @@ class TaxPeriodResult:
 class TaxSchedule:
     """Actual and hypothetical schedules with auditable input and rule provenance."""
 
-    case: UKTaxCase
+    case: UKTaxCase | IrishTaxCase
     pools: tuple[tuple[TaxPoolRow, ...], ...]
     unlevered: tuple[TaxPeriodResult, ...]
     actual: tuple[TaxPeriodResult, ...]
     vat_returns: tuple[TaxReturnCash, ...] = ()
     withholding_returns: tuple[TaxReturnCash, ...] = ()
     adjustments: tuple[TaxCashAdjustment, ...] = ()
+    irish_plant_allowances: tuple[tuple[IrishPlantAllowanceRow, ...], ...] = ()
 
     @property
     def exclusions(self) -> tuple[str, ...]:
@@ -384,7 +577,7 @@ class TaxSchedule:
 
     @property
     def postings(self) -> tuple[CashPosting, ...]:
-        """Return actual CT and remittances to or from HMRC in settlement order."""
+        """Return actual CT and ancillary remittances in settlement order."""
         settlements = (
             *(settlement for row in self.actual for settlement in row.settlements),
             *self.vat_returns,
@@ -472,6 +665,8 @@ class TaxSchedule:
 
 
 def _valid_period(period: UKTaxPeriod, expected_start: date) -> None:
+    if not isinstance(period, UKTaxPeriod):
+        raise ValueError("UK tax requires UK accounting periods.")
     _require_id(period.period_id, "Tax period ID")
     _require_date(period.start, "Tax period start")
     _require_date(period.end, "Tax period end")
@@ -570,7 +765,7 @@ def _check_activity(
     return disposals
 
 
-def _accrual_totals(period: UKTaxPeriod) -> tuple[int, int]:
+def _accrual_totals(period: UKTaxPeriod | IrishTaxPeriod) -> tuple[int, int]:
     if not period.operating or not period.finance:
         raise ValueError(
             "Provide operating and finance accruals, including explicit zeros."
@@ -628,6 +823,16 @@ def _roll_losses(
 ) -> tuple[int, tuple[TaxLossRow, ...], tuple[TaxLoss, ...]]:
     positive = max(0, profit)
     maximum = _LOSS_ALLOWANCE + max(0, positive - _LOSS_ALLOWANCE) // 2
+    return _apply_losses(period, opening, profit, maximum)
+
+
+def _apply_losses(
+    period: UKTaxPeriod | IrishTaxPeriod,
+    opening: tuple[TaxLoss, ...],
+    profit: int,
+    maximum: int,
+) -> tuple[int, tuple[TaxLossRow, ...], tuple[TaxLoss, ...]]:
+    positive = max(0, profit)
     remaining = min(positive, maximum)
     rows = []
     closing = []
@@ -801,8 +1006,12 @@ def _open_registry(
     return registry
 
 
-def calculate_tax(case: UKTaxCase) -> TaxSchedule:
-    """Calculate UK corporation tax on actual and unlevered project assumptions."""
+def calculate_tax(case: UKTaxCase | IrishTaxCase) -> TaxSchedule:
+    """Calculate current tax under the case's jurisdiction-specific rules."""
+    if isinstance(case, IrishTaxCase):
+        from .tax_ie import _calculate_irish_tax
+
+        return _calculate_irish_tax(case)
     _require_id(case.case_id, "Tax case ID")
     if not isinstance(case.account, CashAccount) or case.account.currency != "GBP":
         raise ValueError("UK corporation tax requires one GBP cash account.")
@@ -820,6 +1029,10 @@ def calculate_tax(case: UKTaxCase) -> TaxSchedule:
         raise ValueError(
             "Ancillary data must agree with the explicit VAT and withholding scope."
         )
+    if (case.vat is not None and not isinstance(case.vat, UKVAT)) or (
+        case.withholding is not None and not isinstance(case.withholding, UKWithholding)
+    ):
+        raise ValueError("UK tax requires UK VAT and withholding inputs.")
     balances = (
         _nonnegative(opening.main_minor, "Opening main pool"),
         _nonnegative(opening.special_minor, "Opening special pool"),
