@@ -8,6 +8,7 @@ The LCONRG Project
    quick-start
    analyst-guide
    cli-and-json
+   json-editor
    project-npv-refresh
    reference
    methodology

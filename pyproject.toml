@@ -20,10 +20,12 @@ lconrg = "lconrg.cli:main"
 [dependency-groups]
 dev = [
     "coverage[toml]>=7.6,<8",
+    "jsonschema>=4.26,<5",
     "nox>=2025.2.9",
     "pytest>=8.3,<10",
     "pytest-cov>=6,<8",
     "pytest-mock>=3.14,<4",
+    "referencing>=0.37,<1",
 ]
 app = ["lconrg-studio"]
 docs = [

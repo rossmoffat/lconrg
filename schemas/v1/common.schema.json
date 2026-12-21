@@ -1,0 +1,428 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG v1 shared input definitions",
+  "definitions": {
+    "annualLabel": {"type": "integer"},
+    "year": {"type": "integer", "minimum": 1800, "maximum": 2400},
+    "calendarYear": {"type": "integer", "minimum": 1, "maximum": 9999},
+    "date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "month": {"type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"},
+    "basis": {"enum": ["real", "nominal"]},
+    "currency": {"enum": ["GBP", "EUR", "USD"]},
+    "rate": {"type": "number", "exclusiveMinimum": -1},
+    "amounts": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[0-9]+$"},
+      "additionalProperties": {"type": "number"}
+    },
+    "nonnegativeAmounts": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[0-9]+$"},
+      "additionalProperties": {"type": "number", "minimum": 0}
+    },
+    "numberProfile": {
+      "oneOf": [
+        {"type": "number"},
+        {
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"type": "number"},
+          "minProperties": 1
+        }
+      ]
+    },
+    "positiveProfile": {
+      "oneOf": [
+        {"type": "number", "exclusiveMinimum": 0},
+        {
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"type": "number", "exclusiveMinimum": 0},
+          "minProperties": 1
+        }
+      ]
+    },
+    "fractionProfile": {
+      "oneOf": [
+        {"type": "number", "minimum": 0, "maximum": 1},
+        {
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1},
+          "minProperties": 1
+        }
+      ]
+    },
+    "path": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Local file path. Resolve a relative path against the document that declares it."
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[^\\s=+@\\x00-\\x1f\\x7f-](?:[^\\x00-\\x1f\\x7f]*[^\\s\\x00-\\x1f\\x7f])?$"
+    },
+    "text": {"type": "string", "pattern": "\\S"},
+    "plantBases": {
+      "type": "object",
+      "properties": {
+        "capital_cost_gbp": {"$ref": "#/definitions/basis"},
+        "fixed_opex_gbp": {"$ref": "#/definitions/basis"},
+        "variable_opex_gbp_per_mwh": {"$ref": "#/definitions/basis"},
+        "major_maintenance_gbp": {"$ref": "#/definitions/basis"},
+        "decommissioning_gbp": {"$ref": "#/definitions/basis"},
+        "residual_value_gbp": {"$ref": "#/definitions/basis"},
+        "variable_opex_gbp_per_hour": {"$ref": "#/definitions/basis"}
+      },
+      "additionalProperties": false
+    },
+    "plantYears": {
+      "type": "object",
+      "properties": {
+        "capital_cost_gbp": {"$ref": "#/definitions/year"},
+        "fixed_opex_gbp": {"$ref": "#/definitions/year"},
+        "variable_opex_gbp_per_mwh": {"$ref": "#/definitions/year"},
+        "major_maintenance_gbp": {"$ref": "#/definitions/year"},
+        "decommissioning_gbp": {"$ref": "#/definitions/year"},
+        "residual_value_gbp": {"$ref": "#/definitions/year"},
+        "variable_opex_gbp_per_hour": {"$ref": "#/definitions/year"}
+      },
+      "additionalProperties": false
+    },
+    "plantMonths": {
+      "type": "object",
+      "properties": {
+        "capital_cost_gbp": {"$ref": "#/definitions/month"},
+        "fixed_opex_gbp": {"$ref": "#/definitions/month"},
+        "variable_opex_gbp_per_mwh": {"$ref": "#/definitions/month"},
+        "major_maintenance_gbp": {"$ref": "#/definitions/month"},
+        "decommissioning_gbp": {"$ref": "#/definitions/month"},
+        "residual_value_gbp": {"$ref": "#/definitions/month"},
+        "variable_opex_gbp_per_hour": {"$ref": "#/definitions/month"}
+      },
+      "additionalProperties": false
+    },
+    "financialBases": {
+      "type": "object",
+      "properties": {
+        "capital_cost_gbp": {"$ref": "#/definitions/basis"},
+        "fixed_opex_gbp": {"$ref": "#/definitions/basis"},
+        "variable_opex_gbp_per_mwh": {"$ref": "#/definitions/basis"},
+        "major_maintenance_gbp": {"$ref": "#/definitions/basis"},
+        "decommissioning_gbp": {"$ref": "#/definitions/basis"},
+        "residual_value_gbp": {"$ref": "#/definitions/basis"},
+        "fuel_price_gbp_per_mwh": {"$ref": "#/definitions/basis"},
+        "carbon_price_gbp_per_tonne": {"$ref": "#/definitions/basis"},
+        "co2_transport_storage_gbp_per_tonne": {"$ref": "#/definitions/basis"},
+        "variable_opex_gbp_per_hour": {"$ref": "#/definitions/basis"}
+      },
+      "additionalProperties": false
+    },
+    "financialYears": {
+      "type": "object",
+      "properties": {
+        "capital_cost_gbp": {"$ref": "#/definitions/year"},
+        "fixed_opex_gbp": {"$ref": "#/definitions/year"},
+        "variable_opex_gbp_per_mwh": {"$ref": "#/definitions/year"},
+        "major_maintenance_gbp": {"$ref": "#/definitions/year"},
+        "decommissioning_gbp": {"$ref": "#/definitions/year"},
+        "residual_value_gbp": {"$ref": "#/definitions/year"},
+        "fuel_price_gbp_per_mwh": {"$ref": "#/definitions/year"},
+        "carbon_price_gbp_per_tonne": {"$ref": "#/definitions/year"},
+        "co2_transport_storage_gbp_per_tonne": {"$ref": "#/definitions/year"}
+      },
+      "additionalProperties": false
+    },
+    "financialMonths": {
+      "type": "object",
+      "properties": {
+        "capital_cost_gbp": {"$ref": "#/definitions/month"},
+        "fixed_opex_gbp": {"$ref": "#/definitions/month"},
+        "variable_opex_gbp_per_mwh": {"$ref": "#/definitions/month"},
+        "major_maintenance_gbp": {"$ref": "#/definitions/month"},
+        "decommissioning_gbp": {"$ref": "#/definitions/month"},
+        "residual_value_gbp": {"$ref": "#/definitions/month"},
+        "fuel_price_gbp_per_mwh": {"$ref": "#/definitions/month"},
+        "carbon_price_gbp_per_tonne": {"$ref": "#/definitions/month"},
+        "co2_transport_storage_gbp_per_tonne": {"$ref": "#/definitions/month"}
+      },
+      "additionalProperties": false
+    },
+    "plantFields": {
+      "type": "object",
+      "properties": {
+        "capacity_mw": {
+          "description": "Rated net electrical capacity in MW.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "efficiency": {
+          "description": "Net electrical MWh per MWh of fuel on a higher heating value (HHV) basis. Enter 55% as 0.55.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "exclusiveMinimum": 0
+        },
+        "start_year": {
+          "description": "First operating year. For a dated case, use the year the first financial period ends.",
+          "allOf": [{"$ref": "#/definitions/annualLabel"}]
+        },
+        "lifetime_years": {
+          "description": "Number of operating periods, including any first stub period.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "availability": {
+          "description": "Available fraction of annual hours, from 0 to 1. A profile covers the operating years.",
+          "allOf": [{"$ref": "#/definitions/fractionProfile"}]
+        },
+        "capital_cost_gbp": {
+          "description": "Capital spending in GBP by year. Omitted years have zero spend.",
+          "allOf": [{"$ref": "#/definitions/amounts"}]
+        },
+        "fixed_opex_gbp": {
+          "description": "Fixed O&M in GBP per operating year, including idle years.",
+          "allOf": [{"$ref": "#/definitions/numberProfile"}]
+        },
+        "variable_opex_gbp_per_hour": {
+          "description": "Legacy variable O&M in GBP per generating hour, used when the per-MWh rate is absent or null.",
+          "allOf": [{"$ref": "#/definitions/numberProfile"}]
+        },
+        "fuel_carbon_intensity_t_per_mwh": {
+          "description": "Tonnes of CO₂ per MWh of fuel input on an HHV basis.",
+          "type": "number",
+          "minimum": 0
+        },
+        "carbon_capture_rate": {
+          "description": "Fraction of fuel-related CO₂ captured, from 0 to 1.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "variable_opex_gbp_per_mwh": {
+          "description": "Variable O&M in GBP per net MWh generated. Null uses the hourly rate.",
+          "anyOf": [{"$ref": "#/definitions/numberProfile"}, {"type": "null"}]
+        },
+        "major_maintenance_gbp": {
+          "description": "Nonnegative major maintenance outlays in GBP by year.",
+          "allOf": [{"$ref": "#/definitions/nonnegativeAmounts"}]
+        },
+        "decommissioning_gbp": {
+          "description": "Nonnegative closure outlays in GBP by year.",
+          "allOf": [{"$ref": "#/definitions/nonnegativeAmounts"}]
+        },
+        "residual_value_gbp": {
+          "description": "Residual value in GBP by year. Use a positive amount for a credit.",
+          "allOf": [{"$ref": "#/definitions/amounts"}]
+        },
+        "price_basis": {
+          "description": "Plant-wide input price basis. Null inherits the financial basis.",
+          "anyOf": [{"$ref": "#/definitions/basis"}, {"type": "null"}]
+        },
+        "price_base_year": {
+          "description": "Default purchasing-power year of real plant costs. In dated mode a year-only source means December.",
+          "anyOf": [{"$ref": "#/definitions/year"}, {"type": "null"}]
+        },
+        "price_basis_overrides": {
+          "description": "Real or nominal input price basis by plant cost field.",
+          "allOf": [{"$ref": "#/definitions/plantBases"}]
+        },
+        "price_base_year_overrides": {
+          "description": "Purchasing-power year by plant cost field.",
+          "allOf": [{"$ref": "#/definitions/plantYears"}]
+        },
+        "price_base_date": {
+          "description": "Default purchasing-power month (YYYY-MM) of real plant costs in dated mode.",
+          "anyOf": [{"$ref": "#/definitions/month"}, {"type": "null"}]
+        },
+        "price_base_date_overrides": {
+          "description": "Purchasing-power month (YYYY-MM) by plant cost field.",
+          "allOf": [{"$ref": "#/definitions/plantMonths"}]
+        },
+        "discount_rate": {
+          "description": "Plant-specific annual hurdle as a fraction. Supply its basis with the rate.",
+          "anyOf": [{"$ref": "#/definitions/rate"}, {"type": "null"}]
+        },
+        "discount_rate_basis": {
+          "description": "Real or nominal basis of the plant-specific hurdle.",
+          "anyOf": [{"$ref": "#/definitions/basis"}, {"type": "null"}]
+        }
+      },
+      "additionalProperties": false
+    },
+    "plant": {
+      "allOf": [
+        {"$ref": "#/definitions/plantFields"},
+        {"required": ["capacity_mw", "efficiency", "start_year", "lifetime_years"]}
+      ]
+    },
+    "scenarioFields": {
+      "type": "object",
+      "properties": {
+        "load_factor": {
+          "description": "Load as a fraction of available operating hours, from 0 to 1.",
+          "allOf": [{"$ref": "#/definitions/fractionProfile"}]
+        },
+        "fuel_price_gbp_per_mwh": {
+          "description": "Fuel price in GBP per MWh of fuel input (HHV). Signed values are allowed.",
+          "allOf": [{"$ref": "#/definitions/numberProfile"}]
+        },
+        "carbon_price_gbp_per_tonne": {
+          "description": "GBP per tonne of CO₂ emitted. Signed values are allowed.",
+          "allOf": [{"$ref": "#/definitions/numberProfile"}]
+        },
+        "co2_transport_storage_gbp_per_tonne": {
+          "description": "GBP per tonne of CO₂ captured and transported/stored. Signed values are allowed.",
+          "allOf": [{"$ref": "#/definitions/numberProfile"}]
+        },
+        "hours_in_year": {
+          "description": "Hours available in the full operating period before availability, load or stub adjustments.",
+          "allOf": [{"$ref": "#/definitions/positiveProfile"}]
+        },
+        "market_data_csv": {
+          "description": "Market forecast CSV. A relative path is resolved against the file that supplies this field.",
+          "allOf": [{"$ref": "#/definitions/path"}]
+        }
+      },
+      "additionalProperties": false
+    },
+    "scenario": {"allOf": [{"$ref": "#/definitions/scenarioFields"}, {"required": ["load_factor"]}]},
+    "inflationActuals": {
+      "type": "object",
+      "properties": {
+        "source": {"const": "uk_cpi", "description": "UK CPI actuals, ONS series D7BT."},
+        "vintage": {
+          "description": "Publication label or date of the pinned CPI snapshot.",
+          "type": "string",
+          "minLength": 1
+        },
+        "months": {
+          "description": "Positive monthly CPI index levels by YYYY-MM. Supply consecutive months.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"},
+          "additionalProperties": {"type": "number", "exclusiveMinimum": 0}
+        }
+      },
+      "additionalProperties": false,
+      "required": ["source", "vintage", "months"]
+    },
+    "dated": {
+      "type": "object",
+      "properties": {
+        "valuation_date": {
+          "description": "Discount valuation date (YYYY-MM-DD) within financial.base_year.",
+          "allOf": [{"$ref": "#/definitions/date"}]
+        },
+        "reporting_price_date": {
+          "description": "Purchasing-power month (YYYY-MM) of the indexed output price.",
+          "allOf": [{"$ref": "#/definitions/month"}]
+        },
+        "year_end": {
+          "description": "Financial period end (MM-DD). The default is 12-31.",
+          "type": "string",
+          "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+        },
+        "first_operating_date": {
+          "description": "First operating day (YYYY-MM-DD), within the first financial period when supplied.",
+          "anyOf": [{"$ref": "#/definitions/date"}, {"type": "null"}]
+        },
+        "inflation_actuals": {
+          "description": "Pinned monthly UK CPI index levels and vintage.",
+          "anyOf": [{"$ref": "#/definitions/inflationActuals"}, {"type": "null"}]
+        },
+        "inflation_forecast": {
+          "description": "Annualised CPI growth as a fraction, flat or by calendar year. Enter 2% as 0.02.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {"type": "number", "exclusiveMinimum": -1},
+                {
+                  "type": "object",
+                  "propertyNames": {"pattern": "^[0-9]+$"},
+                  "additionalProperties": {"type": "number", "exclusiveMinimum": -1}
+                }
+              ]
+            },
+            {"type": "null"}
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": ["valuation_date", "reporting_price_date"]
+    },
+    "financialFields": {
+      "type": "object",
+      "properties": {
+        "base_year": {
+          "description": "Year of discount valuation. For dated cases this is the calendar year of dated.valuation_date.",
+          "allOf": [{"$ref": "#/definitions/annualLabel"}]
+        },
+        "discount_rate": {
+          "description": "Annual hurdle as a fraction. Enter 8% as 0.08.",
+          "allOf": [{"$ref": "#/definitions/rate"}]
+        },
+        "inflation_rate": {
+          "description": "Annual inflation as a fraction for the undated model. Null disables annual indexation.",
+          "anyOf": [{"$ref": "#/definitions/rate"}, {"type": "null"}]
+        },
+        "price_base_year": {
+          "description": "Default purchasing-power year of real input prices.",
+          "anyOf": [{"$ref": "#/definitions/annualLabel"}, {"type": "null"}]
+        },
+        "price_basis": {
+          "description": "Default input monetary basis. Real values are in source purchasing power; nominal values are in payment-period money.",
+          "allOf": [{"$ref": "#/definitions/basis"}]
+        },
+        "price_basis_overrides": {
+          "description": "Real or nominal input price basis by monetary field.",
+          "allOf": [{"$ref": "#/definitions/financialBases"}]
+        },
+        "discount_rate_basis": {
+          "description": "Real or nominal basis of the annual hurdle. The default is nominal.",
+          "allOf": [{"$ref": "#/definitions/basis"}]
+        },
+        "reporting_price_base_year": {
+          "description": "Purchasing-power year of the real output price. Dated cases use dated.reporting_price_date.",
+          "anyOf": [{"$ref": "#/definitions/year"}, {"type": "null"}]
+        },
+        "price_base_year_overrides": {
+          "description": "Purchasing-power year by monetary field.",
+          "allOf": [{"$ref": "#/definitions/financialYears"}]
+        },
+        "dated": {
+          "description": "Dated valuation and CPI settings. Null uses annual valuation.",
+          "anyOf": [{"$ref": "#/definitions/dated"}, {"type": "null"}]
+        },
+        "price_base_date_overrides": {
+          "description": "Purchasing-power month (YYYY-MM) by monetary field in dated mode.",
+          "allOf": [{"$ref": "#/definitions/financialMonths"}]
+        },
+        "use_common_discount_rate": {
+          "description": "Apply the financial hurdle instead of a plant-specific hurdle.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "valuationInputs": {
+      "if": {
+        "properties": {
+          "plant": {"properties": {"discount_rate": {"type": "number"}}, "required": ["discount_rate"]},
+          "financial": {
+            "not": {
+              "properties": {"use_common_discount_rate": {"const": true}},
+              "required": ["use_common_discount_rate"]
+            }
+          }
+        },
+        "required": ["plant", "financial"]
+      },
+      "else": {"properties": {"financial": {"required": ["discount_rate"]}}, "required": ["financial"]}
+    }
+  }
+}

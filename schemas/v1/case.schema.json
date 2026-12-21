@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG single-asset case v1",
+  "type": "object",
+  "properties": {
+    "plant": {"$ref": "common.schema.json#/definitions/plant"},
+    "scenario": {"$ref": "common.schema.json#/definitions/scenario"},
+    "financial": {
+      "allOf": [{"$ref": "common.schema.json#/definitions/financialFields"}, {"required": ["base_year"]}]
+    }
+  },
+  "additionalProperties": false,
+  "required": ["plant", "scenario", "financial"],
+  "allOf": [{"$ref": "common.schema.json#/definitions/valuationInputs"}]
+}

@@ -1,0 +1,33 @@
+{
+  "json.schemas": [
+    {
+      "fileMatch": [
+        "**/*.case.json",
+        "/samples/desnz/**/*.json",
+        "!/samples/desnz/**/*.portfolio.json",
+        "!/samples/desnz/**/*.override.json"
+      ],
+      "url": "./schemas/v1/case.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.portfolio.json",
+        "/samples/portfolio/**/*.json",
+        "!/samples/portfolio/refresh/*.json",
+        "!/samples/portfolio/**/*.case.json",
+        "!/samples/portfolio/**/*.override.json",
+        "/samples/portfolio/refresh/*.portfolio.json"
+      ],
+      "url": "./schemas/v1/portfolio.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.override.json",
+        "/samples/portfolio/refresh/*.json",
+        "!/samples/portfolio/refresh/*.case.json",
+        "!/samples/portfolio/refresh/*.portfolio.json"
+      ],
+      "url": "./schemas/v1/override.schema.json"
+    }
+  ]
+}

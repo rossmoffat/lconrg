@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG sparse portfolio override v1",
+  "type": "object",
+  "properties": {
+    "financial": {"$ref": "#/definitions/financialPatch"},
+    "markets": {
+      "type": "object",
+      "propertyNames": {"$ref": "common.schema.json#/definitions/identifier"},
+      "additionalProperties": {"$ref": "common.schema.json#/definitions/path"},
+      "description": "Replacement CSV for the selected named market, relative to this override."
+    },
+    "cases": {
+      "type": "object",
+      "propertyNames": {"$ref": "common.schema.json#/definitions/identifier"},
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "plant": {"$ref": "common.schema.json#/definitions/plantFields"},
+          "scenario": {"$ref": "common.schema.json#/definitions/scenarioFields"},
+          "financial": {"$ref": "#/definitions/financialPatch"},
+          "market": {"$ref": "common.schema.json#/definitions/identifier"},
+          "dcf": {"$ref": "portfolio.schema.json#/definitions/dcfFields"},
+          "shared_annual_costs": {"$ref": "portfolio.schema.json#/definitions/sharedAnnualCosts"},
+          "annual_receipts": {"$ref": "portfolio.schema.json#/definitions/annualReceiptFields"}
+        },
+        "additionalProperties": false
+      },
+      "maxProperties": 1,
+      "description": "Sparse field replacements for the selected member."
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "financialPatch": {
+      "allOf": [
+        {"$ref": "common.schema.json#/definitions/financialFields"},
+        {
+          "properties": {
+            "dated": {
+              "not": {
+                "type": "object",
+                "anyOf": [
+                  {
+                    "properties": {"first_operating_date": {"type": "null"}},
+                    "required": ["first_operating_date"]
+                  },
+                  {
+                    "properties": {"inflation_actuals": {"type": "null"}},
+                    "required": ["inflation_actuals"]
+                  },
+                  {
+                    "properties": {"inflation_forecast": {"type": "null"}},
+                    "required": ["inflation_forecast"]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
