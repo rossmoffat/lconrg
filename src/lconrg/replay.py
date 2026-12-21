@@ -346,6 +346,10 @@ def _resolved_record(inputs: ReplayInputs) -> dict:
 def _resolved_entries(inputs: ReplayInputs) -> dict:
     entries = {label: asdict(entry) for label, entry in inputs.entries.items()}
     for entry in entries.values():
+        # Provenance is derived from the checksummed original market bytes.
+        # Keep the resolved v1 record compatible with existing snapshots.
+        if entry["market_profile"] is not None:
+            del entry["market_profile"]["_year_precedence"]
         if entry["annual_receipts"] is None:
             del entry["annual_receipts"]
         if entry["shared_annual_costs"] is None:

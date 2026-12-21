@@ -65,6 +65,10 @@ def test_market_csv_matches_inline_case_and_cli(tmp_path, basis, price_year):
     )
     assert cli.exit_code == 0, cli.output
     summaries = json.loads(cli.stdout)
+    source_bases = summaries["Base"].pop("market_price_bases")
+    inline_bases = summaries["Comparison"].pop("market_price_bases")
+    assert source_bases["fuel_price_gbp_per_mwh"]["source"] == "market_csv"
+    assert inline_bases["fuel_price_gbp_per_mwh"]["source"] == "inline"
     assert summaries["Comparison"] == summaries["Base"]
     assert summaries["Base"]["lcoe_gbp_per_mwh"] == result.lcoe_gbp_per_mwh
     frames = pd.read_csv(ledger, index_col=["case", "year"])

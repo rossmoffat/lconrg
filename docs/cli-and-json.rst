@@ -47,6 +47,31 @@ portfolio JSON names one or more cases, and can add separate project
 revenues and shared costs. A referenced market file is required alongside
 the JSON; paths are relative to the file in which they are declared.
 
+Explain a fuel or carbon curve's price basis
+--------------------------------------------
+
+``calculate_lcoe(...).market_price_bases`` gives the effective source basis
+by input field. The same mapping appears in the ``run --json`` and
+``portfolio --json`` summaries. For example, a curve quoted in real July
+2026 pounds with a legacy ``2025`` in one of the selected CSV rows has source
+``market_csv``, month ``2026-07``, reason ``explicit_month`` and
+``ignored_legacy_years: [2025]``. The explanation uses a source label without
+a local file path.
+
+A year-only CSV uses December of its stated year in dated calculations
+(``year_to_december``). Inline real prices without their own base use the
+financial default (``inherited_default``). Nominal prices have no
+purchasing-power month or CPI uplift (``nominal_no_uplift``). The
+``pricing_metadata`` object separately gives the dated reporting price
+month and valuation date.
+
+Use ``--inflation-audit-csv audit.csv`` on a dated case to compare input
+and payment CPI levels. The ``base_cpi_source`` and ``payment_cpi_source``
+columns identify actual and forecast CPI. For a row with market costs,
+the appended ``market_price_bases`` column contains the corresponding
+input explanations as JSON. A replay manifest captures the original
+market file so the explanation is available on offline replay.
+
 .. toctree::
    :maxdepth: 2
 

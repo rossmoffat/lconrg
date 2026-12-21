@@ -7,6 +7,7 @@ import re
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from dataclasses import field as dataclass_field
 from itertools import islice
 from numbers import Integral
 from os import PathLike
@@ -21,6 +22,8 @@ from .scenario import (
     FinancialAssumptions,
     PlantSpec,
     Scenario,
+    _ImportedMarketPrice,
+    _MarketYearPrecedence,
 )
 
 MarketSource = str | PathLike[str] | TextIO | BinaryIO
@@ -54,6 +57,9 @@ class MarketProfile:
     price_base_year: int | None
     source_name: str
     price_base_date: str | None = None
+    _year_precedence: _MarketYearPrecedence = dataclass_field(
+        default_factory=_MarketYearPrecedence, repr=False, compare=False
+    )
 
     def apply(
         self, scenario: Scenario, financial: FinancialAssumptions
@@ -85,6 +91,17 @@ class MarketProfile:
             the forecast, or a common real price base year is ambiguous.
         """
         overrides = _price_basis_overrides(financial)
+        imported = replace(
+            scenario,
+            **{
+                name: _ImportedMarketPrice(
+                    values,
+                    price_base_date=self.price_base_date,
+                    year_precedence=self._year_precedence,
+                )
+                for name, values in self.prices.items()
+            },
+        )
         if self.price_base_date is not None and financial.dated is None:
             raise ValueError(
                 f"{self.source_name}: a price_base_date requires financial.dated."
@@ -93,9 +110,7 @@ class MarketProfile:
             financial.reporting_price_base_year is not None
             or financial.dated is not None
         ):
-            return replace(scenario, **self.prices), self._source_finance(
-                financial, overrides
-            )
+            return imported, self._source_finance(financial, overrides)
 
         for field in self.prices:
             if field in overrides and overrides[field] != self.price_basis:
@@ -127,7 +142,7 @@ class MarketProfile:
                 )
             price_year = self.price_base_year
 
-        return replace(scenario, **self.prices), replace(
+        return imported, replace(
             financial, price_base_year=price_year, price_basis_overrides=overrides
         )
 
@@ -232,6 +247,24 @@ def _check_coverage(
         )
 
 
+def _legacy_year_precedence(
+    supplied: set[str], effective_year: int | None
+) -> _MarketYearPrecedence:
+    ignored: set[int] = set()
+    invalid = False
+    for cell in supplied:
+        # The legacy cell has no effect on validation once a valid month
+        # is supplied. Do not publish arbitrary ignored text.
+        match = re.fullmatch(r"([+-]?)0*([0-9]{1,4})", cell)
+        if match is None:
+            invalid = True
+            continue
+        year = int("".join(match.groups()))
+        if year != effective_year:
+            ignored.add(year)
+    return _MarketYearPrecedence(tuple(sorted(ignored)), invalid)
+
+
 def _read_rows(
     rows: Iterator[list[str]],
     header: list[str],
@@ -240,6 +273,7 @@ def _read_rows(
     source_name: str,
 ) -> MarketProfile:
     seen: set[int] = set()
+    legacy_years: set[str] = set()
     basis = None
     prices: dict[str, dict[int, float]] = {field: {} for field in fields}
     for cells in rows:
@@ -257,13 +291,24 @@ def _read_rows(
             )
         basis = convention
         if year in years:
+            if convention[2] is not None and (
+                legacy := row.get("price_base_year", "").strip()
+            ):
+                legacy_years.add(legacy)
             for field in fields:
                 prices[field][year] = _price(row[field], field, year)
 
     if basis is None:
         raise ValueError("The forecast has no data rows.")
     _check_coverage(prices[fields[0]], years, fields)
-    return MarketProfile(prices, basis[0], basis[1], source_name, basis[2])
+    return MarketProfile(
+        prices,
+        basis[0],
+        basis[1],
+        source_name,
+        basis[2],
+        _legacy_year_precedence(legacy_years, basis[1]),
+    )
 
 
 def _parse(stream: TextIO, years: range, source_name: str) -> MarketProfile:
