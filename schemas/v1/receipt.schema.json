@@ -1,0 +1,22 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG named receipt definition v1",
+  "type": "object",
+  "properties": {
+    "format": {"const": "lconrg.receipt"},
+    "schema_version": {"const": 1},
+    "id": {"$ref": "common.schema.json#/definitions/identifier"},
+    "terms": {
+      "allOf": [
+        {"$ref": "portfolio.schema.json#/definitions/receiptStream"},
+        {
+          "propertyNames": {
+            "enum": ["kind", "billed_kw", "contracted_mw", "eligibility_factor", "paid_year_fraction", "indexation"]
+          }
+        }
+      ]
+    }
+  },
+  "required": ["format", "schema_version", "id", "terms"],
+  "additionalProperties": false
+}

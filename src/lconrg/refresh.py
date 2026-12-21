@@ -12,6 +12,7 @@ from ._manifest_changes import _manifest_changes, _manifest_declarations
 from ._overrides import _overlay
 from ._refresh_audit import _write_audit
 from ._refresh_results import _DECISIONS, _evaluate, _Valuation
+from ._split_case import _SplitCase
 from .measures import _CapacityRequest
 from .portfolio import (
     PortfolioEntry,
@@ -88,6 +89,11 @@ def _source_view(entry: PortfolioEntry) -> dict:
         ),
         "scenario_sources": dict(entry.scenario_sources or {}),
         "financial_sources": dict(entry.financial_sources or {}),
+        **(
+            {"field_origins": dict(entry.field_origins)}
+            if entry.field_origins is not None
+            else {}
+        ),
     }
 
 
@@ -177,11 +183,18 @@ def _compare_from_source(
     def read_text(path: Path) -> str:
         return read(path).decode("utf-8")
 
-    financial, markets, cases = _manifest_inputs(base, read_text)
+    financial, markets, cases, split = _manifest_inputs(base, read_text)
     name = _select_case(cases, options.get("case"))
     member = _object(cases[name], "case")
     baseline = _resolve(
-        deepcopy(member), base.parent, financial, markets, {}, read, read_text
+        deepcopy(member),
+        base.parent,
+        financial,
+        markets,
+        {},
+        read,
+        read_text,
+        split=split,
     )
     left = _evaluate(name, baseline, measures, capacity)
     if overrides is not None:
@@ -197,12 +210,15 @@ def _compare_from_source(
             read_text,
             measures=measures,
             reference_root=source.working_directory / origin.parent,
+            split=split,
         )
         alternative, edits = updated
         _check_market_replacement(baseline, alternative)
     elif compare is not None:
         origin = Path(compare)
-        alt_financial, alt_markets, alt_cases = _manifest_inputs(origin, read_text)
+        alt_financial, alt_markets, alt_cases, alt_split = _manifest_inputs(
+            origin, read_text
+        )
         _select_case(alt_cases, name)
         alt_member = _object(alt_cases[name], "case")
         alternative = _resolve(
@@ -213,6 +229,7 @@ def _compare_from_source(
             {},
             read,
             read_text,
+            split=alt_split,
         )
         edits = _manifest_changes(
             _manifest_declarations(
@@ -302,6 +319,7 @@ def _apply_overlay(
     *,
     measures: tuple[str, ...],
     reference_root: Path,
+    split: _SplitCase | None,
 ) -> tuple[PortfolioEntry, list[dict]]:
     case_file, _ = _base_case(member, base.parent, read_text)
     amended, shared, curves, plant, edits = _overlay(
@@ -341,5 +359,7 @@ def _apply_overlay(
         read,
         read_text,
         case_file_plant_overrides=deepcopy(plant),
+        split=split,
+        edits=edits,
     )
     return entry, edits

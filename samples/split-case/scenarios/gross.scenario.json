@@ -1,0 +1,18 @@
+{
+  "format": "lconrg.scenario",
+  "schema_version": 1,
+  "scenario": {
+    "load_factor": 0.25,
+    "hours_in_year": 4000,
+    "co2_transport_storage_gbp_per_tonne": 5
+  },
+  "market": "central",
+  "markets": {
+    "central": "../curves/fuel-carbon.csv"
+  },
+  "revenue_sources": {
+    "merchant": "../curves/gross-revenue.csv",
+    "ancillary": "../curves/services.csv",
+    "capacity": "../curves/services.csv"
+  }
+}

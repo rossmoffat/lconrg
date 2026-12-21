@@ -5,7 +5,12 @@
         "**/*.case.json",
         "/samples/desnz/**/*.json",
         "!/samples/desnz/**/*.portfolio.json",
-        "!/samples/desnz/**/*.override.json"
+        "!/samples/desnz/**/*.override.json",
+        "!/samples/desnz/**/*.split-case.json",
+        "!/samples/desnz/**/*.plant.json",
+        "!/samples/desnz/**/*.scenario.json",
+        "!/samples/desnz/**/*.finance.json",
+        "!/samples/desnz/**/*.receipt.json"
       ],
       "url": "./schemas/v1/case.schema.json"
     },
@@ -16,7 +21,12 @@
         "!/samples/portfolio/refresh/*.json",
         "!/samples/portfolio/**/*.case.json",
         "!/samples/portfolio/**/*.override.json",
-        "/samples/portfolio/refresh/*.portfolio.json"
+        "/samples/portfolio/refresh/*.portfolio.json",
+        "!/samples/portfolio/**/*.split-case.json",
+        "!/samples/portfolio/**/*.plant.json",
+        "!/samples/portfolio/**/*.scenario.json",
+        "!/samples/portfolio/**/*.finance.json",
+        "!/samples/portfolio/**/*.receipt.json"
       ],
       "url": "./schemas/v1/portfolio.schema.json"
     },
@@ -25,9 +35,44 @@
         "**/*.override.json",
         "/samples/portfolio/refresh/*.json",
         "!/samples/portfolio/refresh/*.case.json",
-        "!/samples/portfolio/refresh/*.portfolio.json"
+        "!/samples/portfolio/refresh/*.portfolio.json",
+        "!/samples/portfolio/refresh/*.split-case.json",
+        "!/samples/portfolio/refresh/*.plant.json",
+        "!/samples/portfolio/refresh/*.scenario.json",
+        "!/samples/portfolio/refresh/*.finance.json",
+        "!/samples/portfolio/refresh/*.receipt.json"
       ],
       "url": "./schemas/v1/override.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.split-case.json"
+      ],
+      "url": "./schemas/v1/split-case.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.plant.json"
+      ],
+      "url": "./schemas/v1/plant.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.scenario.json"
+      ],
+      "url": "./schemas/v1/scenario.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.finance.json"
+      ],
+      "url": "./schemas/v1/finance.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.receipt.json"
+      ],
+      "url": "./schemas/v1/receipt.schema.json"
     }
   ]
 }

@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, fields, replace
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -17,6 +18,12 @@ from ._receipts import (
     _ReceiptStream,
     _streams,
     _total_receipts,
+)
+from ._split_case import (
+    _check_split_financial_ownership,
+    _compose_split,
+    _is_split,
+    _SplitCase,
 )
 from .case import Case, _parse_sections, _year_keys, load_json_without_duplicates
 from .dated import InflationAuditRow, Timeline
@@ -81,6 +88,9 @@ class PortfolioEntry:
         schedule per stream. Empty by default. The GBP market_profit stream
         requires shared plant costs and covers every operating period.
 
+    field_origins : mapping or None, optional
+        Declaring files for fields resolved from a versioned split case.
+
     Notes
     -----
     Revenue schedules convert at valuation time and only affect project DCF.
@@ -100,6 +110,7 @@ class PortfolioEntry:
     shared_annual_costs: SharedAnnualCosts | None = None
     annual_receipts: Mapping | None = None
     revenue_schedules: tuple[RevenueSchedule, ...] = ()
+    field_origins: Mapping[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -252,6 +263,112 @@ def _resolve(
     read_text: Callable[[Path], str],
     *,
     case_file_plant_overrides: dict | None = None,
+    split: _SplitCase | None = None,
+    edits: list[dict] | None = None,
+) -> PortfolioEntry:
+    if split is not None:
+        _validate_split_member(raw, shared, split, edits or [])
+        read = partial(_read_split_csv, read, split, root, markets)
+    try:
+        entry = _resolve_member(
+            raw,
+            root,
+            shared,
+            markets,
+            curves,
+            read,
+            read_text,
+            case_file_plant_overrides=case_file_plant_overrides,
+            strict_market=split is not None,
+        )
+        if split is not None:
+            return _split_provenance(entry, split, root, edits or [])
+        return entry
+    except (OSError, TypeError, ValueError, OverflowError) as exc:
+        if split is None:
+            raise
+        related = ", ".join(
+            f"{section}: {split.origins[section]}"
+            for section in ("plant", "scenario", "financial")
+        )
+        raise ValueError(f"{exc} (declared in {related})") from exc
+
+
+def _validate_split_member(
+    raw: object, shared: dict, split: _SplitCase, edits: list[dict]
+) -> None:
+    member = _object(raw, "split member")
+    finance_sources = dict.fromkeys(
+        edit["source"] for edit in edits or () if edit["field"].startswith("financial.")
+    )
+    finance_sources.setdefault(split.origins["financial"])
+    _check_split_financial_ownership(
+        {**shared, **_object(member.get("financial"), "financial")},
+        ", ".join(finance_sources),
+    )
+    plant = _object(member["plant"], "plant")
+    plant_source = next(
+        (
+            edit["source"]
+            for edit in edits
+            if edit["field"].startswith("plant.variable_opex")
+        ),
+        split.origins["plant"],
+    )
+    hourly = "variable_opex_gbp_per_hour"
+    per_mwh = "variable_opex_gbp_per_mwh"
+    if hourly in plant and plant.get(per_mwh) is not None:
+        raise ValueError(
+            f"{plant_source}: plant.{hourly} conflicts with plant.{per_mwh}."
+        )
+    for field in (
+        "price_basis_overrides",
+        "price_base_year_overrides",
+        "price_base_date_overrides",
+    ):
+        mapping = _object(plant.get(field, {}), f"{plant_source}: plant.{field}")
+        if {hourly, per_mwh} <= mapping.keys():
+            raise ValueError(
+                f"{plant_source}: plant.{field} must use one variable O&M unit."
+            )
+
+
+def _read_split_csv(
+    read: Callable[[Path], bytes],
+    split: _SplitCase,
+    root: Path,
+    markets: dict,
+    path: Path,
+) -> bytes:
+    try:
+        return read(path)
+    except (OSError, ValueError) as exc:
+        bindings = [
+            f"revenue_sources.{name}"
+            for name, reference in split.revenue_bindings.items()
+            if root / reference == path
+        ]
+        bindings.extend(
+            f"markets.{name}"
+            for name, reference in markets.items()
+            if root / reference == path
+        )
+        raise ValueError(
+            f"{', '.join(bindings) or 'market CSV'} -> {path}: {exc}"
+        ) from exc
+
+
+def _resolve_member(
+    raw: object,
+    root: Path,
+    shared: dict,
+    markets: dict,
+    curves: dict[Path, bytes],
+    read: Callable[[Path], bytes],
+    read_text: Callable[[Path], str],
+    *,
+    case_file_plant_overrides: dict | None = None,
+    strict_market: bool = False,
 ) -> PortfolioEntry:
     entry = _object(
         raw,
@@ -275,25 +392,9 @@ def _resolve(
 
     base, path = _base_case(entry, root, read_text, case_file_plant_overrides)
     source = str(path) if path else None
-    market_root = path.parent if path else root
-    original = _object(base.get("scenario", {}), "scenario")
-    overrides = _object(entry.get("scenario", {}), "scenario")
-    scenario = {**original, **overrides}
-    scenario_sources = {
-        **dict.fromkeys(original, "case_file"),
-        **dict.fromkeys(overrides, "case"),
-    }
-    if "market_data_csv" in overrides:
-        market_root = root
-    market = None
-    if "market" in entry:
-        market = _name(entry["market"])
-        if market not in markets:
-            raise ValueError(f"Unknown market {market!r}.")
-        if "market_data_csv" in scenario:
-            raise ValueError("Choose either market or scenario.market_data_csv.")
-        scenario["market_data_csv"] = markets[market]
-        market_root = root
+    scenario, scenario_sources, market, market_root = _market_inputs(
+        entry, base, path, root, markets
+    )
 
     financial = {}
     financial_sources = {}
@@ -319,7 +420,7 @@ def _resolve(
         if csv_path not in curves:
             curves[csv_path] = read(csv_path)
         profile = _market_from_bytes(curves[csv_path], csv_path, plant)
-        if cost_inputs is not None:
+        if cost_inputs is not None or strict_market:
             _validate_shared_market(profile, financial)
         scenario_sources.pop("market_data_csv", None)
         scenario_sources.update(dict.fromkeys(profile.prices, "market"))
@@ -351,6 +452,79 @@ def _resolve(
         receipts,
         schedules,
     )
+
+
+def _market_inputs(
+    entry: dict,
+    base: dict,
+    path: Path | None,
+    root: Path,
+    markets: dict,
+) -> tuple[dict, dict, str | None, Path]:
+    market_root = path.parent if path else root
+    original = _object(base.get("scenario", {}), "scenario")
+    overrides = _object(entry.get("scenario", {}), "scenario")
+    scenario = {**original, **overrides}
+    scenario_sources = {
+        **dict.fromkeys(original, "case_file"),
+        **dict.fromkeys(overrides, "case"),
+    }
+    if "market_data_csv" in overrides:
+        market_root = root
+    market = None
+    if "market" in entry:
+        market = _name(entry["market"])
+        if market not in markets:
+            raise ValueError(f"Unknown market {market!r}.")
+        if "market_data_csv" in scenario:
+            raise ValueError("Choose either market or scenario.market_data_csv.")
+        scenario["market_data_csv"] = markets[market]
+        market_root = root
+
+    return scenario, scenario_sources, market, market_root
+
+
+def _split_provenance(
+    entry: PortfolioEntry, split: _SplitCase, root: Path, edits: list[dict]
+) -> PortfolioEntry:
+    _check_split_revenue_sources(entry.revenue_schedules, split, root)
+    origins = split.origins.copy()
+    for edit in edits:
+        field = edit["field"].removeprefix("case.")
+        origins = {
+            key: value
+            for key, value in origins.items()
+            if key != field and not key.startswith(field + ".")
+        }
+        origins[field] = edit["source"]
+    if entry.market_profile is not None:
+        for name in entry.market_profile.prices:
+            origins[f"scenario.{name}"] = entry.market_profile.source_name
+            origins[f"financial.price_basis_overrides.{name}"] = (
+                entry.market_profile.source_name
+            )
+    for schedule in entry.revenue_schedules:
+        origins[f"receipts.{schedule.stream}.values"] = schedule.source
+    origins.setdefault("financial.discount_rate", origins["plant.discount_rate"])
+    if entry.case is not None and entry.case.financial.use_common_discount_rate:
+        origins["financial.effective_hurdle"] = origins["financial.discount_rate"]
+    else:
+        origins["financial.effective_hurdle"] = origins["plant.discount_rate"]
+    return replace(entry, case_file=str(split.path), field_origins=origins)
+
+
+def _check_split_revenue_sources(
+    schedules: tuple[RevenueSchedule, ...], split: _SplitCase, root: Path
+) -> None:
+    supplied = {schedule.stream: schedule.source for schedule in schedules}
+    for name, reference in split.revenue_bindings.items():
+        expected = str(root / reference)
+        if supplied.get(name) != expected:
+            declarer = split.origins[f"revenue_sources.{name}"]
+            raise ValueError(
+                f"{declarer}: revenue_sources.{name} binds {expected}, "
+                f"but the CSV source for {name!r} is {supplied.get(name)!r}."
+            )
 
 
 def _load_revenue_inputs(
@@ -537,8 +711,9 @@ def load_portfolio(path: str | Path) -> dict[str, PortfolioEntry]:
     Parameters
     ----------
     path : str or pathlib.Path
-        Manifest path. A member's revenue_data_csv accepts one path or a
-        nonempty list of paths relative to this manifest. One file may
+        Portfolio manifest or versioned split single-asset case. A legacy
+        member's revenue_data_csv accepts one path or a nonempty list of
+        paths relative to this manifest. One file may
         supply several distinct named streams, each in that file's basis.
         A market_profit schedule declares a full-scope GBP margin
         for a plant-backed DCF with shared annual costs.
@@ -570,10 +745,12 @@ def load_portfolio(path: str | Path) -> dict[str, PortfolioEntry]:
 
 def _manifest_inputs(
     path: Path, read_text: Callable[[Path], str]
-) -> tuple[dict, dict, dict]:
-    data = _object(
-        _read(path, read_text), "manifest", {"financial", "markets", "cases"}
-    )
+) -> tuple[dict, dict, dict, _SplitCase | None]:
+    raw = _read(path, read_text)
+    if _is_split(raw):
+        split = _compose_split(path, raw, read_text)
+        return {}, split.markets, {split.name: split.member}, split
+    data = _object(raw, "manifest", {"financial", "markets", "cases"})
     shared = _object(data.get("financial", {}), "financial")
     markets = {
         _name(k): _path(v)
@@ -582,24 +759,38 @@ def _manifest_inputs(
     cases = _object(data.get("cases"), "cases")
     if not cases:
         raise ValueError("Portfolio requires at least one case.")
-    return shared, markets, cases
+    return shared, markets, cases, None
 
 
 def _load_portfolio(
     path: Path, read: Callable[[Path], bytes], read_text: Callable[[Path], str]
 ) -> dict[str, PortfolioEntry]:
-    shared, markets, cases = _manifest_inputs(path, read_text)
+    shared, markets, cases, split = _manifest_inputs(path, read_text)
     entries = {}
     curves: dict[Path, bytes] = {}
     for name, raw in cases.items():
         try:
             _name(name)
             entries[name] = _resolve(
-                raw, path.parent, shared, markets, curves, read, read_text
+                raw, path.parent, shared, markets, curves, read, read_text, split=split
             )
         except (OSError, TypeError, ValueError, OverflowError) as exc:
             raise ValueError(f"{path}, case {name!r}: {exc}") from exc
     return entries
+
+
+def _split_entry(
+    path: Path, raw: object, read: Callable[[Path], bytes]
+) -> PortfolioEntry:
+    """Resolve a single split document using the same reader as its components."""
+
+    def read_text(source: Path) -> str:
+        return read(source).decode("utf-8")
+
+    split = _compose_split(path, raw, read_text)
+    return _resolve(
+        split.member, path.parent, {}, split.markets, {}, read, read_text, split=split
+    )
 
 
 def calculate_portfolio(

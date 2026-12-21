@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG reusable plant v1",
+  "type": "object",
+  "properties": {
+    "format": {"const": "lconrg.plant"},
+    "schema_version": {"const": 1},
+    "plant": {
+      "allOf": [
+        {"$ref": "common.schema.json#/definitions/plant"},
+        {
+          "required": ["price_basis", "discount_rate", "discount_rate_basis"],
+          "not": {
+            "required": ["variable_opex_gbp_per_hour", "variable_opex_gbp_per_mwh"],
+            "properties": {"variable_opex_gbp_per_mwh": {"type": ["number", "object"]}}
+          },
+          "properties": {
+            "price_basis": {"$ref": "common.schema.json#/definitions/basis"},
+            "discount_rate": {"$ref": "common.schema.json#/definitions/rate"},
+            "discount_rate_basis": {"$ref": "common.schema.json#/definitions/basis"}
+          }
+        }
+      ]
+    }
+  },
+  "required": ["format", "schema_version", "plant"],
+  "additionalProperties": false
+}

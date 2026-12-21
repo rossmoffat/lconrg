@@ -179,7 +179,16 @@ def _parse_case(path: Path) -> Case:
             lifetime_years=plant.lifetime_years,
         )
 
-    return parse_case(path.read_text(encoding="utf-8"), read_market)
+    from ._split_case import _is_split
+    from .portfolio import _split_entry
+
+    data = load_json_without_duplicates(path.read_text(encoding="utf-8"))
+    if _is_split(data):
+        case = _split_entry(path, data, Path.read_bytes).case
+        if case is None:
+            raise ValueError("A split case requires a plant.")
+        return case
+    return _parse_sections(data, read_market)
 
 
 def load_case(path: str | Path) -> Case:
@@ -190,7 +199,8 @@ def load_case(path: str | Path) -> Case:
     path : str or pathlib.Path
         UTF-8 JSON file with plant, scenario and financial objects.
         A relative ``scenario.market_data_csv`` path is resolved against
-        this file's directory. Explicit inline prices may supply fields
+        this file's directory. A versioned split case can also compose plant,
+        scenario and finance files. Explicit inline prices may supply fields
         omitted from the CSV. A field supplied by both sources is an error.
 
     Returns
