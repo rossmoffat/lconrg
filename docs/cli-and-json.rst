@@ -8,6 +8,9 @@ at the start of the released commands in the table with
 ``uvx --python 3.12 --from 'lconrg-uk==2026.12.19.1' lconrg``. Replace the
 example filenames with your case paths and choose new filenames for exports.
 
+For field descriptions, completions and diagnostics while editing inputs, see
+:doc:`json-editor`.
+
 What you can run
 ----------------
 

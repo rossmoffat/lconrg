@@ -18,5 +18,6 @@ dist/
 docs/_build/
 
 # Editors and OS
-.vscode/
+.vscode/*
+!.vscode/settings.json
 .DS_Store

@@ -1,0 +1,464 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG portfolio manifest v1",
+  "type": "object",
+  "properties": {
+    "financial": {
+      "description": "Shared assumptions overlaid on case_file finance and under per-member finance.",
+      "allOf": [{"$ref": "common.schema.json#/definitions/financialFields"}]
+    },
+    "markets": {
+      "type": "object",
+      "propertyNames": {"$ref": "common.schema.json#/definitions/identifier"},
+      "additionalProperties": {"$ref": "common.schema.json#/definitions/path"},
+      "description": "Named market CSVs relative to the portfolio manifest."
+    },
+    "cases": {
+      "type": "object",
+      "propertyNames": {"$ref": "common.schema.json#/definitions/identifier"},
+      "additionalProperties": {
+        "oneOf": [{"$ref": "#/definitions/plantMember"}, {"$ref": "#/definitions/dcfOnlyMember"}]
+      },
+      "minProperties": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": ["cases"],
+  "definitions": {
+    "dcfFields": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "description": "Currency of all annual project cash flows in full currency units.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/currency"}]
+        },
+        "base_year": {
+          "description": "Discount valuation year. Its discount factor is one.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/calendarYear"}]
+        },
+        "discount_rate": {
+          "description": "Annual project hurdle as a fraction. A plant-backed annual case may inherit its hurdle.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/rate"}]
+        },
+        "cash_flow_basis": {
+          "description": "Real or nominal basis of the project cash flows.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/basis"}]
+        },
+        "discount_rate_basis": {
+          "description": "Real or nominal basis of an explicit DCF hurdle. Match the cash-flow basis.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/basis"}]
+        },
+        "revenue": {
+          "description": "Annual aggregate project receipts. Signed amounts are allowed.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/amounts"}]
+        },
+        "operating_costs": {
+          "description": "Annual operating cash outlays. Negative amounts are credits.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/amounts"}]
+        },
+        "capex": {
+          "description": "Annual investment cash outlays.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/nonnegativeAmounts"}]
+        },
+        "major_maintenance": {
+          "description": "Annual major maintenance outlays.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/nonnegativeAmounts"}]
+        },
+        "decommissioning": {
+          "description": "Annual closure outlays.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/nonnegativeAmounts"}]
+        },
+        "residual_value": {
+          "description": "Annual terminal or disposal receipts as positive amounts.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/nonnegativeAmounts"}]
+        }
+      },
+      "additionalProperties": false
+    },
+    "dcf": {
+      "required": ["currency"],
+      "dependencies": {"discount_rate_basis": ["discount_rate", "cash_flow_basis"]},
+      "allOf": [
+        {"$ref": "#/definitions/dcfFields"},
+        {
+          "if": {"required": ["cash_flow_basis", "discount_rate"]},
+          "then": {"required": ["discount_rate_basis"]}
+        },
+        {
+          "if": {
+            "properties": {"cash_flow_basis": {"const": "real"}},
+            "required": ["cash_flow_basis"]
+          },
+          "then": {"properties": {"discount_rate_basis": {"const": "real"}}},
+          "else": {"properties": {"discount_rate_basis": {"const": "nominal"}}}
+        }
+      ]
+    },
+    "sharedAnnualCosts": {
+      "type": "object",
+      "properties": {
+        "development_cost_gbp": {
+          "description": "Annual development outlays in GBP.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/nonnegativeAmounts"}]
+        },
+        "dcf_real_price_base_year": {
+          "description": "Purchasing-power year of real shared DCF costs.",
+          "anyOf": [{"$ref": "common.schema.json#/definitions/calendarYear"}, {"type": "null"}]
+        },
+        "dcf_currency_per_gbp": {
+          "description": "Annual FX factors as units of DCF currency per GBP.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"type": "number", "exclusiveMinimum": 0}
+        },
+        "fx_source": {
+          "description": "Source label for the supplied FX factors.",
+          "anyOf": [{"$ref": "common.schema.json#/definitions/text"}, {"type": "null"}]
+        },
+        "dcf_valuation_date": {
+          "description": "Discount valuation date for dated shared DCF cash flows.",
+          "anyOf": [{"$ref": "common.schema.json#/definitions/date"}, {"type": "null"}]
+        }
+      },
+      "additionalProperties": false
+    },
+    "capacityIndex": {
+      "type": "object",
+      "properties": {
+        "name": {"$ref": "common.schema.json#/definitions/text"},
+        "reference_year": {
+          "description": "Year in which the reference price is quoted.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/calendarYear"}]
+        },
+        "multipliers": {
+          "description": "Multipliers from the reference price to each payment year.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"type": "number", "exclusiveMinimum": 0},
+          "minProperties": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": ["name", "reference_year", "multipliers"]
+    },
+    "receiptStream": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "energy"},
+            "source": {
+              "description": "Provenance label for inline receipts. A bound revenue CSV supplies its own source.",
+              "allOf": [{"$ref": "common.schema.json#/definitions/text"}]
+            },
+            "cash": {
+              "description": "Signed annual receipts in full currency units.",
+              "type": "object",
+              "propertyNames": {"pattern": "^[0-9]+$"},
+              "additionalProperties": {"type": "number"},
+              "minProperties": 1
+            },
+            "achieved_price_per_mwh": {
+              "description": "Achieved energy price in currency per net MWh.",
+              "allOf": [{"$ref": "common.schema.json#/definitions/numberProfile"}]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["kind"],
+          "not": {"required": ["cash", "achieved_price_per_mwh"]}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "capacity"},
+            "source": {
+              "description": "Provenance label for inline receipts. A bound revenue CSV supplies its own source.",
+              "allOf": [{"$ref": "common.schema.json#/definitions/text"}]
+            },
+            "billed_kw": {
+              "description": "Billed capacity in kW by payment year.",
+              "type": "object",
+              "propertyNames": {"pattern": "^[0-9]+$"},
+              "additionalProperties": {"type": "number", "minimum": 0},
+              "minProperties": 1
+            },
+            "contracted_mw": {
+              "description": "Contracted MW as a scalar or by year. Use plant to take rated MW from the plant case.",
+              "anyOf": [
+                {"const": "plant"},
+                {
+                  "oneOf": [
+                    {"type": "number", "minimum": 0},
+                    {
+                      "type": "object",
+                      "propertyNames": {"pattern": "^[0-9]+$"},
+                      "additionalProperties": {"type": "number", "minimum": 0},
+                      "minProperties": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            "eligibility_factor": {
+              "description": "Eligible fraction of contracted capacity, from 0 to 1.",
+              "allOf": [{"$ref": "common.schema.json#/definitions/fractionProfile"}]
+            },
+            "paid_year_fraction": {
+              "description": "Paid fraction of each year, from 0 to 1.",
+              "type": "object",
+              "propertyNames": {"pattern": "^[0-9]+$"},
+              "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1},
+              "minProperties": 1
+            },
+            "price_per_kw_year": {
+              "description": "Capacity payment in currency per billed kW-year. A profile may omit unpriced years.",
+              "oneOf": [
+                {"type": "number"},
+                {
+                  "type": "object",
+                  "propertyNames": {"pattern": "^[0-9]+$"},
+                  "additionalProperties": {"type": "number"}
+                }
+              ]
+            },
+            "indexation": {"$ref": "#/definitions/capacityIndex"},
+            "indexed_price_per_kw_year": {
+              "description": "Reference capacity price in currency per billed kW-year before index multipliers.",
+              "type": "number"
+            }
+          },
+          "additionalProperties": false,
+          "required": ["kind"],
+          "dependencies": {
+            "contracted_mw": ["eligibility_factor", "paid_year_fraction"],
+            "eligibility_factor": ["contracted_mw", "paid_year_fraction"],
+            "paid_year_fraction": ["contracted_mw", "eligibility_factor"],
+            "indexed_price_per_kw_year": ["indexation"]
+          },
+          "not": {
+            "anyOf": [
+              {"required": ["billed_kw", "contracted_mw"]},
+              {"required": ["price_per_kw_year", "indexed_price_per_kw_year"]}
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"enum": ["ancillary", "other"]},
+            "source": {
+              "description": "Provenance label for inline receipts. A bound revenue CSV supplies its own source.",
+              "allOf": [{"$ref": "common.schema.json#/definitions/text"}]
+            },
+            "cash": {
+              "description": "Signed annual receipts in full currency units.",
+              "type": "object",
+              "propertyNames": {"pattern": "^[0-9]+$"},
+              "additionalProperties": {"type": "number"},
+              "minProperties": 1
+            }
+          },
+          "additionalProperties": false,
+          "required": ["kind"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "market_profit"},
+            "source": {
+              "description": "Provenance label for inline receipts. A bound revenue CSV supplies its own source.",
+              "allOf": [{"$ref": "common.schema.json#/definitions/text"}]
+            }
+          },
+          "additionalProperties": false,
+          "required": ["kind"]
+        }
+      ]
+    },
+    "receiptStreamFields": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": ["energy", "capacity", "ancillary", "other", "market_profit"],
+          "description": "Echo the existing kind if supplied; a sparse override cannot change it."
+        },
+        "source": {
+          "description": "Provenance label for inline receipts. A bound revenue CSV supplies its own source.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/text"}]
+        },
+        "cash": {
+          "description": "Signed annual receipts in full currency units.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"type": "number"},
+          "minProperties": 1
+        },
+        "achieved_price_per_mwh": {
+          "description": "Achieved energy price in currency per net MWh.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/numberProfile"}]
+        },
+        "billed_kw": {
+          "description": "Billed capacity in kW by payment year.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"type": "number", "minimum": 0},
+          "minProperties": 1
+        },
+        "contracted_mw": {
+          "description": "Contracted MW as a scalar or by year. Use plant to take rated MW from the plant case.",
+          "anyOf": [
+            {"const": "plant"},
+            {
+              "oneOf": [
+                {"type": "number", "minimum": 0},
+                {
+                  "type": "object",
+                  "propertyNames": {"pattern": "^[0-9]+$"},
+                  "additionalProperties": {"type": "number", "minimum": 0},
+                  "minProperties": 1
+                }
+              ]
+            }
+          ]
+        },
+        "eligibility_factor": {
+          "description": "Eligible fraction of contracted capacity, from 0 to 1.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/fractionProfile"}]
+        },
+        "paid_year_fraction": {
+          "description": "Paid fraction of each year, from 0 to 1.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[0-9]+$"},
+          "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1},
+          "minProperties": 1
+        },
+        "price_per_kw_year": {
+          "description": "Capacity payment in currency per billed kW-year. A profile may omit unpriced years.",
+          "oneOf": [
+            {"type": "number"},
+            {
+              "type": "object",
+              "propertyNames": {"pattern": "^[0-9]+$"},
+              "additionalProperties": {"type": "number"}
+            }
+          ]
+        },
+        "indexation": {"$ref": "#/definitions/capacityIndex"},
+        "indexed_price_per_kw_year": {
+          "description": "Reference capacity price in currency per billed kW-year before index multipliers.",
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "annualReceipts": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1, "description": "Version of the named annual receipt format."},
+        "currency": {
+          "description": "Currency of receipt cash flows. Match dcf.currency.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/currency"}]
+        },
+        "cash_flow_basis": {
+          "description": "Basis of receipt cash. Match the DCF cash-flow basis.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/basis"}]
+        },
+        "price_base_year": {
+          "description": "Purchasing-power year of real receipt cash. Omit for nominal cash.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/calendarYear"}]
+        },
+        "streams": {
+          "type": "object",
+          "propertyNames": {"$ref": "common.schema.json#/definitions/identifier"},
+          "additionalProperties": {"$ref": "#/definitions/receiptStream"},
+          "minProperties": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": ["schema_version", "currency", "cash_flow_basis", "streams"],
+      "if": {"properties": {"cash_flow_basis": {"const": "real"}}},
+      "then": {"required": ["price_base_year"]},
+      "else": {"not": {"required": ["price_base_year"]}}
+    },
+    "annualReceiptFields": {
+      "type": "object",
+      "properties": {
+        "schema_version": {"const": 1, "description": "Version of the named annual receipt format."},
+        "currency": {
+          "description": "Currency of receipt cash flows. Match dcf.currency.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/currency"}]
+        },
+        "cash_flow_basis": {
+          "description": "Basis of receipt cash. Match the DCF cash-flow basis.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/basis"}]
+        },
+        "price_base_year": {
+          "description": "Purchasing-power year of real receipt cash. Omit for nominal cash.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/calendarYear"}]
+        },
+        "streams": {
+          "type": "object",
+          "propertyNames": {"$ref": "common.schema.json#/definitions/identifier"},
+          "additionalProperties": {"$ref": "#/definitions/receiptStreamFields"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "revenuePaths": {
+      "description": "One revenue CSV or a nonempty list, with relative paths resolved against the portfolio manifest.",
+      "oneOf": [
+        {"$ref": "common.schema.json#/definitions/path"},
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "common.schema.json#/definitions/path"}
+        }
+      ]
+    },
+    "plantMember": {
+      "type": "object",
+      "properties": {
+        "plant": {"$ref": "common.schema.json#/definitions/plant"},
+        "case_file": {
+          "description": "Complete case JSON. A relative path is resolved against the portfolio manifest.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/path"}]
+        },
+        "scenario": {"$ref": "common.schema.json#/definitions/scenarioFields"},
+        "financial": {"$ref": "common.schema.json#/definitions/financialFields"},
+        "market": {
+          "description": "Name in the manifest's markets map.",
+          "allOf": [{"$ref": "common.schema.json#/definitions/identifier"}]
+        },
+        "dcf": {"$ref": "#/definitions/dcf"},
+        "shared_annual_costs": {"$ref": "#/definitions/sharedAnnualCosts"},
+        "annual_receipts": {"$ref": "#/definitions/annualReceipts"},
+        "revenue_data_csv": {"$ref": "#/definitions/revenuePaths"}
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": ["plant", "scenario"],
+          "not": {"required": ["case_file"]},
+          "properties": {"scenario": {"$ref": "common.schema.json#/definitions/scenario"}}
+        },
+        {"required": ["case_file"], "not": {"required": ["plant"]}}
+      ],
+      "dependencies": {
+        "shared_annual_costs": ["dcf"],
+        "annual_receipts": ["dcf"],
+        "revenue_data_csv": ["annual_receipts"]
+      }
+    },
+    "dcfOnlyMember": {
+      "type": "object",
+      "properties": {
+        "dcf": {"allOf": [{"$ref": "#/definitions/dcf"}, {"required": ["base_year", "discount_rate"]}]},
+        "annual_receipts": {"$ref": "#/definitions/annualReceipts"},
+        "revenue_data_csv": {"$ref": "#/definitions/revenuePaths"}
+      },
+      "additionalProperties": false,
+      "required": ["dcf"],
+      "dependencies": {"revenue_data_csv": ["annual_receipts"]}
+    }
+  }
+}

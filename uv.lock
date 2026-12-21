@@ -625,10 +625,12 @@ app = [
 ]
 dev = [
     { name = "coverage", extra = ["toml"] },
+    { name = "jsonschema" },
     { name = "nox" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-mock" },
+    { name = "referencing" },
 ]
 docs = [
     { name = "pydata-sphinx-theme" },
@@ -658,10 +660,12 @@ requires-dist = [
 app = [{ name = "lconrg-studio", editable = "apps/studio" }]
 dev = [
     { name = "coverage", extras = ["toml"], specifier = ">=7.6,<8" },
+    { name = "jsonschema", specifier = ">=4.26,<5" },
     { name = "nox", specifier = ">=2025.2.9" },
     { name = "pytest", specifier = ">=8.3,<10" },
     { name = "pytest-cov", specifier = ">=6,<8" },
     { name = "pytest-mock", specifier = ">=3.14,<4" },
+    { name = "referencing", specifier = ">=0.37,<1" },
 ]
 docs = [
     { name = "pydata-sphinx-theme", specifier = ">=0.16,<1" },
