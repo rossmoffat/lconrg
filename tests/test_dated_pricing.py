@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 from click.testing import CliRunner
 
-from lconrg import calculate_lcoe, load_case, parse_case
+from lconrg import calculate_lcoe, calculate_portfolio, load_case, parse_case
 from lconrg.cli import main
 from lconrg.dated import inflation_levels, month, ons_cpi_snapshot
 
@@ -136,33 +136,67 @@ def test_dated_plant_field_year_overrides_default_month(override_month):
     assert audit.applied_multiplier == pytest.approx(factor)
 
 
-def test_market_date_overrides_financial_price_date_for_market_only(tmp_path):
+@pytest.mark.parametrize(
+    ("basis_columns", "basis_cells", "effective_month", "expected_fuel"),
+    [
+        ("price_base_date", "real,2024-01", "2024-01", 366),
+        ("price_base_year,price_base_date", "real,2024,2024-01", "2024-01", 366),
+        ("price_base_year,price_base_date", "real,2023,2024-01", "2024-01", 366),
+        ("price_base_year,price_base_date", "real,,2024-01", "2024-01", 366),
+        ("price_base_year", "real,2023", "2023-12", 366 * 1.02),
+        ("price_base_date", "nominal,", None, 366),
+    ],
+)
+def test_market_basis_matches_in_dated_case_and_portfolio(
+    tmp_path, basis_columns, basis_cells, effective_month, expected_fuel
+):
     inputs = settings(
         year_end="03-31", inflation_actuals=actuals(), inflation_forecast=0
     )
     inputs["scenario"]["market_data_csv"] = "curve.csv"
     inputs["financial"]["price_base_date_overrides"] = {
-        "fuel_price_gbp_per_mwh": "2023-12"
+        "fuel_price_gbp_per_mwh": "2024-02"
     }
     (tmp_path / "curve.csv").write_text(
-        "year,price_basis,price_base_year,price_base_date,fuel_price_gbp_per_mwh\n"
-        "2024,real,,2024-01,1\n",
+        f"year,price_basis,{basis_columns},fuel_price_gbp_per_mwh\n"
+        f"2024,{basis_cells},1\n",
         encoding="utf-8",
     )
     case_file = tmp_path / "case.json"
     case_file.write_text(json.dumps(inputs), encoding="utf-8")
     case = load_case(case_file)
     priced = calculate_lcoe(case.plant, case.scenario, case.financial)
-    cash = priced.annual_cashflows.loc[2024]
-    assert cash.fixed_opex_gbp == pytest.approx(102)
-    assert cash.fuel_gbp == 366
-    assert (
-        priced.pricing_metadata.input_price_base_dates["fuel_price_gbp_per_mwh"]
-        == "2024-01"
+    del inputs["scenario"]["market_data_csv"]
+    portfolio_file = tmp_path / "portfolio.json"
+    portfolio_file.write_text(
+        json.dumps(
+            {
+                "markets": {"fuel": "curve.csv"},
+                "cases": {"Base": {**inputs, "market": "fuel"}},
+            }
+        ),
+        encoding="utf-8",
     )
-    command = CliRunner().invoke(main, ["run", str(case_file), "--json"])
-    assert command.exit_code == 0, command.output
-    assert json.loads(command.stdout)["Base"]["pricing_metadata"]["year_end"] == "03-31"
+    member = calculate_portfolio(portfolio_file)["Base"]
+    assert member.entry.case == case
+
+    fuel = "fuel_price_gbp_per_mwh"
+    for calculation in (priced, member.result):
+        cash = calculation.annual_cashflows.loc[2024]
+        assert cash.fixed_opex_gbp == pytest.approx(102)
+        assert cash.fuel_gbp == pytest.approx(expected_fuel)
+        assert calculation.pricing_metadata.input_price_base_dates.get(fuel) == (
+            effective_month
+        )
+
+    for action, path in [("run", case_file), ("portfolio", portfolio_file)]:
+        command = CliRunner().invoke(main, [action, str(path), "--json"])
+        assert command.exit_code == 0, command.output
+        summary = json.loads(command.stdout)["Base"]
+        assert summary["lcoe_gbp_per_mwh"] == pytest.approx(priced.lcoe_gbp_per_mwh)
+        assert summary["pricing_metadata"]["input_price_base_dates"].get(fuel) == (
+            effective_month
+        )
 
 
 def test_uk_cpi_exports_pinned_official_format_without_network(tmp_path):

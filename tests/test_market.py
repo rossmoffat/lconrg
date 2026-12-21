@@ -10,6 +10,7 @@ from lconrg.scenario import FinancialAssumptions, PlantSpec, Scenario, calculate
 FUEL = "fuel_price_gbp_per_mwh"
 CARBON = "carbon_price_gbp_per_tonne"
 HEADER = f"year,price_basis,price_base_year,{FUEL}\n"
+DATED_HEADER = f"year,price_basis,price_base_year,price_base_date,{FUEL}\n"
 
 
 def load(rows, *, start=2030, lifetime=2, header=HEADER):
@@ -50,9 +51,30 @@ def test_path_text_and_binary_stream_match(tmp_path):
         (HEADER, "2030,real,2025,10,15\n", "Expected 4 columns"),
         (HEADER, '2030,real,2025,"5\n', "unexpected end"),
         (HEADER, "2030.5,real,2025,10\n", "year must contain an integer"),
-        (HEADER, "2030,real,,10\n", "price_base_year.*must contain an integer"),
+        (HEADER, "2030,real,,10\n", "real prices require price_base_year"),
         (HEADER, "2030,spot,,10\n", "price_basis must"),
         (HEADER, "2030,nominal,2030,10\n", "empty for nominal"),
+        (DATED_HEADER, "2030,nominal,,2025-01,10\n", "empty for nominal"),
+        (
+            DATED_HEADER,
+            "2030,real,2025,2025-13,10\n",
+            "line 2.*price_base_date.*YYYY-MM",
+        ),
+        (
+            DATED_HEADER,
+            "2030,real,2025,2025-1,10\n",
+            "line 2.*price_base_date.*YYYY-MM",
+        ),
+        (
+            DATED_HEADER,
+            "2030,real,2025,2025-01,10\n2031,real,2025,2025-02,10\n",
+            "inconsistent",
+        ),
+        (
+            DATED_HEADER.replace("price_base_year,", ""),
+            "2030,real,,10\n",
+            "line 2.*real prices require price_base_year or price_base_date",
+        ),
         (HEADER, "2030,real,2025,4\n2020,nominal,,4\n", "inconsistent"),
         (HEADER, "2030,real,2025,4\n2020,real,2024,4\n", "inconsistent"),
         (HEADER, "2029,real,2025,4\n2029,real,2025,4\n", "Duplicate year 2029"),

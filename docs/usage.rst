@@ -247,8 +247,8 @@ columns. Zero and negative prices are valid.
 
 Choose one monetary basis for every price in the file. Here the 2031 fuel
 price of 22 is expressed in 2025 pounds. For a forecast in each operating
-year's pounds, put ``nominal`` in every ``price_basis`` cell and leave every
-``price_base_year`` cell empty. Keep both column headers in either case.
+year's pounds, put ``nominal`` in every ``price_basis`` cell and leave the price
+base cells empty. Include ``price_base_year`` or ``price_base_date`` as a header.
 
 **Run a case from the CLI**
 
@@ -391,10 +391,11 @@ behaviour, including legacy validation of CSV and case price dates.
 For new dated cases, give each plant a ``price_base_date`` such as
 ``"2023-12"``, and/or set ``price_base_date_overrides`` by cost-input name.
 Financial ``price_base_date_overrides`` supply inline assumptions. In a market
-CSV, add the optional ``price_base_date`` column (YYYY-MM). Keep the
-``price_base_year`` column header, leaving its values blank if the date is
-given. A market date applies only to prices from that CSV. In dated mode a
-year-only real cost input means **December** of its stated price year.
+CSV for a dated calculation, you can use ``price_base_date`` (YYYY-MM) on its
+own or alongside ``price_base_year``. An explicit date takes precedence over
+the year, even if they differ. A market date applies only to prices from
+that CSV. In dated mode a year-only real cost input means **December** of
+its stated price year.
 An individual plant cost's year or month override takes precedence over
 the plant-wide default. If the same cost has both a year and a month
 override, the more precise month takes precedence.
