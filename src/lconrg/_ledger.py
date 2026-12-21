@@ -178,7 +178,7 @@ def _ledger_years(
     return pd.RangeIndex(first_year, last_year + 1, name="year")
 
 
-def _operating_costs(
+def _operating_quantities(
     plant: PlantSpec,
     scenario: Scenario,
     inputs: _PlantInputs,
@@ -202,6 +202,26 @@ def _operating_costs(
     if (hours <= 0).any():
         raise ValueError("Hours in year must be positive.")
     production = inputs.capacity * (hours * availability * loads)
+    fuel = production / inputs.efficiency
+    emitted = fuel * inputs.intensity * (1 - inputs.capture)
+    stored = fuel * inputs.intensity * inputs.capture
+    quantities = {
+        "fuel_price_gbp_per_mwh": fuel,
+        "carbon_price_gbp_per_tonne": emitted,
+        "co2_transport_storage_gbp_per_tonne": stored,
+    }
+    return production, quantities, bool((loads.gt(0) & availability.gt(0)).any())
+
+
+def _operating_costs(
+    plant: PlantSpec,
+    scenario: Scenario,
+    inputs: _PlantInputs,
+    operating_years: pd.RangeIndex,
+) -> tuple[pd.Series, dict[str, pd.Series], bool]:
+    production, quantities, generation_expected = _operating_quantities(
+        plant, scenario, inputs, operating_years
+    )
     if plant.variable_opex_gbp_per_mwh is None:
         variable_opex_rate = (
             _profile(
@@ -219,29 +239,28 @@ def _operating_costs(
             "Variable O&M (£/MWh)",
             field="variable_opex_gbp_per_mwh",
         )
-    fuel = production / inputs.efficiency
-    emitted = fuel * inputs.intensity * (1 - inputs.capture)
-    stored = fuel * inputs.intensity * inputs.capture
     costs = {
         "fixed_opex_gbp": _profile(
             plant.fixed_opex_gbp, operating_years, "Fixed opex", field="fixed_opex_gbp"
         ),
         "variable_opex_gbp": production * variable_opex_rate,
-        "fuel_gbp": fuel
+        "fuel_gbp": quantities["fuel_price_gbp_per_mwh"]
         * _profile(
             scenario.fuel_price_gbp_per_mwh,
             operating_years,
             "Fuel price",
             field="fuel_price_gbp_per_mwh",
         ),
-        "carbon_emissions_gbp": emitted
+        "carbon_emissions_gbp": quantities["carbon_price_gbp_per_tonne"]
         * _profile(
             scenario.carbon_price_gbp_per_tonne,
             operating_years,
             "Carbon price",
             field="carbon_price_gbp_per_tonne",
         ),
-        "carbon_transport_storage_gbp": stored
+        "carbon_transport_storage_gbp": quantities[
+            "co2_transport_storage_gbp_per_tonne"
+        ]
         * _profile(
             scenario.co2_transport_storage_gbp_per_tonne,
             operating_years,
@@ -249,7 +268,7 @@ def _operating_costs(
             field="co2_transport_storage_gbp_per_tonne",
         ),
     }
-    return production, costs, bool((loads.gt(0) & availability.gt(0)).any())
+    return production, costs, generation_expected
 
 
 def _check_real_sources(

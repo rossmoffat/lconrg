@@ -64,6 +64,7 @@ def validators():
             "scenario",
             "finance",
             "receipt",
+            "review",
         )
     }
 
@@ -328,3 +329,16 @@ def test_split_schemas_enforce_local_field_ownership(validators):
     receipt = read_json(root / "receipts/capacity.receipt.json")
     receipt["terms"]["price_per_kw_year"] = 42
     assert not validators["receipt"].is_valid(receipt)
+
+
+def test_review_example_has_local_association_and_valid_schema(validators):
+    path = SAMPLES / "review" / "plants.review.json"
+    raw = read_json(path)
+    validators["review"].validate(raw)
+    settings = read_json(ROOT / ".vscode/settings.json")
+    assert {
+        "fileMatch": ["**/*.review.json"],
+        "url": "./schemas/v1/review.schema.json",
+    } in settings["json.schemas"]
+    raw["markets"]["high-gas"]["weight"] = 0.5
+    assert not validators["review"].is_valid(raw)

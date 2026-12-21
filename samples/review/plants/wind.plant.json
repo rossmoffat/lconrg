@@ -1,0 +1,18 @@
+{
+  "format": "lconrg.plant",
+  "schema_version": 1,
+  "plant": {
+    "capacity_mw": 100,
+    "efficiency": 1,
+    "start_year": 2028,
+    "lifetime_years": 1,
+    "capital_cost_gbp": {
+      "2027": 8000000
+    },
+    "fixed_opex_gbp": 200000,
+    "price_basis": "real",
+    "price_base_date": "2026-12",
+    "discount_rate": 0.06,
+    "discount_rate_basis": "real"
+  }
+}

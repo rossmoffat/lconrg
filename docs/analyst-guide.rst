@@ -677,3 +677,91 @@ ancillary and capacity payments is £3m. Discount £3m by a factor of
 −£273,260.97. An annual valuation
 with the same operating cash and a full 10% discount year gives −£272,727.27.
 The annual break-even capacity rate is £26 per billed kW-year.
+
+
+.. _analyst-review-preview:
+
+Preview a review
+----------------
+
+The version 1 review in :file:`samples/review/plants.review.json` plans
+independent runs for a CCGT, its delayed variant and a wind asset under two
+markets. It explicitly requests LCOE, project NPV and required capacity price.
+
+.. code-block:: console
+
+   uv run --locked lconrg review samples/review/plants.review.json --snapshot review.snapshot.json
+   uv run --locked lconrg review review.snapshot.json --replay
+
+The Python entry points return ordinary dictionaries:
+
+.. code-block:: python
+
+   import json
+   from pathlib import Path
+
+   from lconrg import capture_review, preview_review, replay_review
+
+   path = Path("samples/review/plants.review.json")
+   snapshot = capture_review(path)
+   assert preview_review(path) == snapshot["plan"]
+   output = Path("review.snapshot.json")
+   output.write_text(json.dumps(snapshot), encoding="utf-8")
+   assert replay_review(output) == snapshot["plan"]
+
+The review supplies the shared valuation date, reporting price month, fiscal
+year-end and pinned CPI. These replace the split case's valuation settings.
+The plant keeps its input price basis and its real or nominal hurdle.
+An optional benchmark adds a separate run with a label, rate and hurdle basis.
+
+Each case_file points to a version 1 split case. References are relative to
+the file declaring them. Put the market CSV paths in the review and use
+required_curves on each asset to name the market columns it needs. An
+asset without market-priced costs can use an empty list. A plant with
+positive fuel carbon intensity must declare a fuel curve or an explicit
+inline fuel price. The scenario still owns its inline inputs and
+receipt references. Remove single-file market and markets declarations
+from a scenario used in a review. Existing single-case and portfolio
+overlays continue to replace the selected market CSV in full.
+
+Each market's files list can supply several CSVs. A file has one price
+basis, and its price columns name the curves. Files at the same level
+must supply distinct columns. An inherited market copies its parent's
+bindings and replaces only the columns present in its own files. The
+high-gas file supplies fuel in real December 2026 prices. Carbon
+continues to come from the original nominal central file, which also
+contains the original fuel curve. Each active curve must cover the
+plant's operating window. A stress applies when at least one changed curve
+contributes to the requested measure. A net market profit receipt already
+includes fuel and emissions. Those costs affect LCOE and have no separate
+effect on project NPV or its capacity quote.
+
+Each named variant inherits omitted fields. A supplied schedule replaces
+the entire original field. In the example, delayed CCGT replaces its
+2026 and 2027 capex entries with a single 2028 instalment and starts
+operating on 1 July 2029. Operating receipt CSVs can cover the union of
+the original and delayed horizons. Capacity receipts follow their
+declared billing years. Use capacity_target to identify a named capacity
+stream when more than one is supplied.
+
+The JSON lists rows in asset, variant, market, hurdle and measure order,
+with base variants and plant hurdles first. Each row has a stable ID.
+The plan uses four statuses.
+
+* **planned** means an applicable LCOE run.
+* **unsupported** means an applicable dated NPV or capacity quote awaiting
+  support in the review workflow.
+* **skipped** means a market change has no effect for this row.
+* **error** means inputs were missing or invalid. The CLI returns exit
+  status 1 when any row has an error.
+
+A structurally invalid review or conflicting market definitions fail
+before the preview emits a plan. An LCOE-only review can omit receipt
+definitions and data. The preview publishes no measure values and
+applies no scenario weights.
+
+A snapshot captures exact UTF-8 inputs and hashes, market inheritance,
+overrides, effective assumptions and the run list. Replay verifies the
+captured inputs and reconstructs the plan without the original files.
+Store the snapshot with the original inputs because it contains their
+contents.

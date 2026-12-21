@@ -10,7 +10,8 @@
         "!/samples/desnz/**/*.plant.json",
         "!/samples/desnz/**/*.scenario.json",
         "!/samples/desnz/**/*.finance.json",
-        "!/samples/desnz/**/*.receipt.json"
+        "!/samples/desnz/**/*.receipt.json",
+        "!/samples/desnz/**/*.review.json"
       ],
       "url": "./schemas/v1/case.schema.json"
     },
@@ -26,7 +27,8 @@
         "!/samples/portfolio/**/*.plant.json",
         "!/samples/portfolio/**/*.scenario.json",
         "!/samples/portfolio/**/*.finance.json",
-        "!/samples/portfolio/**/*.receipt.json"
+        "!/samples/portfolio/**/*.receipt.json",
+        "!/samples/portfolio/**/*.review.json"
       ],
       "url": "./schemas/v1/portfolio.schema.json"
     },
@@ -40,7 +42,8 @@
         "!/samples/portfolio/refresh/*.plant.json",
         "!/samples/portfolio/refresh/*.scenario.json",
         "!/samples/portfolio/refresh/*.finance.json",
-        "!/samples/portfolio/refresh/*.receipt.json"
+        "!/samples/portfolio/refresh/*.receipt.json",
+        "!/samples/portfolio/refresh/*.review.json"
       ],
       "url": "./schemas/v1/override.schema.json"
     },
@@ -73,6 +76,12 @@
         "**/*.receipt.json"
       ],
       "url": "./schemas/v1/receipt.schema.json"
+    },
+    {
+      "fileMatch": [
+        "**/*.review.json"
+      ],
+      "url": "./schemas/v1/review.schema.json"
     }
   ]
 }

@@ -1,0 +1,14 @@
+{
+  "format": "lconrg.receipt",
+  "schema_version": 1,
+  "id": "capacity",
+  "terms": {
+    "kind": "capacity",
+    "contracted_mw": "plant",
+    "eligibility_factor": 0.5,
+    "paid_year_fraction": {
+      "2028": 0.5,
+      "2029": 0.5
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "format": "lconrg.split-case",
+  "schema_version": 1,
+  "case": "wind",
+  "plant_file": "../plants/wind.plant.json",
+  "scenario_file": "../scenarios/wind.scenario.json",
+  "finance_file": "../../split-case/finance/gbp.finance.json",
+  "receipt_files": {
+    "merchant": "../../split-case/receipts/merchant.receipt.json",
+    "capacity": "../receipts/capacity.receipt.json"
+  }
+}
