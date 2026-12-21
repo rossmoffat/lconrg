@@ -1,15 +1,21 @@
 """Resolve and normalize the annual costs shared by LCOE and project DCF."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from numbers import Integral, Real
 
 import numpy as np
 import pandas as pd
 
-from ._ledger import _cost_columns, _dated_values, _resolve_annual_ledger
-from ._pricing import ResolvedPricing
+from ._ledger import (
+    _cost_columns,
+    _dated_values,
+    _normalize_dated_costs,
+    _resolve_annual_ledger,
+)
+from ._pricing import ResolvedCostPrice, ResolvedPricing
 from .case import _PLANT_YEAR_FIELDS, _SCENARIO_YEAR_FIELDS, Case
+from .dated import InflationAuditRow, Timeline, exact_date
 from .dcf import _DCF_COSTS, DCFProject
 from .fx import _require_currency
 from .scenario import _LEDGER_MONETARY_INPUTS, YearMapping
@@ -24,9 +30,9 @@ class SharedAnnualCosts:
     lifecycle schedules empty. The portfolio resolves costs once, then
     values them under each measure's own assumptions.
 
-    Use integer years and an explicit LCOE reporting price basis compatible
-    with the DCF. Set ``financial.reporting_price_base_year`` and omit dated
-    LCOE settings.
+    Use integer period labels and an explicit LCOE reporting price basis.
+    For annual timing set ``financial.reporting_price_base_year``. For
+    dated shared GBP costs set ``financial.dated`` and ``dcf_valuation_date``.
 
     Parameters
     ----------
@@ -47,6 +53,14 @@ class SharedAnnualCosts:
         Nonblank source label for the supplied conversion factors when the
         DCF is not GBP. Omit for a GBP project.
 
+    dcf_valuation_date : str or None, optional
+        ISO valuation date for a dated GBP DCF, in its ``base_year``. Omit
+        for annual DCF. With this option the case must supply a dated CPI
+        path. Costs and aggregate receipts are paid at the case's financial
+        period end, using ending-year labels. Real costs convert to nominal
+        GBP and nominal costs and receipts pass through. Supply a nominal
+        DCF hurdle and omit the real DCF price year and shared FX settings.
+
     See Also
     --------
     calculate_portfolio : Run a shared-cost case, with a working example.
@@ -56,6 +70,7 @@ class SharedAnnualCosts:
     dcf_real_price_base_year: int | None = None
     dcf_currency_per_gbp: YearMapping = field(default_factory=dict)
     fx_source: str | None = None
+    dcf_valuation_date: str | None = None
 
 
 def _validate_annual_keys(profile: object, label: str) -> None:
@@ -77,19 +92,30 @@ def _validate_shared_inputs(
     if project.cash_flow_basis is None:
         raise ValueError("Shared annual costs require a declared DCF cash-flow basis.")
     if pricing.timeline is not None:
-        raise ValueError("Annual DCF cannot preserve dated LCOE payment timing.")
+        raise ValueError(
+            "Annual DCF cannot preserve dated LCOE payment timing. "
+            "Use dcf_valuation_date for a dated GBP DCF."
+        )
+    if inputs.dcf_valuation_date is not None:
+        raise ValueError("dcf_valuation_date requires financial.dated.")
     if pricing.financial.reporting_price_base_year is None:
         raise ValueError(
             "Shared annual costs require financial.reporting_price_base_year."
         )
+    _validate_shared_schedules(case, project, inputs)
+    _validate_annual_keys(inputs.dcf_currency_per_gbp, "dcf_currency_per_gbp")
+    _validate_price_year(project, inputs)
+
+
+def _validate_shared_schedules(
+    case: Case, project: DCFProject, inputs: SharedAnnualCosts
+) -> None:
     for name in _DCF_COSTS.keys() - {"development"}:
         if _dated_values(getattr(project, name), name):
             raise ValueError(f"dcf.{name} conflicts with shared annual costs.")
-
     _validate_case_schedules(case)
     _validate_annual_keys(project.revenue, "dcf.revenue")
     _validate_annual_keys(inputs.development_cost_gbp, "development_cost_gbp")
-    _validate_annual_keys(inputs.dcf_currency_per_gbp, "dcf_currency_per_gbp")
     for label, year in (
         ("plant.start_year", case.plant.start_year),
         ("financial.base_year", case.financial.base_year),
@@ -97,7 +123,6 @@ def _validate_shared_inputs(
     ):
         if not _integer_year(year):
             raise ValueError(f"{label} requires an integer year with shared costs.")
-    _validate_price_year(project, inputs)
 
 
 def _validate_case_schedules(case: Case) -> None:
@@ -111,6 +136,7 @@ def _validate_case_schedules(case: Case) -> None:
     for overrides in (
         plant.price_basis_overrides,
         plant.price_base_year_overrides,
+        plant.price_base_date_overrides,
         case.financial.price_basis_overrides,
         case.financial.price_base_year_overrides,
     ):
@@ -153,12 +179,7 @@ def _resolve_shared_costs(
     pricing: ResolvedPricing,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     _validate_shared_inputs(case, project, inputs, pricing)
-    development = _dated_values(inputs.development_cost_gbp, "development_cost_gbp")
-    annual = _resolve_annual_ledger(
-        case.plant, case.scenario, pricing, development=development
-    )
-    if not np.isfinite(annual.to_numpy()).all():
-        raise ValueError("Shared annual costs and generation must be finite.")
+    annual = _source_cost_ledger(case, inputs, pricing)
     columns = _cost_columns(annual)
     active = annual[columns].ne(0)
     prices = pricing.active(annual)
@@ -175,10 +196,90 @@ def _resolve_shared_costs(
             )
 
     normalized = _normalize_currency(annual, active, project, inputs)
-    dcf_ledger = normalized[[*columns, "generation_mwh"]].rename(
+    return annual, _dcf_cost_ledger(normalized)
+
+
+def _source_cost_ledger(
+    case: Case, inputs: SharedAnnualCosts, pricing: ResolvedPricing
+) -> pd.DataFrame:
+    development = _dated_values(inputs.development_cost_gbp, "development_cost_gbp")
+    ledger = _resolve_annual_ledger(
+        case.plant, case.scenario, pricing, development=development
+    )
+    if not np.isfinite(ledger.to_numpy()).all():
+        raise ValueError("Shared annual costs and generation must be finite.")
+    return ledger
+
+
+def _dcf_cost_ledger(normalized: pd.DataFrame) -> pd.DataFrame:
+    return normalized[[*_cost_columns(normalized), "generation_mwh"]].rename(
         columns=lambda name: name.removesuffix("_gbp")
     )
-    return annual, dcf_ledger
+
+
+@dataclass(frozen=True)
+class _DatedSharedCosts:
+    source: pd.DataFrame
+    nominal: pd.DataFrame
+    prices: dict[str, ResolvedCostPrice]
+    real_discount_deflator: np.ndarray | None
+    audit: tuple[InflationAuditRow, ...]
+    dcf_timeline: Timeline
+
+
+def _resolve_dated_shared_costs(
+    case: Case,
+    project: DCFProject,
+    inputs: SharedAnnualCosts,
+    pricing: ResolvedPricing,
+    *,
+    include_inflation_audit: bool = False,
+) -> _DatedSharedCosts:
+    timeline = pricing.timeline
+    if timeline is None:
+        raise ValueError("dcf_valuation_date requires financial.dated.")
+    project._validate_basis()
+    if (
+        project.cash_flow_basis != "nominal"
+        or inputs.dcf_real_price_base_year is not None
+    ):
+        raise ValueError(
+            "Dated shared DCF requires nominal GBP receipts and a nominal hurdle."
+        )
+    rates = _dated_values(inputs.dcf_currency_per_gbp, "dcf_currency_per_gbp")
+    if project.currency != "GBP" or rates or inputs.fx_source is not None:
+        raise ValueError("Dated shared costs support GBP only. Omit shared FX inputs.")
+    if not timeline.indexed:
+        raise ValueError(
+            "Dated shared costs require a CPI path. Supply dated.inflation_actuals "
+            "and dated.inflation_forecast to cover the price and payment months."
+        )
+    _validate_shared_schedules(case, project, inputs)
+    valuation = exact_date(inputs.dcf_valuation_date, "dcf_valuation_date")
+    if valuation.year != project.base_year:
+        raise ValueError("dcf_valuation_date must fall in dcf.base_year.")
+    source = _source_cost_ledger(case, inputs, pricing)
+    prices = pricing.active(source)
+    nominal = source.copy()
+    audit: list[InflationAuditRow] = []
+    deflator = _normalize_dated_costs(
+        nominal, prices, timeline, audit=audit if include_inflation_audit else None
+    )
+    columns = _cost_columns(source)
+    if not np.isfinite(nominal[columns].to_numpy()).all() or (
+        source[columns].ne(0) & nominal[columns].eq(0)
+    ).any(axis=None):
+        raise ValueError(
+            "Dated CPI produces costs outside the supported numeric range."
+        )
+    return _DatedSharedCosts(
+        source,
+        nominal,
+        prices,
+        deflator,
+        tuple(audit),
+        replace(timeline, valuation=valuation),
+    )
 
 
 def _normalize_currency(

@@ -14,7 +14,7 @@ from .dated import (
 )
 
 if TYPE_CHECKING:
-    from ._pricing import ResolvedPricing
+    from ._pricing import ResolvedCostPrice, ResolvedPricing
 
 Year = int | date | np.datetime64
 # Mapping keys are invariant, so list each key type that callers use.
@@ -706,17 +706,27 @@ def _value_lcoe(
     include_inflation_audit: bool,
 ) -> LCOEResult:
     """Value a resolved annual ledger owned by the caller."""
-    from ._ledger import _cost_columns, _value_annual_ledger
-    from ._pricing import _market_price_bases, _pricing_metadata
-    from ._tariffs import _break_even_tariffs
+    from ._ledger import _value_annual_ledger
 
-    effective = pricing.financial
-    if include_inflation_audit and effective.dated is None:
+    if include_inflation_audit and pricing.timeline is None:
         raise ValueError("Inflation audit requires financial.dated.")
     audit: list[InflationAuditRow] = []
     ledger, costs = _value_annual_ledger(
         annual_ledger, pricing, audit=audit if include_inflation_audit else None
     )
+    return _summarize_lcoe(pricing, ledger, costs, tuple(audit))
+
+
+def _summarize_lcoe(
+    pricing: "ResolvedPricing",
+    ledger: pd.DataFrame,
+    costs: dict[str, "ResolvedCostPrice"],
+    audit: tuple[InflationAuditRow, ...],
+) -> LCOEResult:
+    from ._ledger import _cost_columns
+    from ._pricing import _market_price_bases, _pricing_metadata
+    from ._tariffs import _break_even_tariffs
+
     discount = ledger.discount_factor
     cost_columns = _cost_columns(ledger)
     discounted_costs = ledger[cost_columns].multiply(discount, axis=0).sum()
@@ -747,7 +757,7 @@ def _value_lcoe(
     annual = annual.rename("annual_lcoe_gbp_per_mwh")
     metadata = _pricing_metadata(pricing, ledger, costs)
     market_bases = _market_price_bases(pricing, ledger, costs)
-    tariffs = _break_even_tariffs(ledger, effective, lcoe)
+    tariffs = _break_even_tariffs(ledger, pricing.financial, lcoe)
     return LCOEResult(
         lcoe,
         breakdown,
@@ -756,7 +766,7 @@ def _value_lcoe(
         _annualised_fixed_cost(ledger),
         metadata,
         tariffs,
-        tuple(audit),
+        audit,
         market_bases,
     )
 

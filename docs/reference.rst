@@ -137,8 +137,8 @@ revenues in that purchasing-power year. For a nominal DCF, supply nominal
 costs and revenues by cash-flow year. Enable explicit input price conventions
 with ``financial.reporting_price_base_year``. DCF rejects contributing costs
 on a different basis or real price year and retains the cash-flow and hurdle
-basis checks. Shared schedules use integer years. Cases with dated LCOE
-payments require a separate valuation workflow that preserves payment dates.
+basis checks. Annual shared schedules use integer calendar years. For
+dated payments, use the opt-in workflow below.
 
 For a non-GBP DCF, supply ``dcf_currency_per_gbp`` in target-currency units
 per GBP for each year with nonzero cost components, and give the source in
@@ -170,6 +170,64 @@ price costs GBP 20 that year for 200 thermal MWh. LCOE increases by
 `(20 / 1.05) / (50 + 100 / 1.05)`. The GBP and EUR NPVs fall by
 `20 / 1.10` and `20 × 1.2 / 1.10` respectively. The independent
 regression checks use absolute tolerances of 1e-12 in the reported units.
+
+Dated shared GBP costs
+~~~~~~~~~~~~~~~~~~~~~~
+
+Set ``shared_annual_costs.dcf_valuation_date`` and supply a
+``financial.dated`` block with a CPI path. In this mode, integer schedule
+keys label the year in which the financial period ends. Plant costs and
+``dcf.revenue`` settle on that exact period-end date. Use aggregate nominal
+GBP receipts and a nominal DCF hurdle. The DCF valuation date must fall in
+``dcf.base_year`` and can differ from the LCOE valuation date. The LCOE
+hurdle can be real or nominal. Dates supplied as schedule keys, cross-currency
+conversion, real DCF, named receipts, capacity quotes, refresh comparisons
+and financing schedules are outside this workflow.
+
+The shared cost schedule converts each real cost by the ratio of payment CPI
+to its source-month CPI. A year-only real base means December. Nominal costs
+and receipts pass through at face value. ``annual_project_costs`` shows the
+source amounts and ``normalized_project_costs`` shows nominal GBP, net MWh
+and exact payment date ordinals before discounting. Both valuations use the
+normalized amounts. Use ``include_inflation_audit=True`` for the source and
+payment months, CPI levels, historical or forecast origins, snapshot vintage
+and applied factor on each nonzero cost line.
+
+Each measure discounts from its own valuation date, using signed elapsed
+days divided by 365.25. With a real hurdle, the dated LCOE also deflates
+nominal payments by valuation-month CPI over payment-month CPI. The linked
+tariff is stated in reporting-month GBP per net MWh. It multiplies each
+payment by payment CPI over reporting CPI, independently of the discount
+valuation date. The headline ``lcoe_gbp_per_mwh`` retains the existing
+flat-tariff convention. The linked quote is
+``result.tariffs.inflation_linked_gbp_per_mwh``.
+
+Run the synthetic control from a development checkout::
+
+    lconrg portfolio samples/portfolio/shared-dated-gbp.json --dcf --json \
+        --dcf-csv dated-dcf.csv --inflation-audit-csv dated-cpi.csv
+    lconrg portfolio samples/portfolio/shared-dated-gbp.json --measure project-npv --json
+
+The control uses a 31 March year end, 1 April 2027 valuation and April 2027
+reporting month. With July CPI 100 and final December CPI 104, the £100m
+July-base capex becomes `£100m × 1.04 × 1.02^(3/12)`. The £9m December-base
+fixed O&M payments use `1.02^(15/12)` and `1.02^(27/12)`. Add nominal fuel
+of £6m and £8m to the operating payments. This gives three nominal cost
+totals of £104,516,144.88, £15,225,559.71 and £17,410,070.91.
+
+At the 11% nominal hurdle, apply `1.11^(-days/365.25)` for signed elapsed
+days −1, 365 and 730. The cost PV is £132,396,134.96. Weight 500,000 net
+MWh in each operating period by its discount factor and CPI relative to
+April 2027. The resulting 880,304.696175 weighted MWh give a linked tariff
+of £150.398079 per net MWh. Discount nominal receipts of £25m and £29m at
+the same dates to obtain project NPV of −£86,331,590.25. The capex on the
+day before valuation compounds forward by one day.
+
+Save a portfolio run with ``--replay-manifest dated-replay.json`` and use
+``lconrg replay dated-replay.json --json`` to reproduce it in the same
+runtime. The snapshot includes the synthetic actuals and forecast. Apply
+the usual new-file rules when exporting ledgers and audit CSVs.
+
 
 .. _annual-metric-status:
 

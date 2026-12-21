@@ -6,7 +6,8 @@ from math import fsum, isfinite
 import numpy as np
 import pandas as pd
 
-from ._ledger import _dated_values, _discount_factors, _profile
+from ._ledger import _dated_discount_factors, _dated_values, _discount_factors, _profile
+from .dated import Timeline, financial_period
 from .fx import _finite, _require_currency
 from .scenario import (
     _MAX_LEDGER_YEARS,
@@ -133,6 +134,10 @@ class DCFResult:
         ``discounted_net_cash`` is the product of cash and that factor.
         ``cumulative_discounted_cash`` is the running sum, valued in the
         same base year on every row.
+    valuation_date : str or None, optional
+        ISO discount valuation date for a dated shared GBP project.
+        Its ledger also includes an ISO ``payment_date`` per fiscal period.
+        For annual calculations this is None.
     npv : float
         Sum of discounted net cash in project currency at the discount
         base year, equal to the final cumulative discounted cash. A
@@ -148,6 +153,7 @@ class DCFResult:
     currency: str
     annual_cashflows: pd.DataFrame
     npv: float
+    valuation_date: str | None = None
 
 
 def calculate_dcf(project: DCFProject) -> DCFResult:
@@ -223,7 +229,10 @@ def _dcf_schedules(
 
 
 def _calculate_dcf(
-    project: DCFProject, shared_ledger: pd.DataFrame | None = None
+    project: DCFProject,
+    shared_ledger: pd.DataFrame | None = None,
+    *,
+    timeline: Timeline | None = None,
 ) -> DCFResult:
     project._validate_basis()
     _require_currency(project.currency)
@@ -250,7 +259,14 @@ def _calculate_dcf(
         },
         index=years,
     )
-    ledger["discount_factor"] = _discount_factors(rate, base_year, years)
+    if timeline is None:
+        ledger["discount_factor"] = _discount_factors(rate, base_year, years)
+    else:
+        dates = [financial_period(year, timeline.year_end).end for year in years]
+        ordinals = np.array([payment.toordinal() for payment in dates])
+        ledger["discount_factor"] = _dated_discount_factors(
+            rate, timeline.valuation, ordinals
+        )
     range_error = "The inputs produce cash flows outside the supported numeric range."
     try:
         with np.errstate(over="ignore", invalid="ignore", under="ignore"):
@@ -283,7 +299,11 @@ def _calculate_dcf(
         ledger["generation_mwh"] = shared_ledger.generation_mwh.reindex(
             years, fill_value=0.0
         )
-    return DCFResult(project.currency, ledger, cumulative[-1])
+    valuation_date = None
+    if timeline is not None:
+        ledger["payment_date"] = [payment.isoformat() for payment in dates]
+        valuation_date = timeline.valuation.isoformat()
+    return DCFResult(project.currency, ledger, cumulative[-1], valuation_date)
 
 
 @dataclass(frozen=True, slots=True)
