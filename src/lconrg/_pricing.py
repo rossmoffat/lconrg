@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from datetime import date
 from numbers import Integral
 from types import MappingProxyType
 
@@ -10,7 +11,9 @@ import pandas as pd
 
 from .dated import (
     Timeline,
+    _cpi_source,
     build_timeline,
+    date_month,
     month,
     month_text,
 )
@@ -21,8 +24,11 @@ from .scenario import (
     MONETARY_INPUTS,
     PRICE_FIELDS,
     FinancialAssumptions,
+    MarketPriceBasis,
     PlantSpec,
     PricingMetadata,
+    Scenario,
+    _ImportedMarketPrice,
 )
 
 
@@ -43,6 +49,7 @@ class ResolvedPricing:
     timeline: Timeline | None
     rate_source: str
     costs: Mapping[str, ResolvedCostPrice]
+    market_inputs: Mapping[str, _ImportedMarketPrice]
 
     def active(self, ledger: pd.DataFrame) -> dict[str, ResolvedCostPrice]:
         """Validate real bases only for nonzero costs present in this ledger."""
@@ -208,7 +215,10 @@ def _source_finance(
 
 
 def resolve_pricing(
-    plant: PlantSpec, financial: FinancialAssumptions
+    plant: PlantSpec,
+    financial: FinancialAssumptions,
+    *,
+    scenario: Scenario,
 ) -> ResolvedPricing:
     """Select effective periods once, before ledger-dependent validation."""
     selected, timeline = _dated_finance(plant, _effective_rate(plant, financial))
@@ -233,7 +243,14 @@ def resolve_pricing(
             elif timeline is not None and year is not None:
                 base = 12 * year + 11
             costs[name] = ResolvedCostPrice(basis, year, base)
-    return ResolvedPricing(finance, timeline, source, MappingProxyType(costs))
+    market_inputs = {
+        name: record
+        for name in PRICE_FIELDS
+        if isinstance(record := getattr(scenario, name), _ImportedMarketPrice)
+    }
+    return ResolvedPricing(
+        finance, timeline, source, MappingProxyType(costs), market_inputs
+    )
 
 
 def _price_factors(
@@ -244,6 +261,94 @@ def _price_factors(
     if not (np.isfinite(escalation) & (escalation > 0)).all():
         raise ValueError("The inflation rate and years produce invalid price factors.")
     return escalation
+
+
+def _market_price_bases(
+    pricing: ResolvedPricing, ledger: pd.DataFrame, costs: dict[str, ResolvedCostPrice]
+) -> dict[str, MarketPriceBasis]:
+    finance = pricing.financial
+    timeline = pricing.timeline
+    cutoff = anchor = None
+    if timeline is not None and timeline.indexed:
+        actuals = timeline.actuals if isinstance(timeline.actuals, Mapping) else {}
+        cutoff = max((month(key) for key in actuals.get("months", {})), default=None)
+        if cutoff is None:
+            # Same requested range as the ledger's dated CPI calculation.
+            anchor = min(
+                date_month(timeline.valuation),
+                timeline.reporting_month,
+                date_month(date.fromordinal(int(ledger.payment_date_ordinal.min()))),
+                *(
+                    cost.base_month
+                    for cost in costs.values()
+                    if cost.base_month is not None
+                ),
+            )
+    explanations = {}
+    for column, name in _LEDGER_MONETARY_INPUTS.items():
+        if name not in PRICE_FIELDS:
+            continue
+        market = pricing.market_inputs.get(name)
+        if market is None and not ledger[column].ne(0).any():
+            continue
+        cost = costs.get(name)
+        if cost is None:
+            basis = finance.price_basis_overrides.get(name, finance.price_basis)
+            year = finance.price_base_year if basis == "real" else None
+            cost = ResolvedCostPrice(basis, year, None)
+        explicit_month = name in finance.price_base_date_overrides
+        supplied_year = finance.price_base_year_overrides.get(name)
+        reason = _market_basis_reason(
+            cost, explicit_month, market is not None or supplied_year is not None
+        )
+        price_month = (
+            month_text(cost.base_month) if cost.base_month is not None else None
+        )
+        precedence = (
+            market.year_precedence
+            if market is not None and market.price_base_date == price_month
+            else None
+        )
+        ignored_years = precedence.ignored_years if precedence is not None else ()
+        if (
+            market is None
+            and reason == "explicit_month"
+            and supplied_year is not None
+            and supplied_year != cost.base_year
+        ):
+            ignored_years = (supplied_year,)
+        cpi_source = (
+            _cpi_source(cost.base_month, cutoff, anchor)
+            if cost.base_month is not None and timeline is not None and timeline.indexed
+            else None
+        )
+        explanations[name] = MarketPriceBasis(
+            source="market_csv" if market is not None else "inline",
+            basis=cost.basis,
+            price_base_year=cost.base_year,
+            price_base_month=price_month,
+            reason=reason,
+            ignored_legacy_years=ignored_years,
+            ignored_invalid_legacy_year=(
+                precedence is not None and precedence.ignored_invalid_year
+            ),
+            base_cpi_source=cpi_source,
+        )
+    return explanations
+
+
+def _market_basis_reason(
+    cost: ResolvedCostPrice, explicit_month: bool, explicit_year: bool
+) -> str:
+    if cost.basis == "nominal":
+        return "nominal_no_uplift"
+    if explicit_month:
+        return "explicit_month"
+    if cost.base_year is None:
+        return "as_entered"
+    if not explicit_year:
+        return "inherited_default"
+    return "year_to_december" if cost.base_month is not None else "explicit_year"
 
 
 def _pricing_metadata(

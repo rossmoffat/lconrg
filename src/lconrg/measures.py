@@ -231,7 +231,7 @@ def _shared_ledgers(
         or project is None
     ):
         raise ValueError("Shared annual costs require a plant case and DCF project.")
-    pricing = resolve_pricing(case.plant, case.financial)
+    pricing = resolve_pricing(case.plant, case.financial, scenario=case.scenario)
     annual, ledger = _resolve_shared_costs(case, project, shared, pricing)
     return pricing, annual, ledger
 

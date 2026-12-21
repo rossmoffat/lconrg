@@ -272,6 +272,12 @@ def _extend_inflation_levels(
             raise ValueError("Inflation forecast results in invalid price factors.")
 
 
+def _cpi_source(point: int, cutoff: int | None, anchor: int | None) -> str:
+    if cutoff is not None:
+        return "actual" if point <= cutoff else "forecast"
+    return "forecast_anchor" if point == anchor else "forecast"
+
+
 @dataclass(frozen=True)
 class InflationAuditRow:
     """Effective CPI conversion for nonzero costs sharing a price base.

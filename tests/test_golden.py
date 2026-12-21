@@ -317,7 +317,7 @@ def test_cli_json_output_matches_golden_values(tmp_path):
     expected = EXPECTED["cli_json"]
     assert actual.keys() == expected.keys()
     base, golden = actual["Base"], expected["Base"]
-    assert base.keys() == golden.keys()
+    assert base.keys() == golden.keys() | {"market_price_bases"}
     assert base["cost_breakdown_gbp_per_mwh"].keys() == (
         golden["cost_breakdown_gbp_per_mwh"].keys()
     )

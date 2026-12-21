@@ -625,7 +625,9 @@ def _calculate_member(
                 raise ValueError(
                     "Provide SharedAnnualCosts and a DCFProject to share costs."
                 )
-            pricing = resolve_pricing(case.plant, case.financial)
+            pricing = resolve_pricing(
+                case.plant, case.financial, scenario=case.scenario
+            )
             annual, dcf_ledger = _resolve_shared_costs(case, project, shared, pricing)
             result = _value_lcoe(
                 pricing, annual.copy(), include_inflation_audit=include_inflation_audit

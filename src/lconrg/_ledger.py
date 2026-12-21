@@ -17,6 +17,7 @@ from .dated import (
     InflationAuditRow,
     Period,
     Timeline,
+    _cpi_source,
     date_month,
     financial_period,
     inflation_levels,
@@ -337,13 +338,6 @@ def _record_inflation_audit(
     vintage = actuals.get("vintage")
     anchor = min(levels, default=None)
 
-    def source(point: int) -> str:
-        if cutoff is not None and point <= cutoff:
-            return "actual"
-        if cutoff is None and point == anchor:
-            return "forecast_anchor"
-        return "forecast"
-
     for i, (period, values) in enumerate(
         zip(periods, ledger[columns].itertuples(index=False, name=None), strict=True)
     ):
@@ -364,8 +358,10 @@ def _record_inflation_audit(
                     month_text(end_month),
                     levels.get(base) if base is not None and indexed else None,
                     levels.get(end_month) if indexed else None,
-                    source(base) if base is not None and indexed else None,
-                    source(end_month) if indexed else None,
+                    _cpi_source(base, cutoff, anchor)
+                    if base is not None and indexed
+                    else None,
+                    _cpi_source(end_month, cutoff, anchor) if indexed else None,
                     float(factors[base][i]) if base is not None and indexed else 1.0,
                     "indexed"
                     if indexed

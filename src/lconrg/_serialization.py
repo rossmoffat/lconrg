@@ -10,12 +10,22 @@ import pandas as pd
 
 from .dated import InflationAuditRow
 from .portfolio import PortfolioResult
-from .scenario import LCOEResult, calendar_year
+from .scenario import _LEDGER_MONETARY_INPUTS, LCOEResult, calendar_year
 
 
 def _summary(result: LCOEResult) -> dict:
     return {
         "lcoe_gbp_per_mwh": result.lcoe_gbp_per_mwh,
+        **(
+            {
+                "market_price_bases": {
+                    name: asdict(basis)
+                    for name, basis in result.market_price_bases.items()
+                }
+            }
+            if result.market_price_bases
+            else {}
+        ),
         **({"tariffs": asdict(result.tariffs)} if result.tariffs is not None else {}),
         **(
             {"pricing_metadata": asdict(result.pricing_metadata)}
@@ -63,6 +73,9 @@ def write_cashflows(output: IO[str], results: dict[str, LCOEResult]) -> None:
 
 def write_inflation_audit(output: IO[str], results: dict[str, LCOEResult]) -> None:
     names = ["case", *(field.name for field in fields(InflationAuditRow))]
+    explain_market = any(result.market_price_bases for result in results.values())
+    if explain_market:
+        names.append("market_price_bases")
     writer = csv.DictWriter(output, fieldnames=names)
     writer.writeheader()
     for name, result in results.items():
@@ -72,6 +85,15 @@ def write_inflation_audit(output: IO[str], results: dict[str, LCOEResult]) -> No
             vintage = row.actuals_vintage
             if vintage and vintage.lstrip().startswith(("=", "+", "-", "@")):
                 values["actuals_vintage"] = "'" + vintage
+            if explain_market:
+                bases = {
+                    field: asdict(result.market_price_bases[field])
+                    for column in row.cost_lines
+                    if (field := _LEDGER_MONETARY_INPUTS[column])
+                    in result.market_price_bases
+                }
+                if bases:
+                    values["market_price_bases"] = json.dumps(bases, allow_nan=False)
             writer.writerow({"case": name, **values})
 
 
