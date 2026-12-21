@@ -40,6 +40,7 @@ from .replay import (
     load_replay,
 )
 from .reporting import FinanceDescription, describe_finance
+from .review import capture_review, replay_review
 from .scenario import (
     COST_LABELS,
     MAX_YEAR,
@@ -517,6 +518,45 @@ def settle_concession(request: Path) -> None:
         )
     except (OSError, ValueError, TypeError) as exc:
         raise click.ClickException(f"Could not settle concession: {exc}") from exc
+
+
+@main.command("review")
+@click.argument("request", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option(
+    "--snapshot",
+    type=click.Path(dir_okay=False, path_type=Path),
+    help="Save the plan and exact inputs for offline replay.",
+)
+@click.option(
+    "--replay",
+    "offline",
+    is_flag=True,
+    help="Read a saved review snapshot instead of live inputs.",
+)
+def review_preview(request: Path, snapshot: Path | None, offline: bool) -> None:
+    """Preview independent plant runs and emit a JSON plan."""
+    if offline and snapshot is not None:
+        raise click.UsageError("--snapshot cannot be combined with --replay.")
+    try:
+        if offline:
+            plan = replay_review(request)
+        else:
+            captured = capture_review(request)
+            plan = captured["plan"]
+            if snapshot is not None:
+
+                def write(output: IO[str], document: dict) -> None:
+                    json.dump(
+                        document, output, indent=2, sort_keys=True, allow_nan=False
+                    )
+                    output.write("\n")
+
+                _publish_exports({snapshot: write}, captured)
+        click.echo(json.dumps(plan, indent=2, sort_keys=True, allow_nan=False))
+    except (OSError, TypeError, ValueError, OverflowError) as exc:
+        raise click.ClickException(f"Could not preview review: {exc}") from exc
+    if any(row["status"] == "error" for row in plan["runs"]):
+        raise click.exceptions.Exit(1)
 
 
 @main.command()

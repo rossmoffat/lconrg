@@ -37,6 +37,9 @@ and schema version in the file.
    * - Named receipt definition
      - ``*.receipt.json``
      - ``samples/split-case/receipts/capacity.receipt.json``
+   * - Deterministic review preview
+     - ``*.review.json``
+     - ``samples/review/plants.review.json``
 
 The workspace already associates the checked-in inputs under
 ``samples/desnz/`` and ``samples/portfolio/``. To associate another existing
@@ -119,3 +122,5 @@ replacement path is relative to the override.
 
 See :ref:`analyst-split-case` for the ownership rules, calculation and replay
 commands for the split format.
+
+See :ref:`analyst-review-preview` for review inputs, preview and offline replay.

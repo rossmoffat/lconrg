@@ -1,0 +1,12 @@
+{
+  "format": "lconrg.scenario",
+  "schema_version": 1,
+  "scenario": {
+    "load_factor": 0.4,
+    "hours_in_year": 4000
+  },
+  "revenue_sources": {
+    "merchant": "../curves/receipts.csv",
+    "capacity": "../curves/receipts.csv"
+  }
+}

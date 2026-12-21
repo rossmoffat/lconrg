@@ -126,3 +126,24 @@ converts £10,000,000 in 2025-12 prices to £10,200,000 in 2026-12 cash.
 The pinned market month takes precedence over a conflicting legacy year.
 These controls cover source composition and compatibility with existing
 measures.
+
+
+The [review preview fixture](analyst-guide.rst#analyst-review-preview)
+independently expects six asset/variant/market combinations. Five apply,
+and wind has no gas-priced quantity to change in the sixth. Two hurdles
+and three requested measures yield 36 rows, with 10 planned LCOEs, 20
+unsupported dated measures and six explained skips. In 2029 the delayed
+CCGT uses gas at £44/MWh of fuel in real December 2026 prices and retains
+carbon at £27/tonne nominal from the central file. Its £11,000,000
+scheduled in 2028 replaces the £6,000,000 and £4,000,000 originally
+scheduled in 2026 and 2027. These are exact source and run-list controls.
+The review emits no project value.
+
+The tests check order and unique IDs, CLI and Python output parity,
+replay without the original files, missing and swapped receipts,
+LCOE-only operation, non-overlapping market files with different source
+bases, partial curve replacement, malformed inputs and the local editor
+schema. The independent reviewer derived the run counts from the submitted
+inputs and found that swapped receipt bindings and ignored legacy market
+declarations could misstate the plan. The preview now checks both before
+planning the affected measure, with regression tests for each.

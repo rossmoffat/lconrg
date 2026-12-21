@@ -1,0 +1,114 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG deterministic review v1",
+  "type": "object",
+  "properties": {
+    "format": {"const": "lconrg.review"},
+    "schema_version": {"const": 1},
+    "dated": {
+      "description": "Valuation date, reporting month, fiscal year-end and pinned CPI shared by every run.",
+      "allOf": [{"$ref": "common.schema.json#/definitions/dated"}],
+      "required": ["valuation_date", "reporting_price_date", "year_end", "inflation_actuals", "inflation_forecast"],
+      "not": {"required": ["first_operating_date"]},
+      "properties": {
+        "inflation_actuals": {"$ref": "common.schema.json#/definitions/inflationActuals"},
+        "inflation_forecast": {
+          "oneOf": [
+            {"type": "number", "exclusiveMinimum": -1},
+            {"type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[0-9]{4}$"}, "additionalProperties": {"type": "number", "exclusiveMinimum": -1}}
+          ]
+        }
+      }
+    },
+    "measures": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"enum": ["lcoe", "project-npv", "capacity-break-even"]}
+    },
+    "markets": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "common.schema.json#/definitions/identifier"},
+      "additionalProperties": {"$ref": "#/definitions/market"}
+    },
+    "assets": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"$ref": "common.schema.json#/definitions/identifier"},
+      "additionalProperties": {"$ref": "#/definitions/asset"}
+    },
+    "benchmark": {
+      "type": "object",
+      "required": ["label", "discount_rate", "discount_rate_basis"],
+      "properties": {
+        "label": {
+          "allOf": [{"$ref": "common.schema.json#/definitions/identifier"}],
+          "not": {"const": "plant"}
+        },
+        "discount_rate": {"type": "number", "exclusiveMinimum": -1},
+        "discount_rate_basis": {"enum": ["real", "nominal"]}
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["format", "schema_version", "dated", "measures", "markets", "assets"],
+  "additionalProperties": false,
+  "definitions": {
+    "market": {
+      "type": "object",
+      "properties": {
+        "inherits": {"$ref": "common.schema.json#/definitions/identifier"},
+        "files": {
+          "description": "CSV paths relative to this review. Distinct columns name curves. Inherited markets replace only the columns listed by their own files.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "common.schema.json#/definitions/path"}
+        }
+      },
+      "required": ["files"],
+      "if": {"required": ["inherits"]},
+      "then": {"properties": {"files": {"minItems": 1}}},
+      "additionalProperties": false
+    },
+    "asset": {
+      "type": "object",
+      "required": ["case_file", "required_curves"],
+      "properties": {
+        "case_file": {
+          "description": "Split-case path relative to this review. The referenced scenario should use review market bindings.",
+          "$ref": "common.schema.json#/definitions/path"
+        },
+        "required_curves": {
+          "description": "Named market columns supplied to this asset. Use an empty list for an asset without market-priced costs.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["fuel_price_gbp_per_mwh", "carbon_price_gbp_per_tonne", "co2_transport_storage_gbp_per_tonne"]}
+        },
+        "capacity_target": {"$ref": "common.schema.json#/definitions/identifier"},
+        "variants": {
+          "type": "object",
+          "propertyNames": {
+            "allOf": [{"$ref": "common.schema.json#/definitions/identifier"}],
+            "not": {"const": "base"}
+          },
+          "additionalProperties": {"$ref": "#/definitions/variant"}
+        }
+      },
+      "additionalProperties": false
+    },
+    "variant": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "plant": {"$ref": "common.schema.json#/definitions/plantFields"},
+        "scenario": {
+          "allOf": [{"$ref": "common.schema.json#/definitions/scenarioFields"}],
+          "not": {"required": ["market_data_csv"]}
+        },
+        "first_operating_date": {"$ref": "common.schema.json#/definitions/date"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

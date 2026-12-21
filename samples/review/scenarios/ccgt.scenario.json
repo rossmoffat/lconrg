@@ -1,0 +1,13 @@
+{
+  "format": "lconrg.scenario",
+  "schema_version": 1,
+  "scenario": {
+    "load_factor": 0.25,
+    "hours_in_year": 4000,
+    "co2_transport_storage_gbp_per_tonne": 5
+  },
+  "revenue_sources": {
+    "merchant": "../curves/receipts.csv",
+    "capacity": "../curves/receipts.csv"
+  }
+}

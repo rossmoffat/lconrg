@@ -192,7 +192,7 @@ def _read_rows(
     rows: Iterator[list[str]],
     header: list[str],
     fields: list[str],
-    years: range,
+    years: range | None,
     source_name: str,
 ) -> MarketProfile:
     legacy_years: set[str] = set()
@@ -200,7 +200,7 @@ def _read_rows(
     prices: dict[str, dict[int, float]] = {field: {} for field in fields}
     for year, row, convention in _annual_rows(rows, header):
         basis = convention
-        if year in years:
+        if years is None or year in years:
             if convention[2] is not None and (
                 legacy := row.get("price_base_year", "").strip()
             ):
@@ -210,7 +210,8 @@ def _read_rows(
 
     if basis is None:
         raise ValueError("The forecast has no data rows.")
-    _check_coverage(prices[fields[0]], years, fields)
+    if years is not None:
+        _check_coverage(prices[fields[0]], years, fields)
     return MarketProfile(
         prices,
         basis[0],
@@ -221,7 +222,7 @@ def _read_rows(
     )
 
 
-def _parse(stream: TextIO, years: range, source_name: str) -> MarketProfile:
+def _parse(stream: TextIO, years: range | None, source_name: str) -> MarketProfile:
     rows = csv.reader(stream, strict=True)
     try:
         header = next(rows, [])

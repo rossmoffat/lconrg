@@ -7,6 +7,7 @@ from os.path import normpath
 from pathlib import Path
 
 from .case import load_json_without_duplicates
+from .dated import exact_date
 from .scenario import PRICE_FIELDS, FinancialAssumptions, PlantSpec, Scenario
 from .shared_costs import SharedAnnualCosts
 
@@ -111,7 +112,14 @@ def _data_fields(
     return {field.name for field in fields(cls)}
 
 
-def _compose_split(path: Path, raw: object, read: Callable[[Path], str]) -> _SplitCase:
+def _compose_split(
+    path: Path,
+    raw: object,
+    read: Callable[[Path], str],
+    *,
+    review_dates: tuple[Path, dict] | None = None,
+    include_receipts: bool = True,
+) -> _SplitCase:
     manifest = _document(
         raw,
         path,
@@ -136,7 +144,11 @@ def _compose_split(path: Path, raw: object, read: Callable[[Path], str]) -> _Spl
         {"market", "markets", "revenue_sources", "first_operating_date"},
     )
     scenario, markets, revenue = _scenario_fields(
-        operating, scenario_path, path.parent, origins
+        operating,
+        scenario_path,
+        path.parent,
+        origins,
+        include_receipts=include_receipts,
     )
     finance, finance_path = document(
         manifest["finance_file"],
@@ -146,14 +158,29 @@ def _compose_split(path: Path, raw: object, read: Callable[[Path], str]) -> _Spl
         {"dcf", "shared_annual_costs", "receipt_price_base_year"},
     )
     financial = _finance_fields(finance, finance_path, origins)
-    _apply_operating_date(financial, finance_path, operating, scenario_path, origins)
+    dated_source = finance_path
+    if review_dates is not None:
+        dated_source, dated = review_dates
+        financial["dated"] = dated
+        financial["base_year"] = exact_date(
+            dated["valuation_date"], "valuation_date"
+        ).year
+        for key in ("inflation_rate", "reporting_price_base_year"):
+            financial.pop(key, None)
+            origins.pop(f"financial.{key}", None)
+        origins["financial.dated"] = origins["financial.base_year"] = str(dated_source)
+    _apply_operating_date(financial, dated_source, operating, scenario_path, origins)
     member: dict = {"plant": physical, "scenario": scenario, "financial": financial}
     if markets:
         member["market"] = operating["market"]
-    definitions = _receipt_definitions(
-        manifest.get("receipt_files", {}), path, read, origins
-    )
-    _validate_revenue_bindings(revenue, definitions, path, scenario_path)
+    definitions = {}
+    if include_receipts:
+        definitions = _receipt_definitions(
+            manifest.get("receipt_files", {}), path, read, origins
+        )
+        _validate_revenue_bindings(revenue, definitions, path, scenario_path)
+    else:
+        finance = {k: v for k, v in finance.items() if k != "receipt_price_base_year"}
     _attach_dcf(finance, finance_path, member, definitions, revenue, origins)
     return _SplitCase(path, name, member, markets, origins, revenue)
 
@@ -215,6 +242,8 @@ def _scenario_fields(
     scenario_path: Path,
     root: Path,
     origins: dict[str, str],
+    *,
+    include_receipts: bool,
 ) -> tuple[dict, dict[str, str], dict[str, str]]:
     scenario = _section(
         operating["scenario"],
@@ -238,7 +267,11 @@ def _scenario_fields(
         origins["market"] = str(scenario_path)
     elif market_refs:
         raise ValueError(f"{scenario_path}: market must select one of markets.")
-    revenue = _bindings(operating, "revenue_sources", scenario_path, root)
+    revenue = (
+        _bindings(operating, "revenue_sources", scenario_path, root)
+        if include_receipts
+        else {}
+    )
     _origin(origins, "revenue_sources", revenue, scenario_path)
 
     return scenario, markets, revenue

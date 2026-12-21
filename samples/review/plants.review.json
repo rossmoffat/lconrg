@@ -1,0 +1,65 @@
+{
+  "format": "lconrg.review",
+  "schema_version": 1,
+  "dated": {
+    "valuation_date": "2026-12-31",
+    "reporting_price_date": "2026-12",
+    "year_end": "12-31",
+    "inflation_actuals": {
+      "source": "uk_cpi",
+      "vintage": "synthetic-review",
+      "months": {
+        "2026-12": 100
+      }
+    },
+    "inflation_forecast": 0.02
+  },
+  "measures": [
+    "lcoe",
+    "project-npv",
+    "capacity-break-even"
+  ],
+  "markets": {
+    "central": {
+      "files": [
+        "curves/central.csv"
+      ]
+    },
+    "high-gas": {
+      "inherits": "central",
+      "files": [
+        "curves/high-gas.csv"
+      ]
+    }
+  },
+  "assets": {
+    "ccgt": {
+      "case_file": "cases/ccgt.split-case.json",
+      "required_curves": [
+        "fuel_price_gbp_per_mwh",
+        "carbon_price_gbp_per_tonne"
+      ],
+      "capacity_target": "capacity",
+      "variants": {
+        "delayed": {
+          "plant": {
+            "start_year": 2029,
+            "capital_cost_gbp": {
+              "2028": 11000000
+            }
+          },
+          "first_operating_date": "2029-07-01"
+        }
+      }
+    },
+    "wind": {
+      "case_file": "cases/wind.split-case.json",
+      "required_curves": []
+    }
+  },
+  "benchmark": {
+    "label": "common-real",
+    "discount_rate": 0.07,
+    "discount_rate_basis": "real"
+  }
+}
