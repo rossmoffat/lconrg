@@ -1,0 +1,14 @@
+{
+  "format": "lconrg.finance",
+  "schema_version": 1,
+  "financial": {
+    "base_year": 2026,
+    "reporting_price_base_year": 2026,
+    "price_basis": "nominal",
+    "inflation_rate": 0.02
+  },
+  "dcf": {
+    "currency": "GBP",
+    "cash_flow_basis": "nominal"
+  }
+}

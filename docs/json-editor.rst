@@ -3,8 +3,9 @@ Edit LCONRG JSON in VS Code
 
 Open the repository root as a folder in VS Code. Its workspace settings load
 the Draft 7 schemas from ``schemas/v1/`` using local paths. The version
-in the directory names the editor schema set. It adds no version field
-to a case, manifest or override.
+in the directory names the editor schema set. Existing cases, portfolios
+and overrides keep their original structure. Split documents declare a format
+and schema version in the file.
 
 .. list-table::
    :header-rows: 1
@@ -21,13 +22,27 @@ to a case, manifest or override.
    * - Sparse alternative for portfolio ``--overrides``
      - ``*.override.json``
      - ``samples/portfolio/refresh/fuel.json``
+   * - Split single-asset case
+     - ``*.split-case.json``
+     - ``samples/split-case/cases/gross.split-case.json``
+   * - Plant specification and default hurdle
+     - ``*.plant.json``
+     - ``samples/split-case/plants/ccgt.plant.json``
+   * - Operating assumptions and source bindings
+     - ``*.scenario.json``
+     - ``samples/split-case/scenarios/gross.scenario.json``
+   * - Valuation and CPI assumptions
+     - ``*.finance.json``
+     - ``samples/split-case/finance/gbp.finance.json``
+   * - Named receipt definition
+     - ``*.receipt.json``
+     - ``samples/split-case/receipts/capacity.receipt.json``
 
 The workspace already associates the checked-in inputs under
 ``samples/desnz/`` and ``samples/portfolio/``. To associate another existing
 file, add its workspace-relative path to the appropriate ``fileMatch`` list
 in ``.vscode/settings.json``. To use a different workspace, copy the settings
-and the entire ``schemas/v1/`` directory into it. Keep the four schema files
-together so the editor can resolve their relative references offline.
+and the entire ``schemas/v1/`` directory into it. Keep the schema files together so the editor can resolve their relative references offline.
 The schemas and settings are maintained in the repository checkout. Leave
 the model inputs unchanged. Adding a ``$schema`` key to an input causes
 LCONRG to reject it.
@@ -100,3 +115,7 @@ an override addresses the selected member or a valid stream and whether
 a replaced value is used. A case-file market path is relative to that case,
 a manifest-declared path is relative to the manifest, and an override
 replacement path is relative to the override.
+
+
+See :ref:`analyst-split-case` for the ownership rules, calculation and replay
+commands for the split format.

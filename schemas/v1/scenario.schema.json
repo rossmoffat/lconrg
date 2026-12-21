@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG reusable scenario v1",
+  "type": "object",
+  "properties": {
+    "format": {"const": "lconrg.scenario"},
+    "schema_version": {"const": 1},
+    "scenario": {
+      "allOf": [
+        {"$ref": "common.schema.json#/definitions/scenario"},
+        {"not": {"required": ["market_data_csv"]}}
+      ]
+    },
+    "market": {
+      "description": "Select one named market file for this scenario.",
+      "$ref": "common.schema.json#/definitions/identifier"
+    },
+    "markets": {
+      "description": "Alternative named market CSVs relative to this scenario.",
+      "$ref": "split-case.schema.json#/definitions/pathMap"
+    },
+    "revenue_sources": {
+      "description": "Map each receipt ID to its source CSV relative to this scenario.",
+      "$ref": "split-case.schema.json#/definitions/pathMap"
+    },
+    "first_operating_date": {"$ref": "common.schema.json#/definitions/date"}
+  },
+  "dependencies": {"market": ["markets"]},
+  "if": {"properties": {"markets": {"minProperties": 1}}, "required": ["markets"]},
+  "then": {"required": ["market"]},
+  "required": ["format", "schema_version", "scenario"],
+  "additionalProperties": false
+}

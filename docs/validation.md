@@ -100,3 +100,29 @@ dated CT and withholding payments, two-month VAT and the terminal Part 35D
 restriction and allowance add-back in EUR cents. It records
 the independent technical arithmetic, scope exclusions and pending specialist
 acceptance for #164.
+
+
+The [split CCGT fixture](analyst-guide.rst#analyst-split-case) models
+100 MW at a 25% load factor for 4,000 hours, yielding 100,000 net MWh.
+At 50% efficiency the plant uses 200,000 MWh of fuel. Applied to 0.2
+tonnes per fuel MWh, 50% capture leaves 20,000 tonnes each emitted and
+stored. Fuel and emissions cost £5,000,000 and £500,000. Transport and
+storage cost £100,000. Gross energy receipts are £8,000,000 and the
+equivalent signed market profit is £2,500,000. Add £500,000 ancillary
+receipts and £1,000,000 capacity receipts (50,000 billed kW-year at £20).
+Fixed and variable O&M cost £400,000 and £100,000. Both routes therefore
+give £3,400,000 net cash in 2027 against £10,000,000 capex in 2026. At
+the 10% nominal hurdle the NPV is −£6,909,090.91. Excluding the capacity
+payment, the full-precision quote of £172 per billed kW-year restores
+zero NPV. The cash tolerance is half a penny and the quote tolerance is
+£0.0000000001 per billed kW-year. The real 2026 LCOE is £171 per net MWh
+with the same numerical tolerance.
+
+`tests/test_split_case.py` verifies complete-case and split-case CLI and
+Python parity, annual DCF and LCOE ledgers, exact replay bytes and hashes
+from a different working directory, and an existing dated CPI conversion.
+In the dated control the 2% growth at a December-to-December interval
+converts £10,000,000 in 2025-12 prices to £10,200,000 in 2026-12 cash.
+The pinned market month takes precedence over a conflicting legacy year.
+These controls cover source composition and compatibility with existing
+measures.

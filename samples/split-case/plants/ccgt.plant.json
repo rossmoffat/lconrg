@@ -1,0 +1,20 @@
+{
+  "format": "lconrg.plant",
+  "schema_version": 1,
+  "plant": {
+    "capacity_mw": 100,
+    "efficiency": 0.5,
+    "fuel_carbon_intensity_t_per_mwh": 0.2,
+    "carbon_capture_rate": 0.5,
+    "start_year": 2027,
+    "lifetime_years": 1,
+    "capital_cost_gbp": {
+      "2026": 10000000
+    },
+    "fixed_opex_gbp": 400000,
+    "variable_opex_gbp_per_mwh": 1,
+    "price_basis": "nominal",
+    "discount_rate": 0.1,
+    "discount_rate_basis": "nominal"
+  }
+}

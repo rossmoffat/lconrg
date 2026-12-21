@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG split single-asset case v1",
+  "type": "object",
+  "properties": {
+    "format": {"const": "lconrg.split-case"},
+    "schema_version": {"const": 1},
+    "case": {"$ref": "common.schema.json#/definitions/identifier"},
+    "plant_file": {"$ref": "common.schema.json#/definitions/path"},
+    "scenario_file": {"$ref": "common.schema.json#/definitions/path"},
+    "finance_file": {"$ref": "common.schema.json#/definitions/path"},
+    "receipt_files": {
+      "description": "Receipt IDs and their definition documents, relative to this case file.",
+      "$ref": "#/definitions/pathMap"
+    }
+  },
+  "required": ["format", "schema_version", "case", "plant_file", "scenario_file", "finance_file"],
+  "additionalProperties": false,
+  "definitions": {
+    "pathMap": {
+      "type": "object",
+      "propertyNames": {"$ref": "common.schema.json#/definitions/identifier"},
+      "additionalProperties": {"$ref": "common.schema.json#/definitions/path"}
+    }
+  }
+}

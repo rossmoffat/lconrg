@@ -55,7 +55,16 @@ def validators():
             registry=registry,
             format_checker=Draft7Validator.FORMAT_CHECKER,
         )
-        for name in ("case", "portfolio", "override")
+        for name in (
+            "case",
+            "portfolio",
+            "override",
+            "split-case",
+            "plant",
+            "scenario",
+            "finance",
+            "receipt",
+        )
     }
 
 
@@ -295,3 +304,27 @@ def test_override_csv_path_is_relative_to_override(validators, tmp_path):
     override = save_json(patches / "replacement.override.json", patch)
     report = compare_measures(manifest, overrides=override, measures=("lcoe",))
     assert report["assumptions_changed"][0]["source"] == str(override)
+
+
+@pytest.mark.parametrize("path", sorted((SAMPLES / "split-case").rglob("*.json")))
+def test_split_samples_use_offline_component_schemas(validators, path):
+    name = path.name.split(".")[-2]
+    validators[name].validate(read_json(path))
+    mappings = read_json(ROOT / ".vscode/settings.json")["json.schemas"]
+    assert {
+        "fileMatch": [f"**/*.{name}.json"],
+        "url": f"./schemas/v1/{name}.schema.json",
+    } in mappings
+
+
+def test_split_schemas_enforce_local_field_ownership(validators):
+    root = SAMPLES / "split-case"
+    scenario = read_json(root / "scenarios/gross.scenario.json")
+    scenario["scenario"]["market_data_csv"] = "ambiguous.csv"
+    assert not validators["scenario"].is_valid(scenario)
+    finance = read_json(root / "finance/gbp.finance.json")
+    finance["financial"]["price_basis_overrides"] = {"capital_cost_gbp": "nominal"}
+    assert not validators["finance"].is_valid(finance)
+    receipt = read_json(root / "receipts/capacity.receipt.json")
+    receipt["terms"]["price_per_kw_year"] = 42
+    assert not validators["receipt"].is_valid(receipt)

@@ -1,7 +1,7 @@
 """Compare the selected member's declarations in two complete manifests."""
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .portfolio import PortfolioEntry, _base_case, _object
@@ -64,6 +64,8 @@ def _manifest_declarations(
             resolve_reference,
         )
     _member_declarations(declarations, member, source, resolve_reference)
+    if entry.field_origins is not None:
+        _apply_split_origins(declarations, entry.field_origins)
     profile = entry.market_profile
     if profile is not None:
         market_source = Path(profile.source_name)
@@ -78,6 +80,15 @@ def _manifest_declarations(
                 value, market_source
             )
     return declarations
+
+
+def _apply_split_origins(
+    declarations: dict[_Field, _Declaration], origins: Mapping[str, str]
+) -> None:
+    for path, declaration in declarations.items():
+        field = ".".join(path[1:] if path[0] == "member" else path)
+        if recorded := origins.get(field):
+            declarations[path] = replace(declaration, source=Path(recorded))
 
 
 def _member_declarations(

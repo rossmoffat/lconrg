@@ -1,0 +1,13 @@
+{
+  "format": "lconrg.split-case",
+  "schema_version": 1,
+  "case": "ccgt",
+  "plant_file": "../plants/ccgt.plant.json",
+  "scenario_file": "../scenarios/net.scenario.json",
+  "finance_file": "../finance/gbp.finance.json",
+  "receipt_files": {
+    "market_profit": "../receipts/market-profit.receipt.json",
+    "ancillary": "../receipts/ancillary.receipt.json",
+    "capacity": "../receipts/capacity.receipt.json"
+  }
+}

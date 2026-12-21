@@ -12,10 +12,12 @@ from pathlib import Path
 from typing import NotRequired, TypedDict, Unpack, cast
 
 from . import __version__
-from .case import Case, load_json_without_duplicates, parse_case
+from ._pricing import resolve_pricing
+from ._split_case import _is_split
+from .case import _parse_sections, load_json_without_duplicates
 from .market import MarketProfile, _market_from_bytes
 from .measures import ProjectMeasure, calculate_measure
-from .portfolio import PortfolioEntry, _load_portfolio
+from .portfolio import PortfolioEntry, _load_portfolio, _split_entry
 from .refresh import (
     ComparisonOptions,
     ComparisonResult,
@@ -145,19 +147,22 @@ def _resolve(request: object, read: Callable[[Path], bytes]) -> ReplayInputs:
         entries = {}
         for label, path in zip(("Base", "Comparison"), paths, strict=False):
             try:
-                entries[label] = PortfolioEntry(_case_from_snapshot(path, read))
+                entries[label] = _case_from_snapshot(path, read)
             except (OSError, TypeError, ValueError) as exc:
                 raise ValueError(f"{path}: {exc}") from exc
     measure = calculate_measure(entries, **options) if options is not None else None
     return ReplayInputs(entries, portfolio, audit, dcf, measure)
 
 
-def _case_from_snapshot(path: Path, read: Callable[[Path], bytes]) -> Case:
+def _case_from_snapshot(path: Path, read: Callable[[Path], bytes]) -> PortfolioEntry:
     def read_market(reference: str, plant: PlantSpec) -> MarketProfile:
         source = path.parent / reference
         return _market_from_bytes(read(source), source, plant)
 
-    return parse_case(read(path).decode("utf-8"), read_market)
+    data = load_json_without_duplicates(read(path).decode("utf-8"))
+    if _is_split(data):
+        return _split_entry(path, data, read)
+    return PortfolioEntry(_parse_sections(data, read_market))
 
 
 def capture_replay(
@@ -344,11 +349,14 @@ def _resolved_record(inputs: ReplayInputs) -> dict:
 
 
 def _resolved_entries(inputs: ReplayInputs) -> dict:
-    entries = {label: asdict(entry) for label, entry in inputs.entries.items()}
-    for entry in entries.values():
+    entries = {}
+    for label, resolved in inputs.entries.items():
+        entry = asdict(resolved)
+        entries[label] = entry
+        _record_split_pricing(entry, resolved)
         # Provenance is derived from the checksummed original market bytes.
         # Keep the resolved v1 record compatible with existing snapshots.
-        if entry["market_profile"] is not None:
+        if entry["market_profile"] is not None and resolved.field_origins is None:
             del entry["market_profile"]["_year_precedence"]
         if not entry["revenue_schedules"]:
             del entry["revenue_schedules"]
@@ -368,6 +376,21 @@ def _resolved_entries(inputs: ReplayInputs) -> dict:
             del project["cash_flow_basis"], project["discount_rate_basis"]
     # JSON year keys must be strings before canonical sorting and checksumming.
     return json.loads(json.dumps(entries, allow_nan=False))
+
+
+def _record_split_pricing(entry: dict, resolved: PortfolioEntry) -> None:
+    if resolved.field_origins is None:
+        del entry["field_origins"]
+    elif resolved.case is not None:
+        case = resolved.case
+        pricing = resolve_pricing(case.plant, case.financial, scenario=case.scenario)
+        entry["effective_pricing"] = {
+            "financial": asdict(pricing.financial),
+            "hurdle_source": pricing.rate_source,
+            "cost_bases": {
+                name: asdict(basis) for name, basis in pricing.costs.items()
+            },
+        }
 
 
 def _verified_sources(sources: object) -> dict[str, bytes]:

@@ -1,0 +1,71 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LCONRG reusable finance v1",
+  "type": "object",
+  "properties": {
+    "format": {"const": "lconrg.finance"},
+    "schema_version": {"const": 1},
+    "financial": {
+      "allOf": [
+        {"$ref": "common.schema.json#/definitions/financialFields"},
+        {
+          "required": ["base_year"],
+          "anyOf": [
+            {"required": ["dated"]},
+            {
+              "required": ["reporting_price_base_year"],
+              "properties": {"reporting_price_base_year": {"type": "integer"}}
+            }
+          ],
+          "not": {"required": ["price_base_year"]},
+          "properties": {
+            "price_basis_overrides": {"$ref": "#/definitions/marketFields"},
+            "price_base_year_overrides": {"$ref": "#/definitions/marketFields"},
+            "price_base_date_overrides": {"$ref": "#/definitions/marketFields"},
+            "dated": {
+              "type": "object",
+              "required": ["valuation_date", "reporting_price_date", "year_end", "inflation_actuals", "inflation_forecast"],
+              "not": {"required": ["first_operating_date"]},
+              "properties": {
+                "inflation_actuals": {"type": "object", "properties": {"months": {"minProperties": 1}}},
+                "inflation_forecast": {"type": ["number", "object"], "minProperties": 1}
+              }
+            }
+          },
+          "if": {
+            "properties": {"use_common_discount_rate": {"const": true}},
+            "required": ["use_common_discount_rate"]
+          },
+          "then": {"required": ["discount_rate", "discount_rate_basis"]},
+          "else": {"not": {"anyOf": [{"required": ["discount_rate"]}, {"required": ["discount_rate_basis"]}]}}
+        }
+      ]
+    },
+    "dcf": {
+      "allOf": [
+        {"$ref": "portfolio.schema.json#/definitions/dcf"},
+        {
+          "required": ["cash_flow_basis"],
+          "propertyNames": {"enum": ["currency", "base_year", "discount_rate", "cash_flow_basis", "discount_rate_basis"]}
+        }
+      ]
+    },
+    "shared_annual_costs": {
+      "allOf": [
+        {"$ref": "portfolio.schema.json#/definitions/sharedAnnualCosts"},
+        {"not": {"required": ["development_cost_gbp"]}}
+      ]
+    },
+    "receipt_price_base_year": {"$ref": "common.schema.json#/definitions/calendarYear"}
+  },
+  "dependencies": {"shared_annual_costs": ["dcf"], "receipt_price_base_year": ["dcf"]},
+  "required": ["format", "schema_version", "financial"],
+  "additionalProperties": false,
+  "definitions": {
+    "marketFields": {
+      "propertyNames": {
+        "enum": ["fuel_price_gbp_per_mwh", "carbon_price_gbp_per_tonne", "co2_transport_storage_gbp_per_tonne"]
+      }
+    }
+  }
+}

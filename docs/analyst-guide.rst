@@ -111,6 +111,105 @@ Keep GBP and EUR NPVs separate unless you translate them on an explicit
 common valuation basis. Standalone DCF expects already translated cash.
 See :doc:`architecture/dated-fx` for a separate workflow using dated FX.
 
+.. _analyst-split-case:
+
+Compose a single asset from reusable files
+-------------------------------------------
+
+Use a split manifest when the same plant or finance assumptions should feed
+several saved scenarios. Each manifest selects one case ID and one file for
+each of the plant, scenario and finance roles. It can also map receipt IDs
+to reusable definition files. The five document formats have their own
+``format`` value and require ``schema_version: 1``. The local editor
+associations and suffixes are listed in :doc:`json-editor`.
+
+.. code-block:: json
+
+    {
+      "format": "lconrg.split-case",
+      "schema_version": 1,
+      "case": "ccgt",
+      "plant_file": "../plants/ccgt.plant.json",
+      "scenario_file": "../scenarios/gross.scenario.json",
+      "finance_file": "../finance/gbp.finance.json",
+      "receipt_files": {
+        "merchant": "../receipts/merchant.receipt.json",
+        "ancillary": "../receipts/ancillary.receipt.json",
+        "capacity": "../receipts/capacity.receipt.json"
+      }
+    }
+
+* The plant owns rated performance, availability, construction and lifecycle
+  cost schedules, their input price bases and the default hurdle and basis.
+  The scenario owns load factor, operating hours, inline fuel, carbon and
+  storage prices, the optional first operating date and the named market
+  and revenue CSV bindings. Select one market ID from ``markets``. The CSV
+  can supply multiple prices. A field present in the selected market CSV
+  must be absent from the inline scenario.
+* Finance owns the reporting and valuation conventions. Set
+  ``reporting_price_base_year`` for annual work. For dated inputs supply
+  ``financial.dated`` with valuation date, reporting price month, fiscal
+  year-end, pinned monthly CPI actuals and forecast growth. Plant cost
+  bases belong in the plant file. Finance per-field basis overrides are
+  limited to operating prices, and any override for an imported price
+  must agree with its CSV. The CSV's effective month and basis follow
+  the existing market price conventions. The plant hurdle applies unless
+  finance sets ``use_common_discount_rate`` with both a rate and a basis.
+* Optional ``dcf`` settings in finance use the existing shared-cost workflow.
+  Finance supplies the project currency and cash-flow basis, with any
+  explicit DCF hurdle and existing shared-cost valuation settings.
+  Annual shared DCF requires costs already on the declared basis. Dated
+  shared GBP DCF applies the existing CPI conversion for mixed-basis
+  costs. A receipt file owns its stream ID, kind and contract terms.
+  The matching scenario ``revenue_sources`` entry supplies the CSV value
+  series and source basis. A CSV can supply several bound IDs, each with
+  exactly one source. The signed ``market_profit`` convention excludes the
+  covered fuel and carbon emissions deductions from project cash. LCOE
+  still uses generation costs, including fuel and carbon.
+
+Paths in the split manifest start at its directory. Paths in a scenario
+start at that scenario's directory. Each component has a fixed role and
+cannot import another component. Duplicate keys, wrong document types,
+self-references, unmatched receipt IDs and conflicting settings fail with
+source diagnostics. There is no implicit merge. The existing sparse
+``--overrides`` workflow can replace fields on the assembled case, including
+the selected named market CSV. Every supplied schedule replaces the whole
+field, and its replacement CSV path starts at the override file. Existing
+refresh limits still apply, including its exclusion of CSV-backed revenue
+schedules. Use standalone portfolio measures for those cases.
+
+From a directory outside the checkout, use an installed LCONRG build
+containing the split format. Point ``inputs`` to a copy of
+``samples/split-case`` and run::
+
+    lconrg run "$inputs/cases/gross.split-case.json" --csv lcoe.csv --json
+    lconrg portfolio "$inputs/cases/gross.split-case.json" --dcf-csv dcf.csv \
+        --replay-manifest saved.json --json
+    lconrg portfolio "$inputs/cases/net.split-case.json" --measure project-npv --json
+
+The equivalent Python entry points are ``load_case`` for LCOE and
+``load_portfolio`` or ``calculate_measure`` for the single named entry::
+
+    from pathlib import Path
+
+    from lconrg import calculate_lcoe, calculate_measure, load_case, load_portfolio
+
+    path = Path("/path/to/inputs/cases/gross.split-case.json")
+    case = load_case(path)
+    lcoe = calculate_lcoe(case.plant, case.scenario, case.financial)
+    entries = load_portfolio(path)
+    npv = calculate_measure(entries, measure="project-npv")
+    print(lcoe.lcoe_gbp_per_mwh, npv.npv)
+    print(entries["ccgt"].field_origins)
+
+After moving the copied source directory, run
+``lconrg replay saved.json --dcf-csv replayed.csv --json``. The replay uses
+the original JSON and CSV bytes and verifies their SHA-256 checksums.
+Inspect ``resolved.ccgt`` for the resolved inputs, field origins and effective
+pricing conventions. Measure output includes applied receipt basis multipliers.
+Replay requires the recorded code and runtime. Store the saved manifest with
+the same access controls as the source inputs.
+
 .. _analyst-plant-ledger:
 
 Check the plant ledger
