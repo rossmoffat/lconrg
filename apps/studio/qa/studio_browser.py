@@ -330,7 +330,9 @@ def _open_portfolio_import(page: Page) -> Locator:
     expect(summary).to_be_visible()
     details = summary.locator("..")
     if details.get_attribute("open") is None:
-        summary.press("Enter")
+        summary.focus()
+        expect(summary).to_be_focused()
+        page.keyboard.press("Enter")
     expect(details).to_have_attribute("open", "")
     uploader = details.get_by_test_id("stFileUploader").filter(
         has_text="Upload case JSONs and market CSVs"
@@ -381,9 +383,8 @@ def _upload_and_recover(page: Page, url: str) -> None:
         ]
     )
     # Wait for bound input values, not the browser's upload progress labels.
-    ready_input = page.get_by_role(
-        "textbox", name="Technology ID — qa-ccgt__reference.json", exact=True
-    )
+    ready_input_name = "Technology ID — qa-ccgt__reference.json"
+    ready_input = page.get_by_role("textbox", name=ready_input_name, exact=True)
     bad_input = page.get_by_role(
         "textbox", name="Technology ID — qa-invalid__qa-reference.json", exact=True
     )
@@ -434,13 +435,25 @@ def _upload_and_recover(page: Page, url: str) -> None:
 
     # Cancellation has to preserve the old portfolio and not simply dismiss text.
     # Stage and confirm a fresh replacement case; do not depend on retained files.
-    _open_portfolio_import(page)
+    uploader = _open_portfolio_import(page)
     previous = page.locator('[data-testid="stFileUploaderFile"]').filter(
         has_text=re.compile(r"qa-cc", re.I)
     )
     if previous.is_visible():
         previous.get_by_role("button").click()
         expect(previous).to_have_count(0)
+        # The file row disappears before Streamlit clears its rendered bindings
+        # and applies expanded=False. Reopen only after that reset has settled.
+        old_binding = page.get_by_role(
+            "textbox", name=ready_input_name, exact=True, include_hidden=True
+        )
+        expect(old_binding).to_have_count(0)
+        expect(page.get_by_test_id("stApp")).to_have_attribute(
+            "data-test-script-state", "notRunning"
+        )
+        expect(uploader.locator("xpath=ancestor::details[1]")).to_have_js_property(
+            "open", False
+        )
     replace = _stage_replacement(page)
     _button(page, "Cancel replacement").click()
     expect(replace).not_to_be_visible()
