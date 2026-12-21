@@ -318,8 +318,8 @@ Next steps
 
 .. _analyst-gross-revenue:
 
-Gross revenue schedules
------------------------
+Annual revenue schedules
+------------------------
 
 Use ``revenue_data_csv`` on a portfolio member with a named
 ``annual_receipts`` block and declared DCF basis. Supply one CSV path or an
@@ -332,7 +332,7 @@ audit takes the source from the CSV. Use separate stream identifiers
 for separate contracts, and one energy stream for the model's net output.
 Leave ``dcf.revenue`` out of the project.
 
-.. list-table:: Gross revenue CSV headings
+.. list-table:: Annual revenue CSV headings
    :header-rows: 1
    :widths: 28 21 51
 
@@ -376,6 +376,20 @@ Leave ``dcf.revenue`` out of the project.
        positive billed kW, with optional entries for configured zero-billed
        years. Leave the cell empty for years outside that capacity forecast.
 
+   * - ``market_profit_gbp``
+     - Annual GBP total
+     - Use the full signed operating-period margin. A partial operating year
+       uses the supplied annual total.
+   * - ``market_profit_gbp_per_mwh``
+     - GBP per net MWh
+     - Multiplied by modelled net MWh for the same period. Zero generation
+       yields zero market profit.
+   * - ``market_profit_gbp_per_installed_mw_year``
+     - GBP per installed MW-year
+     - Multiplied by installed plant nameplate MW and the operating-year
+       fraction. In a dated stub the fraction counts days in operation over
+       the fiscal period's days. Cash before operation is zero.
+
 For ``<stream>`` use a lower-case ASCII identifier beginning with a letter.
 Digits and single underscores or hyphens may follow. For ``<ccy>`` use
 ``gbp``, ``eur`` or ``usd``, matching the DCF currency. Choose exactly one
@@ -391,7 +405,7 @@ face value. The audit includes the source basis, effective year or month,
 any superseded legacy year, the applied multiplier and CPI provenance
 where applicable. A dated project can combine sourced schedules with\ndisjoint inline streams on the nominal DCF basis. At least one sourced\nschedule is required to use named receipts with dated project NPV.\nNon-GBP inputs need to be supplied in the DCF currency
 and basis. Capacity break-even supports annual timing. Refresh comparisons
-with these schedules and net market profit are follow-up work.
+with these schedules remain outside both workflows.
 
 Runnable CCGT
 ^^^^^^^^^^^^^
@@ -469,3 +483,98 @@ To test only the energy curve, change ``merchant.csv`` to
 cost LCOE and the other receipts unchanged, and reduces NPV to
 −£2,430,743.80. Export the measure with ``--replay-manifest`` to capture
 the manifest and the original CSVs for offline replay.
+
+.. _analyst-market-profit:
+
+Net market profit
+^^^^^^^^^^^^^^^^^
+
+Use one of the three ``market_profit_gbp`` forms in the heading table. In
+``annual_receipts.streams``, declare ``"market_profit": {"kind": "market_profit"}``.
+This declaration covers all of the modelled plant's merchant energy sales
+in every operating period, with the fuel and carbon emissions costs of
+those same sales already deducted. Submit one form across all files and
+direct inputs. Profiles cover exactly the operating years, with zero values
+entered explicitly. Leave pre-operation cells blank. A scalar covers all
+operating years. A portfolio member using market profit must supply shared
+plant costs and a GBP DCF. Gross energy receipts and partial coverage are
+errors.
+
+The DCF audit lists the normalized margin, modelled net MWh, installed MW,
+operating-year fraction, any applied billing quantity and the fuel and
+carbon emissions deductions avoided. The DCF still includes O&M, CO₂
+transport and storage, capex and other project costs. Ancillary and capacity
+receipts use their own inputs. LCOE and dispatch costs continue to use
+modelled fuel and carbon charges. Capacity break-even remains annual, with
+the denominator coming from the named capacity contract. Dated project NPV
+uses the declared fiscal payment dates and CPI convention.
+
+The runnable `samples/portfolio/market-profit/project.json` control uses
+a 200 MW CCGT starting on 2 July 2028. Its first operating period contains
+183 of the leap year's 366 days. The plant generates 100,000 net MWh. Gross
+sales of £8m at £80/MWh, less £5m for fuel and £1m for carbon emissions,
+give a £2m margin. Each of the following files gives that result. Point the
+first ``revenue_data_csv`` entry at the file you want to use.
+
+.. literalinclude:: ../samples/portfolio/market-profit/margin-amount.csv
+   :language: text
+
+.. literalinclude:: ../samples/portfolio/market-profit/margin-energy.csv
+   :language: text
+
+.. literalinclude:: ../samples/portfolio/market-profit/margin-installed.csv
+   :language: text
+
+The second entry keeps the £500,000 ancillary forecast and capacity rate
+separate. Capacity is billed on 150 contracted MW × two-thirds eligibility
+× a 0.5 paid-year fraction, or 50,000 billed kW-years. At £20 per billed
+kW-year this pays £1m. Changing the capacity terms leaves the £2m margin
+unchanged in this example. The equivalent ``single-file.csv`` bundles the
+three nominal streams.
+
+.. literalinclude:: ../samples/portfolio/market-profit/services.csv
+   :language: text
+
+.. literalinclude:: ../samples/portfolio/market-profit/single-file.csv
+   :language: text
+
+Run the DCF from the repository root.
+
+.. code-block:: sh
+
+   lconrg portfolio samples/portfolio/market-profit/project.json \
+     --measure project-npv --json
+
+Use direct Python schedules with the same receipt definitions and costs.
+In this example, loading the case supplies those definitions and the
+independent services forecasts. Constructing a ``PortfolioEntry`` directly
+also accepts the same schedule objects.
+
+.. code-block:: python
+
+   from dataclasses import replace
+   from pathlib import Path
+
+   from lconrg import RevenueSchedule, calculate_measure, load_portfolio
+
+   path = Path("samples/portfolio/market-profit/project.json")
+   case = load_portfolio(path)["ccgt"]
+   other = tuple(s for s in case.revenue_schedules if s.stream != "market_profit")
+   for unit, values in (
+       ("cash", 2_000_000),
+       ("per_mwh", {2028: 20}),
+       ("per_installed_mw_year", {2028: 20_000}),
+   ):
+       margin = RevenueSchedule(stream="market_profit", unit=unit, values=values,
+                                currency="GBP", price_basis="nominal")
+       inputs = replace(case, revenue_schedules=(margin, *other))
+       result = calculate_measure({"ccgt": inputs}, measure="project-npv")
+       assert result.receipts["market_profit"]["cash"] == {"2028": 2_000_000}
+       assert round(result.npv, 2) == -273_260.97
+
+After £400,000 fixed and £100,000 variable O&M, operating cash including
+ancillary and capacity payments is £3m. Discount £3m by a factor of
+1.10^(−366/365.25) and deduct £3m capex at valuation for dated NPV of
+−£273,260.97. An annual valuation
+with the same operating cash and a full 10% discount year gives −£272,727.27.
+The annual break-even capacity rate is £26 per billed kW-year.

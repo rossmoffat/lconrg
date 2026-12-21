@@ -63,10 +63,11 @@ payments of 1,000 and 900 EUR, 125 EUR ancillary income each year and
 a −25 EUR other adjustment each year, the totals are 29,900 and 34,560 EUR.
 These synthetic cases reconcile exactly to the amounts in the regression tests.
 
-Named gross revenue schedules
------------------------------
+Named revenue schedules
+-----------------------
 
 See :ref:`analyst-gross-revenue` for the heading reference and a runnable project.
+See :ref:`analyst-market-profit` for the three net market profit forms.
 
 .. autoclass:: lconrg.RevenueSchedule
 

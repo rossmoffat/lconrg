@@ -30,7 +30,7 @@ from .portfolio import (
     PortfolioEntry,
     _dated_member_costs,
     _dcf_hurdle_source,
-    _named_receipts,
+    _project_receipts,
     load_portfolio,
 )
 from .scenario import calendar_year
@@ -139,7 +139,8 @@ class ProjectMeasure:
         Input stream audit keyed by identifier. Annual cash is keyed by
         year strings. Missing capacity cash is None, distinct from a zero
         forecast. Capacity streams include the full billed kW schedule
-        and the supplied indexation when available.
+        and the supplied indexation when available. Market profit includes
+        its coverage, billing quantity and DCF cost deductions avoided.
     quote : CapacityQuote or None
         Full replacement results. None for a project NPV-only request.
     """
@@ -383,6 +384,8 @@ def calculate_measure(
     payment years and keeps all other cash, including the same contract
     outside the window. A missing forecast price for positive billed kW
     inside the target window leaves base NPV unavailable.
+    Market profit can replace gross energy receipts and matching fuel and
+    carbon emissions charges in either measure.
     A flat quote uses the project's real or nominal cash-flow basis.
     An indexed quote uses the target's index reference and payment-year factors.
 
@@ -487,7 +490,7 @@ def _project_measure(
     project = entry.dcf_project
     if project is None:
         raise ValueError(f"Case {name!r} requires a DCF project.")
-    streams = _named_receipts(entry, project, ledger, timeline=timeline)
+    streams, ledger = _project_receipts(entry, project, ledger, timeline=timeline)
     quote = repriced = unavailable = None
     if capacity_request is not None:
         try:
