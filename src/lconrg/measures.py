@@ -9,6 +9,7 @@ import pandas as pd
 from ._pricing import ResolvedPricing, resolve_pricing
 from ._receipts import (
     _constant_forecast,
+    _describe_receipts,
     _MissingReceiptForecast,
     _ReceiptStream,
     _total_receipts,
@@ -296,34 +297,6 @@ def _window(stream: _ReceiptStream, years: range) -> dict[int, float]:
     return {year: stream.billed_kw[year] for year in years}
 
 
-def _describe_receipts(streams: dict[str, _ReceiptStream]) -> dict[str, dict]:
-    descriptions = {}
-    for name, stream in streams.items():
-        description: dict[str, object] = {
-            "kind": stream.kind,
-            "source": stream.source,
-            "cash": {
-                str(year): stream.cash.get(year)
-                for year in sorted(stream.cash.keys() | stream.missing_price_years)
-            },
-        }
-        if stream.kind == "capacity":
-            description["billed_kw"] = {
-                str(year): kw for year, kw in sorted(stream.billed_kw.items())
-            }
-        if stream.index is not None:
-            description["indexation"] = {
-                "name": stream.index.name,
-                "reference_year": stream.index.reference_year,
-                "multipliers": {
-                    str(year): factor
-                    for year, factor in sorted(stream.index.multipliers.items())
-                },
-            }
-        descriptions[name] = description
-    return descriptions
-
-
 def _quote_capacity(
     project: DCFProject,
     ledger: pd.DataFrame | None,
@@ -404,7 +377,8 @@ def calculate_measure(
 ) -> ProjectMeasure:
     """Value a project or quote a flat or indexed annual capacity replacement.
 
-    Dated shared GBP projects support project NPV with aggregate nominal receipts.
+    Dated shared GBP projects support project NPV with aggregate nominal or
+    named source-basis receipts. Capacity replacement uses annual timing.
     Capacity replacement excludes the target forecast for the requested
     payment years and keeps all other cash, including the same contract
     outside the window. A missing forecast price for positive billed kW
@@ -513,7 +487,7 @@ def _project_measure(
     project = entry.dcf_project
     if project is None:
         raise ValueError(f"Case {name!r} requires a DCF project.")
-    streams = _named_receipts(entry, project, ledger)
+    streams = _named_receipts(entry, project, ledger, timeline=timeline)
     quote = repriced = unavailable = None
     if capacity_request is not None:
         try:

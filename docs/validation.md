@@ -71,3 +71,14 @@ and losses in pence across 1 April 2026 and reconciles liability to cash.
 The July–June hybrid checks upward rounding even when nearest rounding
 would give a different result. The reference records scope exclusions and
 the human specialist gate.
+
+
+The [gross CCGT revenue reference](analyst-guide.rst#analyst-gross-revenue)
+uses synthetic analyst inputs in one shared-basis file or separate files.
+The two-year independent receipt and NPV controls use a half-penny absolute
+tolerance. The annual capacity quote excludes only the selected payment
+and reconciles to zero NPV with the full returned rate. The dated NPV
+control uses actual December CPI of 100, annualized forecast growth of
+2%, and discount powers of 365/365.25 and 731/365.25. It yields
+−£643,846.50 at the same operating cash amounts. Tests also compare Python
+and CLI and replay with the original files moved.

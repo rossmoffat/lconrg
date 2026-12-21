@@ -56,7 +56,7 @@ class SharedAnnualCosts:
     dcf_valuation_date : str or None, optional
         ISO valuation date for a dated GBP DCF, in its ``base_year``. Omit
         for annual DCF. With this option the case must supply a dated CPI
-        path. Costs and aggregate receipts are paid at the case's financial
+        path. Costs and receipts are paid at the case's financial
         period end, using ending-year labels. Real costs convert to nominal
         GBP and nominal costs and receipts pass through. Supply a nominal
         DCF hurdle and omit the real DCF price year and shared FX settings.

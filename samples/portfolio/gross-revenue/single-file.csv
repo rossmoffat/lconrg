@@ -1,0 +1,3 @@
+year,price_basis,price_base_year,merchant_power_gbp_per_mwh,cm_contract_gbp_per_kw_year,ancillary_gbp,residual_capacity_gbp
+2027,nominal,,81.6,20.4,500000,
+2028,nominal,,83.232,,500000,250000

@@ -350,6 +350,8 @@ def _resolved_entries(inputs: ReplayInputs) -> dict:
         # Keep the resolved v1 record compatible with existing snapshots.
         if entry["market_profile"] is not None:
             del entry["market_profile"]["_year_precedence"]
+        if not entry["revenue_schedules"]:
+            del entry["revenue_schedules"]
         if entry["annual_receipts"] is None:
             del entry["annual_receipts"]
         shared = entry["shared_annual_costs"]
