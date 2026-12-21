@@ -24,7 +24,8 @@ from .scenario import (
 )
 
 MarketSource = str | PathLike[str] | TextIO | BinaryIO
-_METADATA = {"year", "price_basis", "price_base_year"}
+_REQUIRED_METADATA = {"year", "price_basis"}
+_PRICE_BASE_COLUMNS = {"price_base_year", "price_base_date"}
 
 
 @dataclass(frozen=True)
@@ -39,10 +40,13 @@ class MarketProfile:
     price_basis : str
         The common monetary basis, either ``real`` or ``nominal``.
     price_base_year : int or None
-        Purchasing-power year for real prices. Nominal prices are denominated
-        in their forecast year's pounds and have no common price base year.
+        Purchasing-power year for real prices, taken from the date when given.
+        Nominal prices are in their forecast year's pounds and have no common
+        price base year.
     source_name : str
         Path or stream name used in diagnostics.
+    price_base_date : str or None
+        Explicit purchasing-power month for real prices in dated cases.
     """
 
     prices: dict[str, dict[int, float]]
@@ -157,22 +161,27 @@ def _integer(cell: str, field: str) -> int:
 
 def _basis(row: dict[str, str], year: int) -> tuple[str, int | None, str | None]:
     basis = row["price_basis"].strip()
-    base_year = row["price_base_year"].strip()
+    base_year = row.get("price_base_year", "").strip()
     base_date = row.get("price_base_date", "").strip()
     if basis == "real":
         if base_date:
-            date_year = month(base_date) // 12
-            if base_year and _integer(base_year, "price_base_year") != date_year:
-                raise ValueError(
-                    f"For year {year}, price_base_year and price_base_date conflict."
-                )
+            try:
+                date_year = month(base_date) // 12
+            except ValueError as exc:
+                raise ValueError(f"price_base_date for year {year}: {exc}") from exc
             return basis, date_year, base_date
+        if not base_year:
+            raise ValueError(
+                f"For year {year}, real prices require price_base_year or "
+                "price_base_date."
+            )
         return basis, _integer(base_year, f"price_base_year for year {year}"), None
     if basis != "nominal":
         raise ValueError(f"For year {year}, price_basis must be real or nominal.")
     if base_year or base_date:
         raise ValueError(
-            f"For year {year}, price_base_year must be empty for nominal prices."
+            f"For year {year}, price_base_year and price_base_date must be empty "
+            "for nominal prices."
         )
     return basis, None, None
 
@@ -191,10 +200,15 @@ def _fields(header: list[str]) -> list[str]:
     duplicates = sorted(field for field, count in Counter(header).items() if count > 1)
     if duplicates:
         raise ValueError(f"Duplicate CSV column(s): {', '.join(duplicates)}.")
-    missing = sorted(_METADATA - set(header))
+    columns = set(header)
+    missing = sorted(_REQUIRED_METADATA - columns)
     if missing:
         raise ValueError(f"Missing required column(s): {', '.join(missing)}.")
-    unknown = sorted(set(header) - _METADATA - {"price_base_date"} - set(PRICE_FIELDS))
+    if not columns & _PRICE_BASE_COLUMNS:
+        raise ValueError("Missing required column: price_base_year or price_base_date.")
+    unknown = sorted(
+        columns - _REQUIRED_METADATA - _PRICE_BASE_COLUMNS - set(PRICE_FIELDS)
+    )
     if unknown:
         raise ValueError(f"Unknown column(s): {', '.join(unknown)}.")
     fields = [field for field in PRICE_FIELDS if field in header]
@@ -273,11 +287,17 @@ def load_market_profile(
     ----------
     source : path or readable text or binary stream
         A comma-separated UTF-8 file (optional BOM). Supply ``year``,
-        ``price_basis``, ``price_base_year``, and one or more of
+        ``price_basis``, at least one of ``price_base_year`` and
+        ``price_base_date``, and one or more of
         ``fuel_price_gbp_per_mwh``, ``carbon_price_gbp_per_tonne``, and
         ``co2_transport_storage_gbp_per_tonne``. Paths are opened and closed by
         this function. Streams are read from their current position and left
         open; rewind before reusing one.
+
+        For real prices, a nonempty ``price_base_date`` (YYYY-MM) takes
+        precedence over ``price_base_year`` and requires a dated calculation.
+        A year-only real basis uses December in dated calculations. For
+        nominal prices, leave any price base columns empty.
     start_year : int
         First calendar year of generation.
     lifetime_years : int
