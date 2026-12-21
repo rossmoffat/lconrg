@@ -147,3 +147,37 @@ schema. The independent reviewer derived the run counts from the submitted
 inputs and found that swapped receipt bindings and ignored legacy market
 declarations could misstate the plan. The preview now checks both before
 planning the affected measure, with regression tests for each.
+
+The [dated GBP real-hurdle reference](reference.rst#dated-real-project-npv)
+for #270 extends the shared-cost example with actual January to March 2027
+CPI of 106, 107 and 109. Forecast rates for 2027–2029 are 12%, 6% and −2%.
+At a 7% real hurdle, the March 2027–2029 payments use CPI 109,
+120.411088190577 and 125.156208798727. Independently divide the nominal
+receipts less fuel by each payment's CPI, then deduct the real source
+costs divided by their own CPI. Apply the real hurdle over signed elapsed
+days of −1, 365 and 730 divided by 365.25. Multiplying those discounted
+cash amounts by April 2027 CPI (110.034278429870) gives a valuation-month
+NPV of −£94,917,138.01. Multiplying them by December 2026 CPI (104) gives
+the reporting NPV of −£89,711,883.37. Moving valuation to the first payment
+on 31 March gives exactly one for its nominal discount factor and
+−£89,695,266.74 in December prices.
+
+The signed market-profit control independently applies 183/366 of the
+200 MW plant's operating year. A margin of −£19,600 per installed MW-year
+escalates from November 2027 CPI 98 to December 2028 CPI 106. After
+£1.5m other receipts and £0.5m retained expenses, the nominal payment is
+−£1.12m. Capex is −£3m on valuation. Reporting in November 2027 prices
+gives −£3,881,153.70 at an inherited 10% real hurdle and
+−£3,907,596.12 at the explicit 7% benchmark. The test retains the fuel
+and emissions exclusion and checks ancillary and capacity receipts.
+
+The independent reviewer used a separately written 50-digit Decimal/date
+oracle and compared both Python APIs. Across 220 assertions the maximum
+absolute differences were £3.54e−8 for cash and PV, 5.87e−16 for factors,
+and 6.34e−14 for CPI, against absolute tolerances of £0.005 and 1e−12.
+The reviewer also checked annual basis guards, missing or invalid CPI,
+flat CPI, unchanged nominal NPV, and the installed-MW stub. The review
+found a CPI vintage needing CSV formula escaping. The export now uses the
+same treatment as the existing CPI audit CSV while retaining the input
+text in JSON. `tests/test_dated_real_dcf.py` verifies API/CLI parity and
+byte-for-byte replay of JSON and CSVs after the original sources move.

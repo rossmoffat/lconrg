@@ -499,10 +499,15 @@ are allowed. Ancillary and other streams currently use annual cash.
 For an annual GBP case, conversion between annual price bases uses
 ``financial.inflation_rate``. For dated project NPV, real inputs convert
 to nominal GBP using the pinned CPI levels for the source month and the
-period-end payment month. Nominal inputs to a nominal DCF pass through at
-face value. The audit includes the source basis, effective year or month,
+period-end payment month. Nominal inputs pass through at face value. A
+:ref:`dated GBP real-hurdle DCF <dated-real-project-npv>` applies the
+payment-specific CPI discount and reports NPV in the requested price month.
+The audit includes the source basis, effective year or month,
 any superseded legacy year, the applied multiplier and CPI provenance
-where applicable. A dated project can combine sourced schedules with\ndisjoint inline streams on the nominal DCF basis. At least one sourced\nschedule is required to use named receipts with dated project NPV.\nNon-GBP inputs need to be supplied in the DCF currency
+where applicable. A dated project can combine sourced schedules with
+disjoint inline streams on the nominal DCF basis. At least one sourced
+schedule is required to use named receipts with dated project NPV.
+Non-GBP inputs need to be supplied in the DCF currency
 and basis. Capacity break-even supports annual timing. Refresh comparisons
 with these schedules remain outside both workflows.
 

@@ -33,11 +33,11 @@
           "allOf": [{"$ref": "common.schema.json#/definitions/currency"}]
         },
         "base_year": {
-          "description": "Discount valuation year. Its discount factor is one.",
+          "description": "Discount valuation year. Its annual discount factor is one. For dated shared costs it contains the exact valuation date.",
           "allOf": [{"$ref": "common.schema.json#/definitions/calendarYear"}]
         },
         "discount_rate": {
-          "description": "Annual project hurdle as a fraction. A plant-backed annual case may inherit its hurdle.",
+          "description": "Annual project hurdle as a fraction. A plant-backed case may inherit its hurdle.",
           "allOf": [{"$ref": "common.schema.json#/definitions/rate"}]
         },
         "cash_flow_basis": {
@@ -45,7 +45,7 @@
           "allOf": [{"$ref": "common.schema.json#/definitions/basis"}]
         },
         "discount_rate_basis": {
-          "description": "Real or nominal basis of an explicit DCF hurdle. Match the cash-flow basis.",
+          "description": "Real or nominal basis of an explicit DCF hurdle. Match the cash-flow basis for annual DCF. Dated shared GBP DCF accepts either hurdle on nominal cash.",
           "allOf": [{"$ref": "common.schema.json#/definitions/basis"}]
         },
         "revenue": {
@@ -75,7 +75,7 @@
       },
       "additionalProperties": false
     },
-    "dcf": {
+    "dcfWithBasis": {
       "required": ["currency"],
       "dependencies": {"discount_rate_basis": ["discount_rate", "cash_flow_basis"]},
       "allOf": [
@@ -83,7 +83,12 @@
         {
           "if": {"required": ["cash_flow_basis", "discount_rate"]},
           "then": {"required": ["discount_rate_basis"]}
-        },
+        }
+      ]
+    },
+    "dcf": {
+      "allOf": [
+        {"$ref": "#/definitions/dcfWithBasis"},
         {
           "if": {
             "properties": {"cash_flow_basis": {"const": "real"}},
@@ -91,6 +96,34 @@
           },
           "then": {"properties": {"discount_rate_basis": {"const": "real"}}},
           "else": {"properties": {"discount_rate_basis": {"const": "nominal"}}}
+        }
+      ]
+    },
+    "memberDcf": {
+      "if": {
+        "required": ["shared_annual_costs"],
+        "properties": {
+          "shared_annual_costs": {
+            "required": ["dcf_valuation_date"],
+            "properties": {"dcf_valuation_date": {"type": "string"}}
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "dcf": {
+            "$ref": "#/definitions/datedSharedDcf"
+          }
+        }
+      },
+      "else": {"properties": {"dcf": {"$ref": "#/definitions/dcf"}}}
+    },
+    "datedSharedDcf": {
+      "allOf": [
+        {"$ref": "#/definitions/dcfWithBasis"},
+        {
+          "required": ["base_year", "cash_flow_basis"],
+          "properties": {"currency": {"const": "GBP"}, "cash_flow_basis": {"const": "nominal"}}
         }
       ]
     },
@@ -429,12 +462,13 @@
           "description": "Name in the manifest's markets map.",
           "allOf": [{"$ref": "common.schema.json#/definitions/identifier"}]
         },
-        "dcf": {"$ref": "#/definitions/dcf"},
+        "dcf": {},
         "shared_annual_costs": {"$ref": "#/definitions/sharedAnnualCosts"},
         "annual_receipts": {"$ref": "#/definitions/annualReceipts"},
         "revenue_data_csv": {"$ref": "#/definitions/revenuePaths"}
       },
       "additionalProperties": false,
+      "allOf": [{"$ref": "#/definitions/memberDcf"}],
       "oneOf": [
         {
           "required": ["plant", "scenario"],

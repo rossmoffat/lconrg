@@ -15,7 +15,7 @@ from ._receipts import (
     _total_receipts,
 )
 from .case import Case
-from .dated import Timeline
+from .dated import InflationAuditRow, Timeline
 from .dcf import (
     DCFProject,
     DCFResult,
@@ -143,6 +143,8 @@ class ProjectMeasure:
         its coverage, billing quantity and DCF cost deductions avoided.
     quote : CapacityQuote or None
         Full replacement results. None for a project NPV-only request.
+    cost_inflation_audit : tuple of InflationAuditRow
+        Source-to-payment CPI conversions for dated real-hurdle projects.
     """
 
     case: str
@@ -157,6 +159,7 @@ class ProjectMeasure:
     base: DCFResult | None
     receipts: dict[str, dict]
     quote: CapacityQuote | None
+    cost_inflation_audit: tuple[InflationAuditRow, ...] = ()
 
     @property
     def npv(self) -> float | None:
@@ -188,6 +191,12 @@ class ProjectMeasure:
         )
         if self.base is not None and self.base.valuation_date is not None:
             result["valuation_date"] = self.base.valuation_date
+            if self.base.reporting_price_date is not None:
+                result["reporting_price_date"] = self.base.reporting_price_date
+                result["cost_inflation_audit"] = [
+                    {**asdict(row), "cost_lines": list(row.cost_lines)}
+                    for row in self.cost_inflation_audit
+                ]
         quote = None
         if self.quote is not None:
             quote = asdict(self.quote)
@@ -378,8 +387,10 @@ def calculate_measure(
 ) -> ProjectMeasure:
     """Value a project or quote a flat or indexed annual capacity replacement.
 
-    Dated shared GBP projects support project NPV with aggregate nominal or
-    named source-basis receipts. Capacity replacement uses annual timing.
+    Dated shared GBP projects support nominal and real hurdles for project NPV
+    with aggregate nominal or named source-basis receipts. For a real hurdle,
+    NPV is expressed in the declared reporting price month.
+    Capacity replacement uses annual timing.
     Capacity replacement excludes the target forecast for the requested
     payment years and keeps all other cash, including the same contract
     outside the window. A missing forecast price for positive billed kW
@@ -441,7 +452,14 @@ def calculate_measure(
         pricing = resolve_pricing(
             plant_case.plant, plant_case.financial, scenario=plant_case.scenario
         )
-        schedule = _dated_member_costs(entry, plant_case, project, shared, pricing)
+        schedule = _dated_member_costs(
+            entry,
+            plant_case,
+            project,
+            shared,
+            pricing,
+            include_inflation_audit=project.discount_rate_basis == "real",
+        )
         result, _, _ = _project_measure(
             name,
             entry,
@@ -449,7 +467,7 @@ def calculate_measure(
             None,
             timeline=schedule.dcf_timeline,
         )
-        return result
+        return replace(result, cost_inflation_audit=schedule.audit)
 
     _, _, ledger = _shared_ledgers(entry)
     request = (
@@ -512,7 +530,12 @@ def _project_measure(
         base_project = (
             replace(project, revenue=_total_receipts(streams)) if streams else project
         )
-        base = _calculate_dcf(base_project, ledger, timeline=timeline)
+        base = _calculate_dcf(
+            base_project,
+            ledger,
+            timeline=timeline,
+            hurdle_source=_dcf_hurdle_source(entry),
+        )
     shared = entry.shared_annual_costs
     price_base_year = (
         entry.annual_receipts.get("price_base_year")

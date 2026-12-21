@@ -43,7 +43,6 @@
     },
     "dcf": {
       "allOf": [
-        {"$ref": "portfolio.schema.json#/definitions/dcf"},
         {
           "required": ["cash_flow_basis"],
           "propertyNames": {"enum": ["currency", "base_year", "discount_rate", "cash_flow_basis", "discount_rate_basis"]}
@@ -59,6 +58,7 @@
     "receipt_price_base_year": {"$ref": "common.schema.json#/definitions/calendarYear"}
   },
   "dependencies": {"shared_annual_costs": ["dcf"], "receipt_price_base_year": ["dcf"]},
+  "allOf": [{"$ref": "portfolio.schema.json#/definitions/memberDcf"}],
   "required": ["format", "schema_version", "financial"],
   "additionalProperties": false,
   "definitions": {

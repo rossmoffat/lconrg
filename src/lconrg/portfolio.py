@@ -435,7 +435,13 @@ def _resolve_member(
         read_market,
     )
     project, rate_source = (
-        _resolve_dcf(entry["dcf"], case, financial_sources)
+        _resolve_dcf(
+            entry["dcf"],
+            case,
+            financial_sources,
+            dated_shared=cost_inputs is not None
+            and cost_inputs.dcf_valuation_date is not None,
+        )
         if "dcf" in entry
         else (None, None)
     )
@@ -630,7 +636,11 @@ def _validate_shared_market(profile: MarketProfile, financial: dict) -> None:
 
 
 def _resolve_dcf(
-    raw: object, case: Case | None, financial_sources: Mapping[str, str]
+    raw: object,
+    case: Case | None,
+    financial_sources: Mapping[str, str],
+    *,
+    dated_shared: bool = False,
 ) -> tuple[DCFProject, str | None]:
     allowed = {field.name for field in fields(DCFProject)}
     project = _object(raw, "dcf", allowed).copy()
@@ -666,7 +676,7 @@ def _resolve_dcf(
     if "cash_flow_basis" in project or "discount_rate_basis" in project:
         rate_source = _resolve_dcf_basis(project, plant, finance, financial_sources)
     resolved = DCFProject(**{**defaults, **project})
-    resolved._validate_basis()
+    resolved._validate_basis(dated_shared=dated_shared)
     return resolved, rate_source
 
 
@@ -1089,6 +1099,6 @@ def _value_project(
     streams, ledger = _project_receipts(entry, project, ledger, timeline=timeline)
     if streams:
         project = replace(project, revenue=_total_receipts(streams))
-    return _calculate_dcf(project, ledger, timeline=timeline), (
-        _describe_receipts(streams) if entry.revenue_schedules else None
-    )
+    return _calculate_dcf(
+        project, ledger, timeline=timeline, hurdle_source=_dcf_hurdle_source(entry)
+    ), (_describe_receipts(streams) if entry.revenue_schedules else None)
