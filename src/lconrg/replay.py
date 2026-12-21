@@ -352,8 +352,11 @@ def _resolved_entries(inputs: ReplayInputs) -> dict:
             del entry["market_profile"]["_year_precedence"]
         if entry["annual_receipts"] is None:
             del entry["annual_receipts"]
-        if entry["shared_annual_costs"] is None:
+        shared = entry["shared_annual_costs"]
+        if shared is None:
             del entry["shared_annual_costs"]
+        elif shared["dcf_valuation_date"] is None:
+            del shared["dcf_valuation_date"]
         if entry["dcf_discount_rate_source"] is None:
             del entry["dcf_discount_rate_source"]
         project = entry["dcf_project"]

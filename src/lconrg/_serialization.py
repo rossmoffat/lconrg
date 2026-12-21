@@ -71,21 +71,30 @@ def write_cashflows(output: IO[str], results: dict[str, LCOEResult]) -> None:
         pd.concat(ledgers, names=["case"]).to_csv(output)
 
 
-def write_inflation_audit(output: IO[str], results: dict[str, LCOEResult]) -> None:
+def write_inflation_audit(
+    output: IO[str],
+    results: dict[str, LCOEResult],
+    *,
+    additional_rows: dict[str, tuple[InflationAuditRow, ...]] | None = None,
+) -> None:
     names = ["case", *(field.name for field in fields(InflationAuditRow))]
     explain_market = any(result.market_price_bases for result in results.values())
     if explain_market:
         names.append("market_price_bases")
     writer = csv.DictWriter(output, fieldnames=names)
     writer.writeheader()
-    for name, result in results.items():
-        for row in result.inflation_audit:
+    audits = {name: result.inflation_audit for name, result in results.items()} | (
+        additional_rows or {}
+    )
+    for name, rows in audits.items():
+        result = results.get(name)
+        for row in rows:
             values = asdict(row)
             values["cost_lines"] = "; ".join(row.cost_lines)
             vintage = row.actuals_vintage
             if vintage and vintage.lstrip().startswith(("=", "+", "-", "@")):
                 values["actuals_vintage"] = "'" + vintage
-            if explain_market:
+            if explain_market and result is not None:
                 bases = {
                     field: asdict(result.market_price_bases[field])
                     for column in row.cost_lines
@@ -145,6 +154,8 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
                 "discount_rate": float(project.discount_rate),
                 "npv": member.dcf.npv,
             }
+            if member.dcf.valuation_date is not None:
+                summaries[name]["dcf"]["valuation_date"] = member.dcf.valuation_date
             if project.cash_flow_basis is not None:
                 summaries[name]["dcf"].update(
                     cash_flow_basis=project.cash_flow_basis,

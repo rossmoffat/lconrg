@@ -8,9 +8,11 @@ from typing import Literal
 
 import pandas as pd
 
-from ._pricing import _effective_rate, resolve_pricing
+from ._ledger import _cost_columns, _value_dated_ledger
+from ._pricing import ResolvedPricing, _effective_rate, resolve_pricing
 from ._receipts import _ReceiptStream, _streams, _total_receipts
 from .case import Case, _parse_sections, _year_keys, load_json_without_duplicates
+from .dated import InflationAuditRow
 from .dcf import _DCF_COSTS, DCFProject, DCFResult, _calculate_dcf
 from .market import MarketProfile, _market_from_bytes
 from .reporting import FinanceDescription, describe_finance
@@ -18,11 +20,18 @@ from .scenario import (
     FinancialAssumptions,
     LCOEResult,
     PlantSpec,
+    _summarize_lcoe,
     _value_lcoe,
     _ZeroGenerationError,
     calculate_lcoe,
 )
-from .shared_costs import SharedAnnualCosts, _resolve_shared_costs
+from .shared_costs import (
+    SharedAnnualCosts,
+    _DatedSharedCosts,
+    _dcf_cost_ledger,
+    _resolve_dated_shared_costs,
+    _resolve_shared_costs,
+)
 
 
 @dataclass(frozen=True)
@@ -94,6 +103,12 @@ class PortfolioResult:
     annual_project_costs : pandas.DataFrame or None
         Undiscounted GBP costs and net MWh by year for a shared-cost case.
         This is an input-cost breakdown; do not add it to the DCF totals.
+    normalized_project_costs : pandas.DataFrame or None
+        Undiscounted nominal GBP costs and net MWh in a dated shared-cost
+        case, with the exact payment date recorded as a date ordinal.
+    shared_cost_inflation_audit : tuple of InflationAuditRow
+        Requested CPI provenance for dated shared costs, including when
+        there is no LCOE because generation is zero.
     lcoe_status : {"calculated", "not_requested", "unavailable"}
         Distinguishes numeric LCOE, absence of a plant request, and a
         plant case with no LCOE result in the combined DCF workflow.
@@ -104,6 +119,8 @@ class PortfolioResult:
     finance: FinanceDescription | None
     dcf: DCFResult | None = None
     annual_project_costs: pd.DataFrame | None = None
+    normalized_project_costs: pd.DataFrame | None = None
+    shared_cost_inflation_audit: tuple[InflationAuditRow, ...] = ()
 
     @property
     def lcoe_status(self) -> Literal["calculated", "not_requested", "unavailable"]:
@@ -502,7 +519,7 @@ def calculate_portfolio(
     include_inflation_audit: bool = False,
     include_dcf: bool = False,
 ) -> dict[str, PortfolioResult]:
-    """Calculate named cases with optional annual DCF and shared costs.
+    """Calculate named cases with optional DCF and shared costs.
 
     Parameters
     ----------
@@ -514,7 +531,7 @@ def calculate_portfolio(
         Ask dated LCOE cases to expose their inflation audit. Plant cases
         must use dated settings when this is requested.
     include_dcf : bool, default False
-        Calculate each supplied annual DCF beside LCOE. At least one entry
+        Calculate each supplied project DCF beside LCOE. At least one entry
         must supply a project when True. DCF-only entries require True.
 
     Returns
@@ -628,6 +645,16 @@ def _calculate_member(
             pricing = resolve_pricing(
                 case.plant, case.financial, scenario=case.scenario
             )
+            if shared.dcf_valuation_date is not None:
+                return _calculate_dated_member(
+                    entry,
+                    case,
+                    project,
+                    shared,
+                    pricing,
+                    include_dcf=include_dcf,
+                    include_inflation_audit=include_inflation_audit,
+                )
             annual, dcf_ledger = _resolve_shared_costs(case, project, shared, pricing)
             result = _value_lcoe(
                 pricing, annual.copy(), include_inflation_audit=include_inflation_audit
@@ -644,6 +671,76 @@ def _calculate_member(
         if include_dcf and project is not None
         else None,
         annual,
+    )
+
+
+def _dated_member_costs(
+    entry: PortfolioEntry,
+    case: Case,
+    project: DCFProject,
+    shared: SharedAnnualCosts,
+    pricing: ResolvedPricing,
+    *,
+    include_inflation_audit: bool = False,
+) -> _DatedSharedCosts:
+    if entry.annual_receipts is not None:
+        raise ValueError(
+            "Dated shared costs require aggregate receipts in dcf.revenue."
+        )
+    return _resolve_dated_shared_costs(
+        case, project, shared, pricing, include_inflation_audit=include_inflation_audit
+    )
+
+
+def _calculate_dated_member(
+    entry: PortfolioEntry,
+    case: Case,
+    project: DCFProject,
+    shared: SharedAnnualCosts,
+    pricing: ResolvedPricing,
+    *,
+    include_dcf: bool,
+    include_inflation_audit: bool,
+) -> PortfolioResult:
+    schedule = _dated_member_costs(
+        entry,
+        case,
+        project,
+        shared,
+        pricing,
+        include_inflation_audit=include_inflation_audit,
+    )
+    timeline = pricing.timeline
+    assert timeline is not None  # noqa: S101
+    valued = _value_dated_ledger(
+        schedule.nominal.copy(), pricing, timeline, schedule.real_discount_deflator
+    )
+    try:
+        result = _summarize_lcoe(pricing, valued, schedule.prices, schedule.audit)
+    except _ZeroGenerationError:
+        if not include_dcf:
+            raise
+        result = None
+    dcf = (
+        _calculate_dcf(
+            project, _dcf_cost_ledger(schedule.nominal), timeline=schedule.dcf_timeline
+        )
+        if include_dcf
+        else None
+    )
+    columns = [
+        *_cost_columns(schedule.nominal),
+        "generation_mwh",
+        "payment_date_ordinal",
+    ]
+    return PortfolioResult(
+        entry,
+        result,
+        describe_finance(case, result) if result is not None else None,
+        dcf,
+        schedule.source,
+        schedule.nominal[columns],
+        schedule.audit,
     )
 
 

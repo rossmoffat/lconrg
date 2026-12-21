@@ -1,0 +1,56 @@
+{
+  "financial": {
+    "base_year": 2027,
+    "discount_rate": 0.11,
+    "discount_rate_basis": "nominal",
+    "price_basis": "real",
+    "price_base_year": 2026,
+    "price_basis_overrides": {"fuel_price_gbp_per_mwh": "nominal"},
+    "dated": {
+      "valuation_date": "2027-04-01",
+      "reporting_price_date": "2027-04",
+      "year_end": "03-31",
+      "inflation_actuals": {
+        "source": "uk_cpi",
+        "vintage": "synthetic-2026-12",
+        "months": {
+          "2026-07": 100,
+          "2026-08": 101,
+          "2026-09": 102,
+          "2026-10": 103,
+          "2026-11": 103.5,
+          "2026-12": 104
+        }
+      },
+      "inflation_forecast": 0.02
+    }
+  },
+  "cases": {
+    "ccgt": {
+      "plant": {
+        "capacity_mw": 100,
+        "efficiency": 0.5,
+        "start_year": 2028,
+        "lifetime_years": 2,
+        "capital_cost_gbp": {"2027": 100000000},
+        "fixed_opex_gbp": 9000000,
+        "price_base_date_overrides": {
+          "capital_cost_gbp": "2026-07",
+          "fixed_opex_gbp": "2026-12"
+        }
+      },
+      "scenario": {
+        "load_factor": 1,
+        "hours_in_year": 5000,
+        "fuel_price_gbp_per_mwh": {"2028": 6, "2029": 8}
+      },
+      "dcf": {
+        "currency": "GBP",
+        "base_year": 2027,
+        "cash_flow_basis": "nominal",
+        "revenue": {"2028": 25000000, "2029": 29000000}
+      },
+      "shared_annual_costs": {"dcf_valuation_date": "2027-04-01"}
+    }
+  }
+}

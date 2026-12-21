@@ -880,9 +880,9 @@ def _show_measure(result: ProjectMeasure, as_json: bool) -> None:
         if result.npv is not None
         else "unavailable"
     )
-    click.echo(
-        f"{result.case} project NPV: {npv} (valuation year {result.valuation_year})"
-    )
+    date = result.base.valuation_date if result.base is not None else None
+    valuation = f"date {date}" if date is not None else f"year {result.valuation_year}"
+    click.echo(f"{result.case} project NPV: {npv} (valuation {valuation})")
     if result.quote is not None:
         quote = result.quote
         end_year = quote.start_year + quote.term_years - 1
@@ -919,6 +919,22 @@ def _portfolio_report(
             include_dcf=include_dcf,
         )
         output = portfolio_json(members) if as_json else None
+        if audit_path is not None:
+
+            def write_portfolio_audit(
+                output: IO[str], results: dict[str, LCOEResult]
+            ) -> None:
+                write_inflation_audit(
+                    output,
+                    results,
+                    additional_rows={
+                        name: member.shared_cost_inflation_audit
+                        for name, member in members.items()
+                        if member.result is None and member.shared_cost_inflation_audit
+                    },
+                )
+
+            exports[audit_path] = write_portfolio_audit
         if dcf_path is not None:
 
             def write_dcf(output: IO[str], _results: dict[str, LCOEResult]) -> None:
