@@ -7,6 +7,8 @@ from .cash import CashAccount, CashPosting, _require_id
 from .dated import _require_date
 from .tax import (
     IrishInterestLimit,
+    IrishPlantAllowanceRow,
+    IrishPlantAsset,
     IrishTaxCase,
     IrishTaxPaymentPlan,
     IrishTaxPeriod,
@@ -35,6 +37,7 @@ from .tax_ie_cash import (
 _RULE_ID = "ie-ct-2025-26-v1"
 _SMALL_COMPANY_CT = 20_000_000
 _INTEREST_DE_MINIMIS = 300_000_000
+_ALLOWANCE_YEARS = 8
 
 
 def _validate_period(period: IrishTaxPeriod, year: int, sources: set[str]) -> None:
@@ -79,6 +82,61 @@ def _irish_interest(
     # Round the maximum deductible whole cents down, preserving the restriction.
     capacity = determination.tax_ebitda_minor * 3 // 10
     return TaxInterestRow(debit, 0, max(0, debit - capacity), 0)
+
+
+def _cumulative_plant_allowance(asset: IrishPlantAsset, year: int) -> int:
+    years_in_use = min(_ALLOWANCE_YEARS, max(0, year - asset.first_in_use_on.year + 1))
+    return _pence(
+        Fraction(asset.qualifying_cost_minor * years_in_use, _ALLOWANCE_YEARS)
+    )
+
+
+def _validate_plant(case: IrishTaxCase, sources: set[str]) -> None:
+    asset_ids: set[str] = set()
+    first_year = case.periods[0].start.year
+    for asset in case.plant_assets:
+        if not isinstance(asset, IrishPlantAsset):
+            raise ValueError("Irish allowances require Irish ordinary plant inputs.")
+        _unique(asset_ids, asset.asset_id, "Irish plant asset ID")
+        _unique(sources, asset.source_id, "tax source ID")
+        if (
+            not asset.expenditure_on <= case.periods[-1].end
+            or asset.first_in_use_on > IE_TAX_END
+        ):
+            raise ValueError(
+                "Irish plant expenditure or first use is outside the profile."
+            )
+        if asset.opening_claimed_minor != _cumulative_plant_allowance(
+            asset, first_year - 1
+        ):
+            raise ValueError(
+                "Opening Irish plant claims must match the ordinary allowance history."
+            )
+
+
+def _plant_rows(
+    case: IrishTaxCase, period: IrishTaxPeriod
+) -> tuple[IrishPlantAllowanceRow, ...]:
+    rows = []
+    for asset in case.plant_assets:
+        if asset.expenditure_on > period.end:
+            continue
+        cost = asset.qualifying_cost_minor
+        opening_cost = cost if asset.expenditure_on < period.start else 0
+        opening_claimed = _cumulative_plant_allowance(asset, period.start.year - 1)
+        closing_claimed = _cumulative_plant_allowance(asset, period.end.year)
+        rows.append(
+            IrishPlantAllowanceRow(
+                asset,
+                opening_cost,
+                cost - opening_cost,
+                cost,
+                opening_claimed,
+                closing_claimed - opening_claimed,
+                closing_claimed,
+            )
+        )
+    return tuple(rows)
 
 
 def _due_dates(period: IrishTaxPeriod) -> tuple[date, date]:
@@ -142,6 +200,7 @@ def _period_results(
     period: IrishTaxPeriod,
     basis: str,
     operating: int,
+    allowance: int,
     interest: TaxInterestRow,
     losses: tuple[TaxLoss, ...],
     prior_ct: int,
@@ -151,7 +210,7 @@ def _period_results(
         raise ValueError(
             "Only the Irish small-company current-year payment basis is supported."
         )
-    profit = operating - interest.deduction_minor
+    profit = operating - allowance - interest.deduction_minor
     taxable, loss_rows, closing = _apply_losses(period, losses, profit, max(0, profit))
     exact = Fraction(taxable, 8)
     liability = _pence(exact)
@@ -258,6 +317,7 @@ def _calculate_irish_tax(case: IrishTaxCase) -> TaxSchedule:
     for year, period in enumerate(case.periods, base_year):
         _validate_period(period, year, sources)
         _unique(period_ids, period.period_id, "tax period ID")
+    _validate_plant(case, sources)
     prefix = f"{case.account.entity_id!r}:{case.case_id!r}"
     vat, vat_adjustments = (
         _irish_vat_cash(
@@ -273,17 +333,23 @@ def _calculate_irish_tax(case: IrishTaxCase) -> TaxSchedule:
     unlevered = []
     actual = []
     withholding: list[TaxReturnCash] = []
+    plant_allowances = []
     u_losses: tuple[TaxLoss, ...] = ()
     a_losses: tuple[TaxLoss, ...] = ()
     restriction = 0
     for period in case.periods:
         operating, debit = _accrual_totals(period)
+        plant = _plant_rows(case, period)
+        plant_allowances.append(plant)
+        allowance = sum(row.allowance_minor for row in plant)
+        # Ordinary plant allowances reduce CT profit and are added back for ILR EBITDA.
         interest = _irish_interest(debit, restriction, operating, period.interest_limit)
         u, u_losses, _ = _period_results(
             case,
             period,
             "unlevered",
             operating,
+            allowance,
             TaxInterestRow(0, 0, 0, 0),
             u_losses,
             prior_u,
@@ -293,6 +359,7 @@ def _calculate_irish_tax(case: IrishTaxCase) -> TaxSchedule:
             period,
             "actual",
             operating,
+            allowance,
             interest,
             a_losses,
             prior_a,
@@ -311,4 +378,5 @@ def _calculate_irish_tax(case: IrishTaxCase) -> TaxSchedule:
         vat,
         tuple(withholding),
         adjustments,
+        irish_plant_allowances=tuple(plant_allowances),
     )

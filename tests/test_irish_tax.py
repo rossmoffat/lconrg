@@ -9,6 +9,7 @@ from lconrg import (
     CashPosting,
     IrishInterestLimit,
     IrishInterestWithholding,
+    IrishPlantAsset,
     IrishTaxCase,
     IrishTaxPaymentPlan,
     IrishTaxPeriod,
@@ -32,7 +33,7 @@ PLAN = IrishTaxPaymentPlan(EVIDENCE, PRELIMINARY, BALANCE)
 SCOPE = IrishTaxScope(
     EVIDENCE,
     ordinary_irish_trade=True,
-    no_opening_balances_or_capital_claims=True,
+    no_opening_loss_or_interest_balances=True,
     same_trade_carryforward_only=True,
     small_company_current_year_ros=True,
     vat_excluded=True,
@@ -167,7 +168,12 @@ def test_two_period_trade_loss_and_actual_cash(workbook):
 def test_above_de_minimis_has_no_three_million_deduction_floor():
     ap = replace(
         period(2026, 200_000_000, 400_000_000, actual=PLAN, unlevered=PLAN),
-        interest_limit=IrishInterestLimit(EVIDENCE, "ordinary_30_percent", 200_000_000),
+        interest_limit=IrishInterestLimit(
+            EVIDENCE,
+            "ordinary_30_percent",
+            200_000_000,
+            standalone_exemption_unavailable=True,
+        ),
     )
     result = calculate_tax(case(ap))
     (actual,) = result.actual
@@ -190,7 +196,10 @@ def test_de_minimis_boundary_and_later_restricted_interest_rejected():
     with pytest.raises(ValueError, match="de minimis"):
         calculate_tax(case(first))
     first = replace(
-        first, interest_limit=IrishInterestLimit(EVIDENCE, "ordinary_30_percent", 0)
+        first,
+        interest_limit=IrishInterestLimit(
+            EVIDENCE, "ordinary_30_percent", 0, standalone_exemption_unavailable=True
+        ),
     )
     result = calculate_tax(case(first))
     assert result.actual[0].interest.closing_minor == 300_000_001
@@ -303,7 +312,10 @@ def test_reject_ebitda_inconsistent_with_supported_bridge():
     ap = replace(
         period(2026, 200_000_000, 400_000_000),
         interest_limit=IrishInterestLimit(
-            EVIDENCE, "ordinary_30_percent", 1_400_000_000
+            EVIDENCE,
+            "ordinary_30_percent",
+            1_400_000_000,
+            standalone_exemption_unavailable=True,
         ),
     )
     with pytest.raises(ValueError, match="EBITDA must reconcile"):
@@ -349,3 +361,166 @@ def test_irish_withholding_cannot_enter_a_uk_case():
     )
     with pytest.raises(ValueError, match="UK yearly interest inputs"):
         calculate_tax(uk)
+
+
+def ordinary_plant(*, first_use, amount=80_000_000, opening=0, spent=None):
+    return IrishPlantAsset(
+        "plant",
+        "plant-invoice",
+        spent or date(2025, 6, 30),
+        first_use,
+        amount,
+        amount,
+        EVIDENCE,
+        True,
+        opening,
+    )
+
+
+def test_plant_expenditure_before_first_trade_use():
+    prior_plan = IrishTaxPaymentPlan(EVIDENCE, date(2025, 11, 20), date(2026, 9, 20))
+    plant = ordinary_plant(first_use=date(2026, 2, 1))
+    inputs = case(
+        period(2025, 6_000_000, 0, actual=prior_plan, unlevered=prior_plan),
+        period(2026, 18_000_000, 0, actual=PLAN, unlevered=PLAN),
+    )
+    result = calculate_tax(replace(inputs, plant_assets=(plant,)))
+    (pending,), (started,) = result.irish_plant_allowances
+    assert (
+        pending.opening_cost_minor,
+        pending.additions_minor,
+        pending.allowance_minor,
+        pending.closing_cost_minor,
+    ) == (
+        0,
+        80_000_000,
+        0,
+        80_000_000,
+    )
+    assert (
+        started.opening_cost_minor,
+        started.additions_minor,
+        started.allowance_minor,
+        started.closing_cost_minor,
+    ) == (
+        80_000_000,
+        0,
+        10_000_000,
+        80_000_000,
+    )
+    assert (pending.unallowed_minor, started.unallowed_minor) == (
+        80_000_000,
+        70_000_000,
+    )
+    assert [p.liability_minor for p in result.actual] == [750_000, 1_000_000]
+    assert result.vat_returns == result.withholding_returns == ()
+    assert sum(p.amount_minor for p in result.postings) == -1_750_000
+
+
+def test_fixed_ordinary_allowance_creates_and_uses_trade_loss():
+    plant = ordinary_plant(first_use=date(2025, 12, 31))
+    inputs = case(
+        period(2025, 6_000_000, 0),
+        period(2026, 18_000_000, 0, actual=PLAN, unlevered=PLAN),
+    )
+    result = calculate_tax(replace(inputs, plant_assets=(plant,)))
+    (first,), (second,) = result.irish_plant_allowances
+    assert first.allowance_minor == second.allowance_minor == 10_000_000
+    assert (second.opening_claimed_minor, second.closing_claimed_minor) == (
+        10_000_000,
+        20_000_000,
+    )
+    assert second.closing_cost_minor == 80_000_000
+    assert second.unallowed_minor == 60_000_000
+    for rows in (result.actual, result.unlevered):
+        assert rows[0].losses[0].created_minor == 4_000_000
+        assert rows[0].settlements == ()
+        assert rows[1].losses[0].used_minor == 4_000_000
+        assert rows[1].losses[0].closing_minor == 0
+        assert rows[1].taxable_minor == 4_000_000
+        assert rows[1].liability_minor == 500_000
+        assert [p.balance_minor for p in rows[1].settlements] == [450_000, 50_000]
+
+
+def test_ordinary_plant_allowance_add_back_preserves_part35d_capacity():
+    plant = ordinary_plant(
+        first_use=date(2026, 4, 1), amount=800_000_000, spent=date(2026, 3, 1)
+    )
+    terminal = replace(
+        period(2026, 1_000_000_000, 400_000_000, actual=PLAN, unlevered=PLAN),
+        interest_limit=IrishInterestLimit(
+            EVIDENCE,
+            "ordinary_30_percent",
+            1_000_000_000,
+            standalone_exemption_unavailable=True,
+        ),
+    )
+    result = calculate_tax(replace(case(terminal), plant_assets=(plant,)))
+    ((row,),) = result.irish_plant_allowances
+    assert row.allowance_minor == 100_000_000
+    assert row.unallowed_minor == 700_000_000
+    actual, unlevered = result.actual[0], result.unlevered[0]
+    assert actual.interest.deduction_minor == 300_000_000
+    assert actual.interest.closing_minor == 100_000_000
+    assert (actual.taxable_minor, actual.liability_minor) == (600_000_000, 75_000_000)
+    assert (unlevered.taxable_minor, unlevered.liability_minor) == (
+        900_000_000,
+        112_500_000,
+    )
+    assert [p.balance_minor for p in actual.settlements] == [67_500_000, 7_500_000]
+    allowance_reduced_ebitda = replace(
+        terminal.interest_limit, tax_ebitda_minor=900_000_000
+    )
+    with pytest.raises(ValueError, match="EBITDA must reconcile"):
+        calculate_tax(
+            replace(
+                result.case,
+                periods=(replace(terminal, interest_limit=allowance_reduced_ebitda),),
+            )
+        )
+
+
+def test_eighth_plant_claim_is_capped_then_ceases_without_reducing_cost():
+    plant = ordinary_plant(
+        amount=7, spent=date(2018, 6, 1), first_use=date(2018, 7, 1), opening=6
+    )
+    inputs = replace(
+        case(period(2025, 0, 0), period(2026, 0, 0)), plant_assets=(plant,)
+    )
+    (eighth,), (later,) = calculate_tax(inputs).irish_plant_allowances
+    assert (
+        eighth.opening_cost_minor,
+        eighth.additions_minor,
+        eighth.closing_cost_minor,
+    ) == (
+        7,
+        0,
+        7,
+    )
+    assert (eighth.allowance_minor, later.allowance_minor) == (1, 0)
+    assert eighth.unallowed_minor == later.unallowed_minor == 0
+
+
+def test_fail_closed_on_unsupported_irish_plant_and_part35d():
+    plant = ordinary_plant(first_use=date(2025, 7, 1))
+    inputs = case(period(2025, 0, 0))
+    with pytest.raises(ValueError, match="without disposals"):
+        replace(plant, ordinary_owned_trade_plant=False)
+    with pytest.raises(ValueError, match="supported expenditure"):
+        replace(plant, first_in_use_on=date(2025, 1, 1))
+    with pytest.raises(ValueError, match="qualifying original cost"):
+        replace(plant, qualifying_cost_minor=80_000_001)
+    with pytest.raises(ValueError, match="Opening Irish plant claims must match"):
+        calculate_tax(
+            replace(inputs, plant_assets=(replace(plant, opening_claimed_minor=1),))
+        )
+    with pytest.raises(ValueError, match="outside the profile"):
+        calculate_tax(
+            replace(
+                inputs, plant_assets=(replace(plant, first_in_use_on=date(2027, 1, 1)),)
+            )
+        )
+    with pytest.raises(ValueError, match="Duplicate Irish plant asset"):
+        calculate_tax(replace(inputs, plant_assets=(plant, plant)))
+    with pytest.raises(ValueError, match="standalone exemption is unavailable"):
+        IrishInterestLimit(EVIDENCE, "ordinary_30_percent", 1_000_000_000)

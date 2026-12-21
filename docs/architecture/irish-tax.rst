@@ -5,7 +5,7 @@ Pass an :class:`lconrg.IrishTaxCase` to :func:`lconrg.calculate_tax`. The
 ``ie-ct-2025-26-v1`` profile uses EUR cents and covers one or both full,
 consecutive calendar years 2025 and 2026. It returns actual and unlevered
 CT accruals, dated preliminary and balance payments, same-trade loss
-vintages, eligible interest and restricted interest. VAT and withholding
+vintages, ordinary plant allowances, eligible interest and restricted interest. VAT and withholding
 coverage is explicit in ``IrishTaxScope``. The Irish profile identifies all
 payments and adjustments with their source records and keeps UK rates,
 thresholds, dates and ancillary input types separate.
@@ -51,8 +51,12 @@ amounts. Supply explicit zero operating or finance amounts where applicable.
   evidenced single-rate tax EBITDA and confirmation that there are no
   applicable exemptions, interest-group or group-ratio elections, past
   spare capacity offsets, legacy debt, infrastructure exemptions or
-  non-trading interest. In this limited bridge, EBITDA equals nonnegative
-  operating trading profit before eligible interest and carried losses.
+  non-trading interest. Confirm that the statutory standalone exemption is
+  unavailable. The model can calculate one entity separately even when that
+  entity has an associate for Part 35D. In the supported bridge, add back
+  eligible net interest and ordinary plant allowances to the relevant
+  result before carried losses. EBITDA equals nonnegative pre-interest,
+  pre-allowance operating profit. See the `Revenue ILR manual section 6.1`_.
   Floor 30% of tax EBITDA to whole cents, deduct up to that capacity, and
   report the disallowed amount as closing restricted interest. The EUR 3m
   threshold does not increase the capacity. A later modeled period with
@@ -61,14 +65,49 @@ amounts. Supply explicit zero operating or finance amounts where applicable.
   assumption of future use. See `Finance Act 2021 s31`_, `Revenue Part 35D`_
   and `Revenue interest limitation`_.
 
-This version excludes capital allowances and balancing events, even if
-an asset may qualify under Irish law. Its pool rows are empty. It also
-excludes opening losses, short or non-calendar periods, changes of trade,
+This version excludes balancing events, opening losses, short or
+non-calendar periods, changes of trade,
 first-year payment exemptions, large companies, revised estimates, alternative
 preliminary payment bases, special or non-trading rates, cross-border and
 group relief, Pillar Two, surcharges, foreign currencies and additional
 credits or charges. It has no bank-holiday adjustment. The attestations
 and evidence references are inputs supplied by the case author.
+
+Ordinary plant and machinery
+----------------------------
+
+Provide one ``IrishPlantAsset`` for each eligible asset or cohort with
+unique asset and expenditure source IDs. The analyst confirms ownership,
+ordinary relief, wholly exclusive trade use and continuous use from the
+first use date through the case close. Give total expenditure, qualifying
+original cost, the date expenditure became payable, and first trade use.
+The qualifying amount is limited to evidenced original cost within
+total expenditure after excluding recoverable VAT and nonqualifying amounts.
+Record actual purchase cash separately. The profile
+covers expenditure incurred from 1 February 2003 and first use by the
+end of the 2026 rules window. Expenditure before first use can enter the
+cost register without giving a claim. Accrue a claim at each qualifying
+calendar-year close, starting in the first year the asset is in use at
+close. The full-year allowance is 12.5% of original qualifying cost,
+up to eight annual claims. See `TCA s284 consolidated`_, `TCA s316`_,
+`Finance Act 2003`_ and `Revenue capital allowances`_.
+
+The period-aligned ``irish_plant_allowances`` rows identify originating
+asset and evidence, opening cost, additions, closing original cost, claims
+to date and remaining unallowed cost. An opening asset needs evidence of
+ordinary prior claims matching uninterrupted full calendar years from first
+use. The workbook rounds cumulative exact allowances to cents, ties up,
+and takes differences between closes. Original cost stays fixed once added. Both financing
+bases deduct the same plant allowance as a trading expense before using or
+creating a same-trade loss. See `TCA s307`_ and `TCA s396 consolidated`_.
+
+The allowance profile excludes disposals or cessation, leasing, mixed
+use, vehicles, buildings, accelerated relief, grants, group transfers,
+capitalised interest or other cost attributable to deductible interest equivalents,
+partial-period rules and non-ordinary or interrupted opening claim
+histories. The asset confirmation and source evidence must exclude these
+cases. Model cash excludes plant expenditure unless supplied as an original
+cash posting. VAT remains an optional, separately scoped schedule.
 
 VAT and withholding
 -------------------
@@ -145,10 +184,31 @@ bank and statutory deadlines. The synthetic controls use these assumptions.
   EUR 175,000, split EUR 157,500 and EUR 17,500. Unlevered CT is EUR
   250,000 from a qualifying small-company preceding year.
 
+The standalone plant example runs with VAT and withholding excluded.
+Replay it with ``uv run --locked python samples/irish_tax.py``.
+
+* EUR 800,000 of qualifying cost incurred in June 2025 with first trade
+  use in February 2026 adds EUR 800,000 to the cost register in 2025.
+  The claim is zero in 2025 and EUR 100,000 in 2026. With pre-allowance
+  profits of EUR 60,000 and EUR 180,000, CT is EUR 7,500 and EUR 10,000.
+* If the asset is in use at both closes, the fixed EUR 100,000 claims
+  create a EUR 40,000 loss in 2025 and leave EUR 40,000 taxable in 2026
+  after full reuse. CT in 2026 is EUR 5,000, split EUR 4,500 and EUR 500.
+  Original cost is EUR 800,000 at both closes and EUR 600,000 remains
+  unallowed at the second close.
+* In a separate non-exempt 2026 case, EUR 10m before interest and capital
+  allowances, EUR 8m qualifying original cost and EUR 4m exceeding
+  borrowing costs give a EUR 1m allowance. Add back the allowance and
+  eligible interest to the EUR 5m result to obtain EUR 10m tax EBITDA.
+  Capacity is EUR 3m and the restriction is EUR 1m. Actual taxable
+  profit is EUR 6m and CT is EUR 750,000. The preceding year's CT is
+  zero; a following large-company year is outside the profile.
+
 These figures were independently derived for technical comparison. Irish
 specialist review remains pending. Issue #164 acceptance requires a
 specialist reconciliation of both loss/profit periods, the scope,
-the Part 35D classification and the separate accrual and cash treatments.
+the plant allowance eligibility and loss interaction, the Part 35D
+classification, and the separate accrual and cash treatments.
 Document tolerances, differences and reviewed revision with that decision.
 
 .. _Finance Act 1999 s71: https://www.irishstatutebook.ie/eli/1999/act/2/section/71/enacted/en/html
@@ -167,3 +227,11 @@ Document tolerances, differences and reviewed revision with that decision.
 .. _TCA s246: https://www.irishstatutebook.ie/eli/1997/act/39/section/246/enacted/en/html
 .. _TCA s239: https://www.irishstatutebook.ie/eli/1997/act/39/section/239/enacted/en/html
 .. _Revenue income tax rates: https://www.revenue.ie/en/personal-tax-credits-reliefs-and-exemptions/tax-relief-charts/index.aspx?year=2026
+
+.. _TCA s284 consolidated: https://www.charteredaccountants.ie/taxsourcetotal/1997/en/act/pub/0039/sec0284.html
+.. _TCA s316: https://www.charteredaccountants.ie/taxsourcetotal/1997/en/act/pub/0039/sec0316.html
+.. _Finance Act 2003: https://www.irishstatutebook.ie/eli/2003/act/3/enacted/en/pdf#page=54
+.. _Revenue capital allowances: https://www.revenue.ie/en/companies-and-charities/corporation-tax-for-companies/corporation-tax/capital-allowances-and-deductions.aspx
+.. _TCA s307: https://www.irishstatutebook.ie/eli/1997/act/39/section/307/enacted/en/html
+.. _TCA s396 consolidated: https://www.charteredaccountants.ie/taxsourcetotal/1997/en/act/pub/0039/sec0396.html
+.. _Revenue ILR manual section 6.1: https://www.revenue.ie/en/tax-professionals/tdm/income-tax-capital-gains-tax-corporation-tax/part-35d/35D-01-01-20240627112612.pdf#page=37

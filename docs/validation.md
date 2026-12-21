@@ -95,7 +95,8 @@ LCOE, the retained CO₂ transport and storage deduction, annual and dated
 CLI/Python parity, and replay after the CSVs are moved.
 
 The [M3 Irish tax reference](architecture/irish-tax.rst) checks separate
-actual and unlevered loss vintages, dated CT and withholding payments,
-two-month VAT and the terminal Part 35D restriction in EUR cents. It records
+actual and unlevered loss vintages, ordinary original-cost plant allowances,
+dated CT and withholding payments, two-month VAT and the terminal Part 35D
+restriction and allowance add-back in EUR cents. It records
 the independent technical arithmetic, scope exclusions and pending specialist
 acceptance for #164.

@@ -153,6 +153,8 @@ from .sensitivity import (
 from .shared_costs import SharedAnnualCosts
 from .tax import (
     IrishInterestLimit,
+    IrishPlantAllowanceRow,
+    IrishPlantAsset,
     IrishTaxCase,
     IrishTaxPaymentPlan,
     IrishTaxPeriod,
@@ -300,6 +302,8 @@ __all__ = [
     "FloatingDebtRate",
     "schedule_debt",
     "IrishInterestLimit",
+    "IrishPlantAllowanceRow",
+    "IrishPlantAsset",
     "IrishInterestWithholding",
     "IrishTaxCase",
     "IrishTaxPaymentPlan",

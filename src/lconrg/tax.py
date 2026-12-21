@@ -312,7 +312,7 @@ class IrishTaxScope:
 
     evidence: str
     ordinary_irish_trade: bool
-    no_opening_balances_or_capital_claims: bool
+    no_opening_loss_or_interest_balances: bool
     same_trade_carryforward_only: bool
     small_company_current_year_ros: bool
     vat_excluded: bool
@@ -325,7 +325,7 @@ class IrishTaxScope:
             value is not True
             for value in (
                 self.ordinary_irish_trade,
-                self.no_opening_balances_or_capital_claims,
+                self.no_opening_loss_or_interest_balances,
                 self.same_trade_carryforward_only,
                 self.small_company_current_year_ros,
             )
@@ -344,22 +344,101 @@ class IrishInterestLimit:
 
     The ordinary 30% route requires confirmed single-rate tax EBITDA and no
     exemptions, elections, interest income, opening capacity or other offsets.
+    An entity outside the legal standalone exemption can still be modeled on
+    its own for tax purposes.
     """
 
     evidence: str
     treatment: Literal["de_minimis", "ordinary_30_percent"]
     tax_ebitda_minor: int | None = None
+    standalone_exemption_unavailable: bool = False
 
     def __post_init__(self) -> None:
         """Validate the supplied Part 35D classification and amounts."""
         _require_id(self.evidence, "Irish Part 35D evidence")
-        if self.treatment == "de_minimis" and self.tax_ebitda_minor is None:
+        if (
+            self.treatment == "de_minimis"
+            and self.tax_ebitda_minor is None
+            and self.standalone_exemption_unavailable is False
+        ):
             return
         if self.treatment != "ordinary_30_percent" or self.tax_ebitda_minor is None:
             raise ValueError("Specify a supported Irish Part 35D treatment and inputs.")
+        if self.standalone_exemption_unavailable is not True:
+            raise ValueError(
+                "Confirm that the Irish standalone exemption is unavailable."
+            )
         object.__setattr__(
             self, "tax_ebitda_minor", _nonnegative(self.tax_ebitda_minor, "Tax EBITDA")
         )
+
+
+@dataclass(frozen=True, slots=True)
+class IrishPlantAsset:
+    """Owned ordinary plant with documented expenditure and trade use dates.
+
+    The confirmation covers ordinary relief, continuous wholly exclusive
+    trade use from first use, and ownership through the case close.
+    """
+
+    asset_id: str
+    source_id: str
+    expenditure_on: date
+    first_in_use_on: date
+    expenditure_minor: int
+    qualifying_cost_minor: int
+    evidence: str
+    ordinary_owned_trade_plant: bool
+    opening_claimed_minor: int = 0
+
+    def __post_init__(self) -> None:
+        """Check identity, dates, cost and scope evidence."""
+        _require_id(self.asset_id, "Irish plant asset ID")
+        _require_id(self.source_id, "Irish plant expenditure source ID")
+        _require_id(self.evidence, "Irish plant eligibility and use evidence")
+        _require_date(self.expenditure_on, "Irish plant expenditure date")
+        _require_date(self.first_in_use_on, "Irish plant first use date")
+        if not date(2003, 2, 1) <= self.expenditure_on <= self.first_in_use_on:
+            raise ValueError(
+                "Irish plant requires supported expenditure and first use dates."
+            )
+        if self.ordinary_owned_trade_plant is not True:
+            raise ValueError(
+                "Irish plant requires ordinary owned trade use without disposals, "
+                "cessation, leasing or accelerated relief."
+            )
+        for name in (
+            "expenditure_minor",
+            "qualifying_cost_minor",
+            "opening_claimed_minor",
+        ):
+            object.__setattr__(self, name, _nonnegative(getattr(self, name), name))
+        if not 0 < self.qualifying_cost_minor <= self.expenditure_minor:
+            raise ValueError(
+                "Irish qualifying original cost must be positive and within spend."
+            )
+        if self.opening_claimed_minor > self.qualifying_cost_minor:
+            raise ValueError(
+                "Opening Irish plant claims cannot exceed qualifying original cost."
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class IrishPlantAllowanceRow:
+    """One period's original-cost and cumulative-allowance movement in EUR cents."""
+
+    asset: IrishPlantAsset
+    opening_cost_minor: int
+    additions_minor: int
+    closing_cost_minor: int
+    opening_claimed_minor: int
+    allowance_minor: int
+    closing_claimed_minor: int
+
+    @property
+    def unallowed_minor(self) -> int:
+        """Return the original cost still unallowed at period close."""
+        return self.closing_cost_minor - self.closing_claimed_minor
 
 
 @dataclass(frozen=True, slots=True)
@@ -410,10 +489,12 @@ class IrishTaxCase:
     periods: tuple[IrishTaxPeriod, ...]
     vat: IrishVAT | None = None
     withholding: IrishWithholding | None = None
+    plant_assets: tuple[IrishPlantAsset, ...] = ()
 
     def __post_init__(self) -> None:
         """Freeze the accounting period sequence."""
         object.__setattr__(self, "periods", tuple(self.periods))
+        object.__setattr__(self, "plant_assets", tuple(self.plant_assets))
 
 
 @dataclass(frozen=True, slots=True)
@@ -480,6 +561,7 @@ class TaxSchedule:
     vat_returns: tuple[TaxReturnCash, ...] = ()
     withholding_returns: tuple[TaxReturnCash, ...] = ()
     adjustments: tuple[TaxCashAdjustment, ...] = ()
+    irish_plant_allowances: tuple[tuple[IrishPlantAllowanceRow, ...], ...] = ()
 
     @property
     def exclusions(self) -> tuple[str, ...]:

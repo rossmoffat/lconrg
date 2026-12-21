@@ -132,5 +132,5 @@ before #163 acceptance.
 
 The [Irish tax schedule](architecture/irish-tax.rst) is the candidate for
 [#164](https://github.com/rossmoffat/lconrg/issues/164). It covers the documented
-2025–26 Irish trade, payment and ancillary profiles. Independent Irish
+2025–26 Irish trade, ordinary plant allowances, payment and ancillary profiles. Independent Irish
 specialist review of the calculations remains a condition of acceptance.
