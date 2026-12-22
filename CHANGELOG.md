@@ -7,6 +7,27 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+## [2026.12.22.1] - 2026-12-22
+
+### Added
+
+- Calculate a cash waterfall for one operating project company in its
+  functional currency, including facility service, reserve draws and
+  replenishment, arrears and permitted distributions ([#282]).
+- Expose the native flat nominal and CPI-linked energy tariffs, reporting
+  price month and annualised fixed cost on calculated LCOE rows in dated
+  asset reviews. Signed cost components retain their flat nominal basis
+  ([#284]).
+
+The asset review remains pre-tax and unlevered. M3 acceptance and the UK
+capacity template remain tracked in [#167] and [#249]. See the
+[release notes](.github/releases/2026.12.22.1.md) for setup and replay.
+
+[#167]: https://github.com/rossmoffat/lconrg/issues/167
+[#249]: https://github.com/rossmoffat/lconrg/issues/249
+[#282]: https://github.com/rossmoffat/lconrg/pull/282
+[#284]: https://github.com/rossmoffat/lconrg/pull/284
+
 ## [2026.12.22] - 2026-12-22
 
 ### Added
