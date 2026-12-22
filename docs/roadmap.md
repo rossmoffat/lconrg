@@ -139,3 +139,8 @@ The [Irish tax schedule](architecture/irish-tax.rst) is the candidate for
 [#164](https://github.com/rossmoffat/lconrg/issues/164). It covers the documented
 2025–26 Irish trade, ordinary plant allowances, payment and ancillary profiles. Independent Irish
 specialist review of the calculations remains a condition of acceptance.
+
+[Cross-border debt service](architecture/cross-border.rst) for
+[#165](https://github.com/rossmoffat/lconrg/issues/165) applies supplied
+hedges and cash restrictions to a funded project before sizing. It keeps
+noncash debt translation separate from settlement and distributions.

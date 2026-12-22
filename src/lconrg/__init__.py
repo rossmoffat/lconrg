@@ -43,6 +43,12 @@ from .contracts import (
     PowerSettlement,
     settle_power_contracts,
 )
+from .cross_border import (
+    CrossBorderPeriod,
+    CrossBorderSettlement,
+    FxForward,
+    settle_cross_border,
+)
 from .curves import (
     DiscountCurve,
     DiscountedPayment,
@@ -313,6 +319,10 @@ __all__ = [
     "FixedDebtRate",
     "FloatingDebtRate",
     "schedule_debt",
+    "CrossBorderPeriod",
+    "CrossBorderSettlement",
+    "FxForward",
+    "settle_cross_border",
     "IrishInterestLimit",
     "IrishPlantAllowanceRow",
     "IrishPlantAsset",

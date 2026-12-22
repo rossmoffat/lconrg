@@ -214,3 +214,10 @@ NPV across the date permutations was £2.15e−13. The #259 half-year
 checks gave identical gross and net quotes of £26.01291804406069 on
 31 December 2028 and £26.22419765248149 when payment moved to
 31 January 2029. These technical controls use only synthetic inputs.
+
+The [M3 cross-border reference](architecture/cross-border.rst) reconciles
+a EUR project's USD principal, interest and swap, forward purchases,
+collateral, dividend limits, withholding and noncash translation. Run
+`uv run --locked python docs/examples/debt/cross_border.py` to compare
+the debt and settlement APIs with both independently derived paths to
+the cent. The assumed withholding rate has no jurisdictional significance.
