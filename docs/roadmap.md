@@ -208,3 +208,8 @@ explicit period-level marginals, latent dependence and persistence while
 preserving the supplied market path. The example exercises deterministic
 weather output, seed provenance and residual scope. #175 covers financed
 simulation execution and replay.
+
+[Seeded financed simulation](architecture/financed-simulation.rst) for #175
+runs Monte Carlo and Latin hypercube conditional draws through the frozen
+financing calculation. It retains weighted and unweighted paths, supports
+single-draw replay and separates calculation failures from economic defaults.

@@ -258,14 +258,22 @@ def _market_path(market: MarketPathSet, path_id: str) -> MarketPath:
     if len(matches) != 1 or not matches[0].observations:
         raise ValueError(f"Supply one nonempty market path with ID {path_id!r}.")
     path = matches[0]
+    _check_path_calendar(market, path)
+    return path
+
+
+def _check_path_calendar(market: MarketPathSet, path: MarketPath) -> None:
     calendar = market.calendar
     start = calendar._index(calendar.start)
-    if len(path.observations) != calendar._index(calendar.end) - start + 1 or any(
-        calendar._index(observation.on) != start + position
-        for position, observation in enumerate(path.observations)
+    if (
+        not path.observations
+        or len(path.observations) != calendar._index(calendar.end) - start + 1
+        or any(
+            calendar._index(observation.on) != start + position
+            for position, observation in enumerate(path.observations)
+        )
     ):
         raise ValueError("Observations must cover the market calendar in date order.")
-    return path
 
 
 def _binding(market: MarketPathSet, series_id: str, kind: str) -> str:
@@ -305,11 +313,19 @@ def _latent(seed: int, periods: int, model: AssetRiskModel) -> NDArray[np.float6
     if not size:
         return np.empty((periods, 0))
     rng = np.random.Generator(np.random.PCG64(seed))
+    return _correlate(rng.standard_normal((periods, size)), model)
+
+
+def _correlate(
+    innovations: NDArray[np.float64], model: AssetRiskModel
+) -> NDArray[np.float64]:
+    if not model.factors:
+        return innovations
     root = np.asarray(model._root, dtype=np.float64)
-    series = rng.standard_normal((periods, size)) @ root.T
+    series = innovations @ root.T
     persistence = model.persistence
     scale = sqrt((1 - persistence) * (1 + persistence))
-    for index in range(1, periods):
+    for index in range(1, len(series)):
         series[index] = persistence * series[index - 1] + scale * series[index]
     return series
 
@@ -385,11 +401,30 @@ def sample_asset_risk(
     Only corresponding residual factors can alter these quantities.
     Invalid inputs or failed responses raise without returning partial results.
     """
-    if not isinstance(market, MarketPathSet) or not isinstance(model, AssetRiskModel):
-        raise ValueError("Supply a validated MarketPathSet and an AssetRiskModel.")
+    _seed_check(seed)
+    weather = _conditioning(
+        market, model, demand_series, weather_series, weather_resource
+    )
+    path = _market_path(market, path_id)
+    return _conditional_draw(
+        market, path, model, seed, demand_series, weather, weather_resource
+    )
+
+
+def _seed_check(seed: int) -> None:
     if type(seed) is not int or not 0 <= seed < 2**128:
         raise ValueError("Risk seed must be an unsigned 128-bit integer.")
-    path = _market_path(market, path_id)
+
+
+def _conditioning(
+    market: MarketPathSet,
+    model: AssetRiskModel,
+    demand_series: str | None,
+    weather_series: Sequence[str],
+    weather_resource: Callable[[MarketObservation], float] | None,
+) -> tuple[str, ...]:
+    if not isinstance(market, MarketPathSet) or not isinstance(model, AssetRiskModel):
+        raise ValueError("Supply a validated MarketPathSet and an AssetRiskModel.")
     weather = _weather_binding(market, weather_series, weather_resource)
     if demand_series is not None:
         _binding(market, demand_series, "demand")
@@ -400,7 +435,26 @@ def sample_asset_risk(
     if any(not bindings.get(factor.kind, True) for factor in model.factors):
         raise ValueError("Each residual requires its matching conditional baseline.")
 
-    series = _latent(seed, len(path.observations), model)
+    return weather
+
+
+def _conditional_draw(
+    market: MarketPathSet,
+    path: MarketPath,
+    model: AssetRiskModel,
+    seed: int,
+    demand_series: str | None,
+    weather: tuple[str, ...],
+    weather_resource: Callable[[MarketObservation], float] | None,
+    *,
+    innovations: NDArray[np.float64] | None = None,
+    algorithm: str = _ALGORITHM,
+) -> ConditionalAssetRisk:
+    series = (
+        _latent(seed, len(path.observations), model)
+        if innovations is None
+        else _correlate(innovations, model)
+    )
     return ConditionalAssetRisk(
         path.path_id,
         path.weight,
@@ -410,7 +464,7 @@ def sample_asset_risk(
         tuple(sorted(market.source_hashes.items())),
         model,
         seed,
-        _ALGORITHM,
+        algorithm,
         np.__version__,
         model._roundoff,
         demand_series,

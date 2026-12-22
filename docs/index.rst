@@ -14,6 +14,7 @@ The LCONRG Project
    methodology
    architecture/market-paths
    architecture/asset-risk
+   architecture/financed-simulation
 
 
 LCONRG helps analysts **compare generation costs, value projects and check
