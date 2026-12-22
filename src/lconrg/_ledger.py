@@ -443,13 +443,19 @@ def _normalize_dated_costs(
     return deflator
 
 
+def _dated_year_fractions(
+    valuation_date: date, payment_ordinals: np.ndarray
+) -> np.ndarray:
+    return (payment_ordinals - valuation_date.toordinal()) / 365.25
+
+
 def _dated_discount_factors(
     rate: float,
     valuation_date: date,
     payment_ordinals: np.ndarray,
     deflator: np.ndarray | None = None,
 ) -> np.ndarray:
-    term = (payment_ordinals - valuation_date.toordinal()) / 365.25
+    term = _dated_year_fractions(valuation_date, payment_ordinals)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         discount = np.power(1 + rate, -term)
         if deflator is not None:

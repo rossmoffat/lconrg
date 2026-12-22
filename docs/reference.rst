@@ -188,11 +188,11 @@ Set ``shared_annual_costs.dcf_valuation_date`` and supply a
 ``financial.dated`` block with a CPI path. In this mode, integer schedule
 keys label the year in which the financial period ends. Plant costs and
 ``dcf.revenue`` settle on that exact period-end date. Use aggregate nominal
-GBP receipts and a nominal DCF hurdle. The DCF valuation date must fall in
-``dcf.base_year`` and can differ from the LCOE valuation date. The LCOE
-hurdle can be real or nominal. Dates supplied as schedule keys, cross-currency
-conversion, real DCF, named receipts, capacity quotes, refresh comparisons
-and financing schedules are outside this workflow.
+GBP receipts or :ref:`named source-basis receipts <analyst-gross-revenue>`.
+The DCF valuation date must fall in ``dcf.base_year`` and can differ from
+the LCOE valuation date. Each measure accepts a real or nominal hurdle.
+Dates supplied as schedule keys, cross-currency conversion, capacity quotes,
+refresh comparisons and financing schedules are outside this workflow.
 
 The shared cost schedule converts each real cost by the ratio of payment CPI
 to its source-month CPI. A year-only real base means December. Nominal costs
@@ -237,6 +237,43 @@ Save a portfolio run with ``--replay-manifest dated-replay.json`` and use
 ``lconrg replay dated-replay.json --json`` to reproduce it in the same
 runtime. The snapshot includes the synthetic actuals and forecast. Apply
 the usual new-file rules when exporting ledgers and audit CSVs.
+
+.. _dated-real-project-npv:
+
+Dated GBP project NPV at a real hurdle
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Keep ``dcf.cash_flow_basis`` as ``nominal``. For an explicit benchmark
+set ``dcf.discount_rate`` and ``dcf.discount_rate_basis`` together, for
+example ``0.07`` and ``real``. To inherit a basis-qualified plant or
+financial hurdle, omit both rate fields. Supply pinned CPI actuals and
+monthly forecast coverage where needed. The forecast takes effective annual
+rates and applies their monthly equivalents from the last actual observation.
+
+For payment date `t` and DCF valuation date `v`, let `d` be signed
+elapsed days from `v` to `t`. Multiply `(1 + real hurdle)^(-d/365.25)`
+by CPI in the valuation month divided by CPI in the payment month. The
+result is ``nominal_discount_factor``, the weight on payment-date nominal
+cash. Both factors are one on the valuation date. Their product with
+``net_cash`` is ``valuation_month_pv``.
+
+To report that PV in ``financial.dated.reporting_price_date`` prices,
+multiply by reporting-month CPI divided by valuation-month CPI. This is
+``reporting_rebase_factor``. The ledger's ``discount_factor`` includes
+this rebase, so multiplying it by ``net_cash`` yields
+``discounted_net_cash`` in reporting prices. NPV is their sum.
+Use ``portfolio --measure project-npv --json`` for the payment ledger,
+cost source-month conversions and receipt audit, or ``portfolio --dcf-csv``
+and ``--inflation-audit-csv`` for separate CSVs. Use either workflow's
+``--replay-manifest`` to pin original inputs for offline replay. CPI
+snapshots remain the caller’s responsibility as of the valuation analysis.
+
+The real rate applies to the existing fiscal payment dates. Earlier
+payments use negative year fractions. Named market profit continues to
+exclude the fuel and emissions costs it covers, including when the margin
+is negative. The separate source bases of real receipts and costs govern
+their one conversion to nominal cash. A nominal hurdle retains its
+existing dated calculation and valuation-date reporting convention.
 
 
 .. _annual-metric-status:

@@ -91,9 +91,7 @@ def write_inflation_audit(
         for row in rows:
             values = asdict(row)
             values["cost_lines"] = "; ".join(row.cost_lines)
-            vintage = row.actuals_vintage
-            if vintage and vintage.lstrip().startswith(("=", "+", "-", "@")):
-                values["actuals_vintage"] = "'" + vintage
+            values["actuals_vintage"] = _csv_text(row.actuals_vintage)
             if explain_market and result is not None:
                 bases = {
                     field: asdict(result.market_price_bases[field])
@@ -158,6 +156,10 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
             }
             if member.dcf.valuation_date is not None:
                 summaries[name]["dcf"]["valuation_date"] = member.dcf.valuation_date
+            if member.dcf.reporting_price_date is not None:
+                summaries[name]["dcf"]["reporting_price_date"] = (
+                    member.dcf.reporting_price_date
+                )
             if project.cash_flow_basis is not None:
                 summaries[name]["dcf"].update(
                     cash_flow_basis=project.cash_flow_basis,
@@ -167,10 +169,19 @@ def portfolio_json(results: dict[str, PortfolioResult]) -> str:
     return json.dumps(summaries, allow_nan=False)
 
 
+def _csv_text(value: str | None) -> str | None:
+    if value and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 def write_dcf_cashflows(output: IO[str], results: dict[str, PortfolioResult]) -> None:
-    ledgers = {
-        name: member.dcf.annual_cashflows.assign(currency=member.dcf.currency)
-        for name, member in results.items()
-        if member.dcf is not None
-    }
+    ledgers = {}
+    for name, member in results.items():
+        if member.dcf is not None:
+            ledger = member.dcf.annual_cashflows.assign(currency=member.dcf.currency)
+            if member.dcf.reporting_price_date is not None:
+                for column in ("cpi_actuals_vintage", "discount_rate_source"):
+                    ledger[column] = ledger[column].map(_csv_text)
+            ledgers[name] = ledger
     pd.concat(ledgers, names=["case"]).to_csv(output)

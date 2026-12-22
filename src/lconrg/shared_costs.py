@@ -59,7 +59,9 @@ class SharedAnnualCosts:
         path. Costs and receipts are paid at the case's financial
         period end, using ending-year labels. Real costs convert to nominal
         GBP and nominal costs and receipts pass through. Supply a nominal
-        DCF hurdle and omit the real DCF price year and shared FX settings.
+        or real hurdle and omit the real DCF price year and shared FX
+        settings. A real hurdle uses pinned CPI actuals and any required
+        forecast to express NPV in the financial reporting price month.
 
     See Also
     --------
@@ -238,13 +240,14 @@ def _resolve_dated_shared_costs(
     timeline = pricing.timeline
     if timeline is None:
         raise ValueError("dcf_valuation_date requires financial.dated.")
-    project._validate_basis()
+    project._validate_basis(dated_shared=True)
     if (
         project.cash_flow_basis != "nominal"
         or inputs.dcf_real_price_base_year is not None
     ):
         raise ValueError(
-            "Dated shared DCF requires nominal GBP receipts and a nominal hurdle."
+            "Dated shared DCF requires nominal GBP cash flows, a declared hurdle "
+            "basis and no annual DCF price year."
         )
     rates = _dated_values(inputs.dcf_currency_per_gbp, "dcf_currency_per_gbp")
     if project.currency != "GBP" or rates or inputs.fx_source is not None:
@@ -254,6 +257,8 @@ def _resolve_dated_shared_costs(
             "Dated shared costs require a CPI path. Supply dated.inflation_actuals "
             "and dated.inflation_forecast to cover the price and payment months."
         )
+    if project.discount_rate_basis == "real" and timeline.actuals is None:
+        raise ValueError("A dated real DCF requires pinned CPI actuals.")
     _validate_shared_schedules(case, project, inputs)
     valuation = exact_date(inputs.dcf_valuation_date, "dcf_valuation_date")
     if valuation.year != project.base_year:

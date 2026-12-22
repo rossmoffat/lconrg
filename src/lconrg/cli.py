@@ -656,12 +656,14 @@ def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -
         project_input = member.entry.dcf_project
         rate_source = member.dcf_discount_rate_source
         if project_input is not None and rate_source is not None:
+            reporting_date = member.dcf.reporting_price_date if member.dcf else None
+            reporting = f" NPV is in {reporting_date} prices." if reporting_date else ""
             console.print(
                 Text(
                     f"{name} DCF uses {project_input.cash_flow_basis} cash flows "
                     f"and a {float(project_input.discount_rate)} "
                     f"{project_input.discount_rate_basis} discount rate "
-                    f"({rate_source})."
+                    f"({rate_source}).{reporting}"
                 )
             )
     console.print("Individual results. Check price bases and hurdles before comparing.")
@@ -922,6 +924,8 @@ def _show_measure(result: ProjectMeasure, as_json: bool) -> None:
     )
     date = result.base.valuation_date if result.base is not None else None
     valuation = f"date {date}" if date is not None else f"year {result.valuation_year}"
+    if result.base is not None and result.base.reporting_price_date is not None:
+        npv += f" in {result.base.reporting_price_date} prices"
     click.echo(f"{result.case} project NPV: {npv} (valuation {valuation})")
     if result.quote is not None:
         quote = result.quote

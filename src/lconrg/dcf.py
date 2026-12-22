@@ -1,13 +1,29 @@
 """Calculate annual, single-currency pre-tax project cash flows."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from datetime import date
 from math import fsum, isfinite
 
 import numpy as np
 import pandas as pd
 
-from ._ledger import _dated_discount_factors, _dated_values, _discount_factors, _profile
-from .dated import Timeline, financial_period
+from ._ledger import (
+    _dated_discount_factors,
+    _dated_values,
+    _dated_year_fractions,
+    _discount_factors,
+    _profile,
+)
+from .dated import (
+    Timeline,
+    _cpi_source,
+    date_month,
+    financial_period,
+    inflation_levels,
+    month,
+    month_text,
+)
 from .fx import _finite, _require_currency
 from .scenario import (
     _MAX_LEDGER_YEARS,
@@ -34,9 +50,10 @@ class DCFProject:
         Currency of every input and output. Use major units, for example
         1_000_000 for GBP 1 million, not 1_000.
     base_year : int
-        Discount valuation year. Its discount factor is one; earlier years
-        compound forward. Set the purchasing-power year of real prices
-        separately. The two years can coincide.
+        Discount valuation year. In the annual calculation its discount
+        factor is one and earlier years compound forward. For dated shared
+        costs it contains the exact valuation date. Set the purchasing-power
+        period of real prices separately.
     discount_rate : float
         Annual rate as a fraction, for example 0.08 for 8%, greater than -1.
     revenue : mapping or pandas.Series, optional
@@ -60,7 +77,8 @@ class DCFProject:
         basis, also supply a matching ``discount_rate_basis``.
     discount_rate_basis : {"real", "nominal"} or None, optional
         Basis of the supplied rate, default None. If both basis fields are
-        omitted, no real/nominal consistency check is made.
+        omitted, no real/nominal consistency check is made. A dated shared
+        GBP project can apply a real rate to nominal cash using monthly CPI.
 
     Notes
     -----
@@ -98,7 +116,7 @@ class DCFProject:
     cash_flow_basis: str | None = None
     discount_rate_basis: str | None = None
 
-    def _validate_basis(self) -> None:
+    def _validate_basis(self, *, dated_shared: bool = False) -> None:
         if self.cash_flow_basis is None and self.discount_rate_basis is None:
             return
         for field_name, basis in (
@@ -107,7 +125,9 @@ class DCFProject:
         ):
             if not isinstance(basis, str) or basis not in ("real", "nominal"):
                 raise ValueError(f"{field_name} must be 'real' or 'nominal'.")
-        if self.cash_flow_basis != self.discount_rate_basis:
+        if self.cash_flow_basis != self.discount_rate_basis and not (
+            dated_shared and self.cash_flow_basis == "nominal"
+        ):
             raise ValueError(
                 f"DCF cash-flow basis {self.cash_flow_basis!r} does not match "
                 f"discount-rate basis {self.discount_rate_basis!r}."
@@ -138,10 +158,14 @@ class DCFResult:
         ISO discount valuation date for a dated shared GBP project.
         Its ledger also includes an ISO ``payment_date`` per fiscal period.
         For annual calculations this is None.
+    reporting_price_date : str or None, optional
+        Reporting price month (YYYY-MM) for a dated real-hurdle result.
+        The ledger retains nominal cash and the PV in valuation-month
+        prices alongside the reported PV.
     npv : float
-        Sum of discounted net cash in project currency at the discount
-        base year, equal to the final cumulative discounted cash. A
-        positive value indicates a surplus at the supplied hurdle.
+        Sum of discounted net cash in project currency, equal to the final
+        cumulative discounted cash. Dated real-hurdle NPV is expressed in
+        the reporting price month. A positive value indicates a surplus.
 
     Notes
     -----
@@ -154,6 +178,7 @@ class DCFResult:
     annual_cashflows: pd.DataFrame
     npv: float
     valuation_date: str | None = None
+    reporting_price_date: str | None = None
 
 
 def calculate_dcf(project: DCFProject) -> DCFResult:
@@ -233,8 +258,9 @@ def _calculate_dcf(
     shared_ledger: pd.DataFrame | None = None,
     *,
     timeline: Timeline | None = None,
+    hurdle_source: str | None = None,
 ) -> DCFResult:
-    project._validate_basis()
+    project._validate_basis(dated_shared=timeline is not None)
     _require_currency(project.currency)
     base_year = calendar_year(project.base_year)
     rate = _finite(project.discount_rate, "Discount rate")
@@ -259,6 +285,7 @@ def _calculate_dcf(
         },
         index=years,
     )
+    real_audit = None
     if timeline is None:
         ledger["discount_factor"] = _discount_factors(rate, base_year, years)
     else:
@@ -267,6 +294,42 @@ def _calculate_dcf(
         ledger["discount_factor"] = _dated_discount_factors(
             rate, timeline.valuation, ordinals
         )
+        if project.discount_rate_basis == "real":
+            real_audit = _dated_real_audit(
+                dates,
+                ordinals,
+                ledger["discount_factor"].to_numpy(),
+                timeline,
+                rate,
+                hurdle_source,
+            )
+            real_audit.index = years
+            ledger["discount_factor"] = (
+                real_audit["nominal_discount_factor"]
+                * real_audit["reporting_rebase_factor"]
+            )
+    npv = _discount_dcf_cash(ledger, list(schedules), real_audit)
+    if shared_ledger is not None:
+        ledger["generation_mwh"] = shared_ledger.generation_mwh.reindex(
+            years, fill_value=0.0
+        )
+    valuation_date = None
+    reporting_price_date = None
+    if timeline is not None:
+        ledger["payment_date"] = [payment.isoformat() for payment in dates]
+        valuation_date = timeline.valuation.isoformat()
+        if real_audit is not None:
+            ledger = ledger.join(real_audit)
+            reporting_price_date = month_text(timeline.reporting_month)
+    return DCFResult(
+        project.currency, ledger, npv, valuation_date, reporting_price_date
+    )
+
+
+def _discount_dcf_cash(
+    ledger: pd.DataFrame, schedule_names: list[str], real_audit: pd.DataFrame | None
+) -> float:
+    """Calculate signed cash and its present value in the ledger."""
     range_error = "The inputs produce cash flows outside the supported numeric range."
     try:
         with np.errstate(over="ignore", invalid="ignore", under="ignore"):
@@ -274,7 +337,7 @@ def _calculate_dcf(
             ledger["lifecycle_costs"] = (
                 ledger["major_maintenance"] + ledger["decommissioning"]
             )
-            cash = ledger[list(schedules)].copy()
+            cash = ledger[schedule_names].copy()
             outlays = [
                 name for name in _DCF_COSTS if name in cash and name != "residual_value"
             ]
@@ -285,25 +348,86 @@ def _calculate_dcf(
             ledger["discounted_net_cash"] = (
                 ledger["net_cash"] * ledger["discount_factor"]
             )
+            if real_audit is not None:
+                ledger["valuation_month_pv"] = (
+                    ledger["net_cash"] * real_audit["nominal_discount_factor"]
+                )
         zeroed = ledger["net_cash"].ne(0) & ledger["discounted_net_cash"].eq(0)
+        if real_audit is not None:
+            zeroed |= ledger["net_cash"].ne(0) & ledger["valuation_month_pv"].eq(0)
         if zeroed.any() or not np.isfinite(ledger.to_numpy()).all():
             raise ValueError(range_error)
         discounted = ledger["discounted_net_cash"].to_list()
         # Accurate prefixes keep small receipts visible when large flows cancel.
-        cumulative = [fsum(discounted[:end]) for end in range(1, len(years) + 1)]
+        cumulative = [fsum(discounted[:end]) for end in range(1, len(ledger) + 1)]
     except OverflowError as exc:
         raise ValueError(range_error) from exc
 
     ledger["cumulative_discounted_cash"] = cumulative
-    if shared_ledger is not None:
-        ledger["generation_mwh"] = shared_ledger.generation_mwh.reindex(
-            years, fill_value=0.0
-        )
-    valuation_date = None
-    if timeline is not None:
-        ledger["payment_date"] = [payment.isoformat() for payment in dates]
-        valuation_date = timeline.valuation.isoformat()
-    return DCFResult(project.currency, ledger, cumulative[-1], valuation_date)
+    return cumulative[-1]
+
+
+def _dated_real_audit(
+    dates: list[date],
+    ordinals: np.ndarray,
+    real_discount: np.ndarray,
+    timeline: Timeline,
+    rate: float,
+    hurdle_source: str | None,
+) -> pd.DataFrame:
+    payment_months = [date_month(payment) for payment in dates]
+    valuation_month = date_month(timeline.valuation)
+    reporting_month = timeline.reporting_month
+    levels = inflation_levels(
+        {valuation_month, reporting_month, *payment_months},
+        actuals=timeline.actuals,
+        forecast=timeline.forecast,
+    )
+    actuals = timeline.actuals if isinstance(timeline.actuals, Mapping) else {}
+    cutoff = max((month(key) for key in actuals.get("months", {})), default=None)
+    anchor = min(levels)
+    payment_cpi = np.array([levels[key] for key in payment_months])
+    valuation_cpi = levels[valuation_month]
+    reporting_cpi = levels[reporting_month]
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        cpi_discount = valuation_cpi / payment_cpi
+        nominal_discount = real_discount * cpi_discount
+        reporting_rebase = np.float64(reporting_cpi) / valuation_cpi
+        reporting_discount = nominal_discount * reporting_rebase
+    for factor in (
+        cpi_discount,
+        nominal_discount,
+        reporting_rebase,
+        reporting_discount,
+    ):
+        if not (np.isfinite(factor) & (factor > 0)).all():
+            raise ValueError(
+                "The dated CPI discount factors must be positive and finite."
+            )
+    return pd.DataFrame(
+        {
+            "year_fraction": _dated_year_fractions(timeline.valuation, ordinals),
+            "discount_rate": rate,
+            "discount_rate_basis": "real",
+            "discount_rate_source": hurdle_source,
+            "valuation_month": month_text(valuation_month),
+            "valuation_cpi": valuation_cpi,
+            "valuation_cpi_source": _cpi_source(valuation_month, cutoff, anchor),
+            "payment_month": [month_text(key) for key in payment_months],
+            "payment_cpi": payment_cpi,
+            "payment_cpi_source": [
+                _cpi_source(key, cutoff, anchor) for key in payment_months
+            ],
+            "reporting_price_date": month_text(reporting_month),
+            "reporting_cpi": reporting_cpi,
+            "reporting_cpi_source": _cpi_source(reporting_month, cutoff, anchor),
+            "cpi_actuals_vintage": actuals.get("vintage"),
+            "real_discount_factor": real_discount,
+            "cpi_discount_factor": cpi_discount,
+            "nominal_discount_factor": nominal_discount,
+            "reporting_rebase_factor": reporting_rebase,
+        }
+    )
 
 
 @dataclass(frozen=True, slots=True)

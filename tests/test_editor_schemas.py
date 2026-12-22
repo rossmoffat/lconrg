@@ -108,6 +108,36 @@ def test_dated_case_and_plant_hurdle(validators, tmp_path):
     assert not validators["case"].is_valid(data)
 
 
+def test_dated_shared_real_hurdle_requires_the_dated_member_schema(
+    validators, tmp_path
+):
+    manifest = read_json(DATED)
+    member = manifest["cases"]["ccgt"]
+    member["dcf"].update(discount_rate=0.07, discount_rate_basis="real")
+    validators["portfolio"].validate(manifest)
+    assert (
+        load_portfolio(save_json(tmp_path / "real.json", manifest))[
+            "ccgt"
+        ].dcf_project.discount_rate_basis
+        == "real"
+    )
+    finance = {
+        "format": "lconrg.finance",
+        "schema_version": 1,
+        "financial": {
+            key: value
+            for key, value in manifest["financial"].items()
+            if key not in {"discount_rate", "discount_rate_basis", "price_base_year"}
+        },
+        "dcf": {key: value for key, value in member["dcf"].items() if key != "revenue"},
+        "shared_annual_costs": member["shared_annual_costs"],
+    }
+    validators["finance"].validate(finance)
+    member["shared_annual_costs"]["dcf_valuation_date"] = None
+    assert not validators["portfolio"].is_valid(manifest)
+    assert not validators["finance"].is_valid(finance)
+
+
 @pytest.mark.parametrize(
     "path",
     sorted(
