@@ -226,6 +226,14 @@ def _model_hash(model: AssetRiskModel) -> str:
     )
 
 
+def _financing_hash(terms: FrozenFinancing) -> str:
+    return sha256(terms.to_json().encode()).hexdigest()
+
+
+def _risk_algorithm(method: SamplingMethod) -> str:
+    return _MC_ALGORITHM if method == "monte-carlo" else f"{_ALGORITHM}.latin-hypercube"
+
+
 def _plan(
     inputs: SimulationInputs,
     seed: int,
@@ -264,7 +272,7 @@ def _plan(
         "draws_per_path": count,
         "scenario_id": inputs.scenario_id,
         "risk_model": _model_hash(inputs.model),
-        "financing": sha256(inputs.terms.to_json().encode()).hexdigest(),
+        "financing": _financing_hash(inputs.terms),
         "demand_series": inputs.demand_series,
         "weather_series": tuple(inputs.weather_series),
         "market": {
@@ -338,11 +346,9 @@ def _draw(
     stage: Literal["asset-risk", "project-cash", "financing"] = "asset-risk"
     try:
         innovations = None
-        algorithm = _MC_ALGORITHM
         if strata is not None:
             shape = len(path.observations), len(inputs.model.factors)
             innovations = _lhs_innovations(strata, seed, count, shape)
-            algorithm = f"{_ALGORITHM}.latin-hypercube"
         risk = _conditional_draw(
             inputs.market,
             path,
@@ -352,7 +358,9 @@ def _draw(
             tuple(inputs.weather_series),
             inputs.weather_resource,
             innovations=innovations,
-            algorithm=algorithm,
+            algorithm=_risk_algorithm(
+                "monte-carlo" if strata is None else "latin-hypercube"
+            ),
         )
         stage = "project-cash"
         cash = inputs.build_cash(path, risk)

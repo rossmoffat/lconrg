@@ -15,6 +15,7 @@ The LCONRG Project
    architecture/market-paths
    architecture/asset-risk
    architecture/financed-simulation
+   architecture/conditional-risk-report
 
 
 LCONRG helps analysts **compare generation costs, value projects and check

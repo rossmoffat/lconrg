@@ -419,3 +419,42 @@ On the same legacy inputs, the candidate's isolated wheel captures matched
 the published v2026.12.22.1 wheel and pre-change master wheel byte for
 byte. These controls verify the simulation mechanics on one runtime.
 Calibration and cross-platform replay remain unverified.
+
+## Conditional risk and uncertainty
+
+The [#176 reporting example](architecture/conditional-risk-report.rst)
+uses market weights 0.70 and 0.30 with a failure and an unweighted stress.
+Exact checks reconcile 0.90 calculated mass, 0.10 failed mass, unconditional
+default bounds [0.10, 0.20] and calculated-only default probability 1/9.
+The worst 20% of measured lender loss is 380/9 pence, splitting the 20p
+observation at the tail boundary. The installed example compares the full
+report across worker counts on the same build.
+
+The independent check uses a separate two-close facility with 50p due each
+close and economic default after two missed closes. Weighted terminal losses
+of 0p, 10p, 0p, 20p and 65p carry masses 0.30, 0.30, 0.10, 0.10 and
+0.10. A failed draw accounts for the remaining 0.10. This gives calculated
+mean loss 115/9 pence. At the 4/9 percentile the loss is 0p and strict
+exceedance is 5/9. For expected shortfall use 0.10 at 65p and 0.08 at 20p,
+giving 45p over a tail with mass 0.18. The first breach masses are 0.20
+and 0.40 at the two closes, and final cumulative bounds are [0.60, 0.70].
+Observed default mass is 0.10. The independent pairwise variance calculation
+gives loss variance of 9,800/81 pence squared between paths and 7,100/27
+within paths.
+
+On the corrected wheel in CPython 3.12.14, the independent reference
+passed 188,973 exact comparisons and 1,150 correlation checks. Maximum
+correlation error was 2.22e-16 at an absolute tolerance of 1e-12. The
+review generated 680 weighting and threshold reports, nine recovery
+reports and 64 exact single-draw replays. It rejected 59 invalid inputs
+and four reproduced manifest mismatches involving method, seed, financing
+or draw identity. The randomized cash controls used seeds 812300–812459.
+The reporting controls use synthetic data. Calibration and cross-platform
+bitwise replay remain unverified.
+
+The hash-checked published v2026.12.19 wheel reproduced all six pinned
+captures. All six legacy captures from the candidate match the published
+v2026.12.22.1 wheel and pre-change master build byte for byte on the same
+inputs. The installed `lconrg run --json` executable produces identical
+central GB CCGT JSON across those three builds. The conditional risk
+example also passed using the candidate wheel from a separate directory.
