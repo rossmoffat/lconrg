@@ -91,6 +91,12 @@ from .debt import (
     FloatingDebtRate,
     schedule_debt,
 )
+from .debt_sizing import (
+    DebtSizingAdjustment,
+    DebtSizingPeriod,
+    DebtSizingResult,
+    size_debt,
+)
 from .finance import (
     FinanceCashFlows,
     FinanceFacility,
@@ -347,6 +353,10 @@ __all__ = [
     "FixedDebtRate",
     "FloatingDebtRate",
     "schedule_debt",
+    "DebtSizingAdjustment",
+    "DebtSizingPeriod",
+    "DebtSizingResult",
+    "size_debt",
     "CoverageAuditRow",
     "CoveragePeriod",
     "CoverageRatio",

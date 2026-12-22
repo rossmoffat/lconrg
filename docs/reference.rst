@@ -1040,3 +1040,20 @@ calculation conventions and independent annual and dated controls.
 .. autoclass:: lconrg.CoverageRatio
 .. autoclass:: lconrg.CoverageAuditRow
 .. autoclass:: lconrg.FinancingReturns
+
+Annual debt sizing
+------------------
+
+See :doc:`architecture/debt-sizing` for the annual facility assumptions,
+cash feedback, and synthetic gearing control.
+
+.. autoclass:: lconrg.DebtSizingAdjustment
+   :members:
+
+.. autoclass:: lconrg.DebtSizingPeriod
+   :members:
+
+.. autoclass:: lconrg.DebtSizingResult
+   :members:
+
+.. autofunction:: lconrg.size_debt
