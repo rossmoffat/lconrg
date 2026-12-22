@@ -1057,3 +1057,20 @@ cash feedback, and synthetic gearing control.
    :members:
 
 .. autofunction:: lconrg.size_debt
+
+Covenants and economic debt workout
+-----------------------------------
+
+See :doc:`architecture/debt-workout` for coverage, priorities, default
+timing, post-default recoveries and the worked reconciliation.
+
+.. autofunction:: lconrg.calculate_debt_workout
+.. autoclass:: lconrg.WorkoutPolicy
+.. autoclass:: lconrg.WorkoutPeriod
+.. autoclass:: lconrg.WorkoutFacility
+.. autoclass:: lconrg.WorkoutService
+.. autoclass:: lconrg.WorkoutWriteDown
+.. autoclass:: lconrg.WorkoutPeriodResult
+   :members:
+.. autoclass:: lconrg.WorkoutFacilityResult
+   :members:
