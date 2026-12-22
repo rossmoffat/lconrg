@@ -1,7 +1,8 @@
 """Resolve named annual project receipts on the declared DCF basis."""
 
-from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field, replace
+from datetime import date
 from fractions import Fraction
 from math import fsum, isclose
 from typing import cast
@@ -9,7 +10,7 @@ from typing import cast
 import pandas as pd
 
 from ._ledger import _first_operating_fraction
-from .dated import Timeline
+from .dated import Timeline, exact_date, financial_period
 from .dcf import DCFProject
 from .fx import _finite
 from .revenue_inputs import _MARKET_PROFIT, RevenueSchedule, _normalize_receipt
@@ -33,6 +34,8 @@ class _ReceiptStream:
     indexed_price: float | None = None
     price_source: dict | None = None
     market_profit: dict | None = None
+    uses_plant_capacity: bool = False
+    settlement_dates: dict[int, date] = field(default_factory=dict)
 
 
 def _object(value: object, label: str, allowed: set[str] | None = None) -> Mapping:
@@ -153,6 +156,7 @@ def _capacity(
             "price_per_kw_year",
             "indexation",
             "indexed_price_per_kw_year",
+            "settlement_dates",
         },
     )
     if "billed_kw" in stream:
@@ -439,8 +443,9 @@ def _streams(
         ):
             raise ValueError(f"Invalid receipt stream identifier: {key!r}.")
         try:
-            if schedule := supplied.get(key):
-                priced = _source_stream(
+            schedule = supplied.get(key)
+            priced = (
+                _source_stream(
                     schedule,
                     _object(raw_stream, "receipt stream"),
                     generation,
@@ -448,6 +453,11 @@ def _streams(
                     operating_years,
                     timeline,
                 )
+                if schedule is not None
+                else _stream(raw_stream, generation, plant_mw)
+            )
+            priced = _capacity_settlement_terms(raw_stream, priced, timeline)
+            if schedule is not None:
                 cash, audit = _normalize_receipt(
                     schedule,
                     priced.cash,
@@ -455,15 +465,52 @@ def _streams(
                     block.get("price_base_year"),
                     inflation_rate,
                     timeline,
+                    settlement_dates=priced.settlement_dates,
                 )
-                streams[key] = replace(priced, cash=cash, price_source=audit)
-            else:
-                streams[key] = _stream(raw_stream, generation, plant_mw)
+                priced = replace(priced, cash=cash, price_source=audit)
+            streams[key] = priced
         except ValueError as exc:
             raise ValueError(f"Stream {key!r}: {exc}") from exc
     if sum(stream.kind == "energy" for stream in streams.values()) > 1:
         raise ValueError("Supply one energy stream to allocate net generation once.")
     return streams
+
+
+def _capacity_settlement_terms(
+    raw: Mapping, stream: _ReceiptStream, timeline: Timeline | None
+) -> _ReceiptStream:
+    if raw.get("contracted_mw") == "plant":
+        stream = replace(stream, uses_plant_capacity=True)
+    if "settlement_dates" in raw:
+        stream = replace(
+            stream,
+            settlement_dates=_settlement_dates(
+                raw["settlement_dates"], stream, timeline
+            ),
+        )
+    return stream
+
+
+def _settlement_dates(
+    raw: object, stream: _ReceiptStream, timeline: Timeline | None
+) -> dict[int, date]:
+    if timeline is None:
+        raise ValueError("Capacity settlement_dates requires dated project DCF.")
+    label = "settlement_dates"
+    if not isinstance(raw, Mapping) or not raw:
+        raise ValueError("Capacity settlement_dates must map service years to dates.")
+    dates = {}
+    valid_years = (
+        stream.billed_kw.keys() | stream.cash.keys() | stream.missing_price_years
+    )
+    for key, payment in raw.items():
+        year = _year(key, label)
+        if year in dates:
+            raise ValueError(f"Capacity settlement_dates repeats service year {year}.")
+        if year not in valid_years:
+            raise ValueError(f"No capacity forecast or billed quantity for {year}.")
+        dates[year] = exact_date(payment, f"Capacity settlement date for {year}")
+    return dates
 
 
 def _bind_revenue_schedules(
@@ -558,26 +605,52 @@ class _MissingReceiptForecast(ValueError):
     """A forecast price is required for one or more valued payment years."""
 
 
+def _receipt_cash(
+    streams: Mapping[str, _ReceiptStream],
+    target: str | None = None,
+    window: frozenset[int] = frozenset(),
+) -> Iterator[tuple[int, date | None, float]]:
+    for key, stream in streams.items():
+        excluded = window if key == target else frozenset()
+        if missing := stream.missing_price_years - excluded:
+            raise _MissingReceiptForecast(
+                f"Forecast prices are missing for retained stream {key!r}. "
+                f"price_per_kw_year missing years: {sorted(missing)}."
+            )
+        for year, amount in stream.cash.items():
+            if year not in excluded:
+                yield year, stream.settlement_dates.get(year), amount
+
+
 def _total_receipts(
     streams: Mapping[str, _ReceiptStream],
     target: str | None = None,
     window: frozenset[int] = frozenset(),
 ) -> dict[int, float]:
     cash: dict[int, list[float]] = {}
-    for key, stream in streams.items():
-        missing = stream.missing_price_years - (
-            window if key == target else frozenset()
-        )
-        if missing:
-            raise _MissingReceiptForecast(
-                f"Forecast prices are missing for retained stream {key!r}. "
-                f"price_per_kw_year missing years: {sorted(missing)}."
-            )
-        for year, amount in stream.cash.items():
-            if key != target or year not in window:
-                cash.setdefault(year, []).append(amount)
+    for year, _, amount in _receipt_cash(streams, target, window):
+        cash.setdefault(year, []).append(amount)
     try:
         return {year: fsum(amounts) for year, amounts in cash.items()}
+    except OverflowError as exc:
+        raise ValueError("Named receipts exceed the supported numeric range.") from exc
+
+
+def _settled_receipts(
+    streams: Mapping[str, _ReceiptStream], timeline: Timeline
+) -> tuple[dict[int, float], dict[tuple[int, date], float]]:
+    scheduled: dict[int, list[float]] = {}
+    settled: dict[tuple[int, date], list[float]] = {}
+    for year, payment, amount in _receipt_cash(streams):
+        if payment is None or payment == financial_period(year, timeline.year_end).end:
+            scheduled.setdefault(year, []).append(amount)
+        else:
+            settled.setdefault((year, payment), []).append(amount)
+    try:
+        return (
+            {year: fsum(amounts) for year, amounts in scheduled.items()},
+            {key: fsum(amounts) for key, amounts in settled.items()},
+        )
     except OverflowError as exc:
         raise ValueError("Named receipts exceed the supported numeric range.") from exc
 
@@ -610,6 +683,11 @@ def _describe_receipts(streams: dict[str, _ReceiptStream]) -> dict[str, dict]:
                 for year in sorted(stream.cash.keys() | stream.missing_price_years)
             },
         }
+        if stream.settlement_dates:
+            description["settlement_dates"] = {
+                str(year): payment.isoformat()
+                for year, payment in sorted(stream.settlement_dates.items())
+            }
         if stream.price_source is not None:
             description["price_source"] = stream.price_source
         if stream.market_profit is not None:

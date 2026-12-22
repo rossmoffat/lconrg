@@ -137,7 +137,8 @@ term are required. The start year is inclusive. The JSON reports the unrounded
 quote and each input stream's forecast cash by payment year.
 Use ``portfolio --dcf`` for the DCF CSV workflow. Measure mode also supports
 saving and replaying the complete request.
-See :ref:`ccgt-python-dcf` for the same case in Python.
+See :ref:`ccgt-python-dcf` for the same annual case in Python and
+:ref:`dated-capacity-break-even` for service-year selection and exact dates.
 
 Add ``annual_receipts`` to a portfolio member with a ``dcf`` section. Set
 ``schema_version`` to 1 and declare the project ``currency`` and

@@ -80,7 +80,13 @@ from .debt import (
 )
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
 from .market import MarketProfile, load_market_profile
-from .measures import CapacityQuote, ProjectMeasure, calculate_measure
+from .measures import (
+    CapacityQuote,
+    CapacitySettlement,
+    DatedCapacityQuote,
+    ProjectMeasure,
+    calculate_measure,
+)
 from .metered import (
     IntervalSettlement,
     MeteredInterval,
@@ -201,6 +207,7 @@ __all__ = [
     "SharedAnnualCosts",
     "calculate_portfolio",
     "CapacityQuote",
+    "CapacitySettlement",
     "ProjectMeasure",
     "calculate_measure",
     "load_portfolio",
@@ -252,6 +259,7 @@ __all__ = [
     "DCFSensitivityPoint",
     "DCFProject",
     "DCFResult",
+    "DatedCapacityQuote",
     "IRRResult",
     "ProjectReturns",
     "DiscountedPayment",

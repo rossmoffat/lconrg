@@ -156,7 +156,10 @@ class DCFResult:
         same base year on every row.
     valuation_date : str or None, optional
         ISO discount valuation date for a dated shared GBP project.
-        Its ledger also includes an ISO ``payment_date`` per fiscal period.
+        Its ledger includes an ISO ``payment_date`` per fiscal period. Where
+        explicit capacity settlements differ from period ends, the ledger
+        has separate rows indexed by service year and ordered by payment
+        date. The same service year can therefore occur more than once.
         For annual calculations this is None.
     reporting_price_date : str or None, optional
         Reporting price month (YYYY-MM) for a dated real-hurdle result.
@@ -259,6 +262,7 @@ def _calculate_dcf(
     *,
     timeline: Timeline | None = None,
     hurdle_source: str | None = None,
+    settled_revenue: Mapping[tuple[int, date], float] | None = None,
 ) -> DCFResult:
     project._validate_basis(dated_shared=timeline is not None)
     _require_currency(project.currency)
@@ -268,28 +272,16 @@ def _calculate_dcf(
         raise ValueError("Discount rate must be greater than -100%.")
 
     schedules = _dcf_schedules(project, shared_ledger)
-    scheduled_years = {year for schedule in schedules.values() for year in schedule}
-    if not scheduled_years:
-        raise ValueError("A project must define at least one cash-flow year.")
-    first, last = min(scheduled_years), max(scheduled_years)
-    if min(first, base_year) < 1 or max(last, base_year) > 9999:
-        raise ValueError("Cash-flow years and the base year must be from 1 to 9999.")
-    if last - first + 1 > _MAX_LEDGER_YEARS:
-        raise ValueError(f"The maximum cash-flow span is {_MAX_LEDGER_YEARS} years.")
-
-    years = pd.RangeIndex(first, last + 1, name="year")
-    ledger = pd.DataFrame(
-        {
-            name: pd.Series(amounts, dtype=float).reindex(years, fill_value=0.0)
-            for name, amounts in schedules.items()
-        },
-        index=years,
-    )
+    settled_years = {year for year, _ in settled_revenue or {}}
+    ledger = _dcf_ledger(schedules, base_year, settled_years)
+    years = ledger.index
     real_audit = None
     if timeline is None:
         ledger["discount_factor"] = _discount_factors(rate, base_year, years)
     else:
         dates = [financial_period(year, timeline.year_end).end for year in years]
+        if settled_revenue:
+            ledger, dates = _insert_settled_receipts(ledger, dates, settled_revenue)
         ordinals = np.array([payment.toordinal() for payment in dates])
         ledger["discount_factor"] = _dated_discount_factors(
             rate, timeline.valuation, ordinals
@@ -303,27 +295,78 @@ def _calculate_dcf(
                 rate,
                 hurdle_source,
             )
-            real_audit.index = years
+            real_audit.index = ledger.index
             ledger["discount_factor"] = (
-                real_audit["nominal_discount_factor"]
-                * real_audit["reporting_rebase_factor"]
+                real_audit["nominal_discount_factor"].to_numpy()
+                * real_audit["reporting_rebase_factor"].to_numpy()
             )
     npv = _discount_dcf_cash(ledger, list(schedules), real_audit)
     if shared_ledger is not None:
-        ledger["generation_mwh"] = shared_ledger.generation_mwh.reindex(
-            years, fill_value=0.0
-        )
+        generation = shared_ledger.generation_mwh.reindex(years, fill_value=0.0)
+        if timeline is not None and settled_revenue:
+            ledger["generation_mwh"] = [
+                generation.get(year, 0.0)
+                if payment == financial_period(year, timeline.year_end).end
+                else 0.0
+                for year, payment in zip(ledger.index, dates, strict=True)
+            ]
+        else:
+            ledger["generation_mwh"] = generation
     valuation_date = None
     reporting_price_date = None
     if timeline is not None:
         ledger["payment_date"] = [payment.isoformat() for payment in dates]
         valuation_date = timeline.valuation.isoformat()
         if real_audit is not None:
-            ledger = ledger.join(real_audit)
+            for column in real_audit:
+                ledger[column] = real_audit[column].to_numpy()
             reporting_price_date = month_text(timeline.reporting_month)
     return DCFResult(
         project.currency, ledger, npv, valuation_date, reporting_price_date
     )
+
+
+def _dcf_ledger(
+    schedules: dict[str, dict[int, float]], base_year: int, settled_years: set[int]
+) -> pd.DataFrame:
+    scheduled_years = {year for schedule in schedules.values() for year in schedule}
+    years_with_cash = scheduled_years | settled_years
+    if not years_with_cash:
+        raise ValueError("A project must define at least one cash-flow year.")
+    first, last = min(years_with_cash), max(years_with_cash)
+    if min(first, base_year) < 1 or max(last, base_year) > 9999:
+        raise ValueError("Cash-flow years and the base year must be from 1 to 9999.")
+    if last - first + 1 > _MAX_LEDGER_YEARS:
+        raise ValueError(f"The maximum cash-flow span is {_MAX_LEDGER_YEARS} years.")
+
+    years = (
+        pd.RangeIndex(min(scheduled_years), max(scheduled_years) + 1, name="year")
+        if scheduled_years
+        else pd.RangeIndex(0, name="year")
+    )
+    return pd.DataFrame(
+        {
+            name: pd.Series(amounts, dtype=float).reindex(years, fill_value=0.0)
+            for name, amounts in schedules.items()
+        },
+        index=years,
+    )
+
+
+def _insert_settled_receipts(
+    ledger: pd.DataFrame,
+    dates: list[date],
+    receipts: Mapping[tuple[int, date], float],
+) -> tuple[pd.DataFrame, list[date]]:
+    """Add explicit settlements without assigning the year's costs a second time."""
+    extra = pd.DataFrame(
+        {"revenue": list(receipts.values())},
+        index=pd.Index([year for year, _ in receipts], name="year"),
+    ).reindex(columns=ledger.columns, fill_value=0.0)
+    payments = dates + [payment for _, payment in receipts]
+    combined = pd.concat([ledger, extra])
+    order = sorted(range(len(combined)), key=lambda i: (payments[i], combined.index[i]))
+    return combined.iloc[order], [payments[i] for i in order]
 
 
 def _discount_dcf_cash(
@@ -793,12 +836,14 @@ def _check_break_even_repricing(
 
 
 def _validate_repriced_npv(npv: float, baseline_npv: float, range_error: str) -> None:
-    # Allow cancellation noise in large gross cash flows with a small net PV,
-    # while bounding the error relative to even a very small amount being priced.
-    scale = abs(baseline_npv)
-    tolerance = max(1e-12, min(1e-4, 1e-7 / scale)) * scale if scale else 0.0
-    if abs(npv) > tolerance:
+    if abs(npv) > _repricing_tolerance(baseline_npv):
         raise ValueError(range_error)
+
+
+def _repricing_tolerance(baseline_npv: float) -> float:
+    # Allow cancellation noise while bounding error relative to even a small PV.
+    scale = abs(baseline_npv)
+    return max(1e-12, min(1e-4, 1e-7 / scale)) * scale if scale else 0.0
 
 
 def _revenue_weight(weights: np.ndarray, volume: np.ndarray, label: str) -> float:
