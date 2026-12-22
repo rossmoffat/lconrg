@@ -1028,3 +1028,15 @@ See :doc:`architecture/project-waterfall` for the payment order and reference ca
 
 .. autoclass:: lconrg.FinanceReserveResult
    :members:
+
+Financing coverage and equity returns
+-------------------------------------
+
+See :doc:`architecture/financing-returns` for the workbook example,
+calculation conventions and independent annual and dated controls.
+
+.. autofunction:: lconrg.calculate_financing_returns
+.. autoclass:: lconrg.CoveragePeriod
+.. autoclass:: lconrg.CoverageRatio
+.. autoclass:: lconrg.CoverageAuditRow
+.. autoclass:: lconrg.FinancingReturns
