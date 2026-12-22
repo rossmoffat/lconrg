@@ -7,6 +7,37 @@ and this project uses calendar versioning.
 
 ## Unreleased
 
+## [2026.12.22] - 2026-12-22
+
+### Added
+
+- Preview, execute, audit and replay independent dated GBP asset reviews in
+  the CLI and Python API. The synthetic CCGT and wind example compares
+  central and high-gas markets, a delayed CCGT and an optional common
+  hurdle. It calculates 30 measures and explains six skips.
+- Compose a case from reusable plant, scenario, finance, market and receipt
+  files. Local Draft 7 JSON schemas and VS Code associations provide
+  autocomplete and structural validation for reusable and existing formats.
+- Share normalized dated costs across LCOE and project DCF. Audit the
+  effective market and cost price bases, and supply named gross revenue
+  or signed net market profit with fuel and emissions accounted for once.
+- Apply real or nominal hurdles to dated GBP project cash. Quote a flat or
+  indexed price for a named capacity stream and service window on exact
+  payment dates. Full-precision repricing preserves other receipts.
+- Model construction funding, term debt, standalone UK and Irish tax
+  schedules, and supplied cross-border debt, hedges and cash restrictions.
+  Tax inputs and outputs are scoped as documented and subject to specialist
+  review. The integrated waterfall and M3 acceptance are pending.
+
+### Fixed
+
+- Stabilize the Studio import smoke checks around asynchronous reset and
+  keyboard reopen.
+
+The dated review is pre-tax and unlevered. Consolidated post-tax review and
+the UK default capacity template are outside this release. For setup and
+replay instructions, see the [release notes](.github/releases/2026.12.22.md).
+
 ## [2026.12.20] - 2026-12-20
 
 ### Added
