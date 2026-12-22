@@ -1,4 +1,4 @@
-"""Preview and replay a deterministic review of independent plant cases."""
+"""Preview, execute and replay a deterministic review of independent plant cases."""
 
 import json
 from collections.abc import Callable, Mapping
@@ -18,7 +18,7 @@ from ._ledger import (
 )
 from ._overrides import _fields
 from ._pricing import ResolvedPricing, resolve_pricing
-from ._receipts import _ReceiptStream, _streams
+from ._receipts import _receipt_cash, _ReceiptStream, _streams
 from ._review_market import _Market, _market_definitions
 from ._split_case import (
     _DATED_FIELDS,
@@ -31,17 +31,28 @@ from ._split_case import (
     _SplitCase,
 )
 from .case import Case, _parse_sections, load_json_without_duplicates
-from .dated import _finite, build_timeline, date_month, exact_date, inflation_levels
+from .dated import (
+    _finite,
+    build_timeline,
+    date_month,
+    exact_date,
+    financial_period,
+    inflation_levels,
+)
 from .dcf import DCFProject
-from .measures import _contract
+from .measures import _CapacityRequest, _contract, _project_measure
 from .portfolio import (
+    PortfolioEntry,
     _check_split_revenue_sources,
+    _dated_member_costs,
     _load_revenue_inputs,
+    _project_receipts,
+    _resolve_dcf,
     _resolve_shared_inputs,
     _validate_shared_market,
     _validate_split_member,
 )
-from .replay import _checksum, _json, _verified_sources
+from .replay import _checksum, _json, _runtime, _verified_sources
 from .revenue_inputs import RevenueSchedule
 from .scenario import (
     _MAX_LEDGER_YEARS,
@@ -49,7 +60,9 @@ from .scenario import (
     FinancialAssumptions,
     PlantSpec,
     Scenario,
+    _value_lcoe,
 )
+from .shared_costs import _DatedSharedCosts, _dcf_cost_ledger
 
 _MEASURES = {"lcoe", "project-npv", "capacity-break-even"}
 _BENCHMARK = {"label", "discount_rate", "discount_rate_basis"}
@@ -66,12 +79,16 @@ class _Review:
     assets: dict
     benchmark: dict | None
     read: ReadBytes
+    legacy: bool
+    execute: bool
 
     def text(self, path: Path) -> str:
         return self.read(path).decode("utf-8")
 
 
-def _load_review(path: Path, read: ReadBytes) -> _Review:
+def _load_review(
+    path: Path, read: ReadBytes, *, legacy: bool, execute: bool
+) -> _Review:
     raw = _document(
         load_json_without_duplicates(read(path)),
         path,
@@ -101,6 +118,8 @@ def _load_review(path: Path, read: ReadBytes) -> _Review:
         assets,
         benchmark,
         read,
+        legacy,
+        execute,
     )
 
 
@@ -161,6 +180,7 @@ class _Asset:
     curves: list[str]
     variants: dict[str, dict]
     capacity_target: str | None
+    capacity_quote: _CapacityRequest | None
 
 
 def _asset(review: _Review, name: str, raw: object) -> _Asset:
@@ -169,7 +189,9 @@ def _asset(review: _Review, name: str, raw: object) -> _Asset:
         raw,
         f"assets.{name}",
         {"case_file", "required_curves"},
-        {"variants", "capacity_target"},
+        {"variants", "capacity_target"}
+        if review.legacy
+        else {"variants", "capacity_target", "capacity_quote"},
     )
     curves = data["required_curves"]
     if (
@@ -189,7 +211,19 @@ def _asset(review: _Review, name: str, raw: object) -> _Asset:
         if "capacity_target" in data
         else None
     )
-    return _Asset(Path(normpath(source)), curves, variants, target)
+    capacity_quote = None
+    if "capacity_quote" in data:
+        terms = _section(
+            data["capacity_quote"],
+            "capacity_quote",
+            {"start_year", "term_years", "quote_basis"},
+            set(),
+        )
+        if terms["quote_basis"] not in ("flat", "indexed"):
+            raise ValueError("capacity_quote.quote_basis must be flat or indexed.")
+        capacity_quote = _CapacityRequest(target, **terms)
+        capacity_quote.years()
+    return _Asset(Path(normpath(source)), curves, variants, target, capacity_quote)
 
 
 def _section_variants(raw: object) -> dict[str, dict]:
@@ -218,6 +252,7 @@ def _split(review: _Review, asset: _Asset, *, receipts: bool) -> _SplitCase:
         review.text,
         review_dates=(review.path, review.dated),
         include_receipts=receipts,
+        review_markets=not review.legacy,
     )
     if split.markets:
         raise ValueError(
@@ -349,6 +384,26 @@ def _apply_curves(
     return scenario, financial, curves, changed
 
 
+def _review_revenue(
+    review: _Review, split: _SplitCase, case: Case
+) -> tuple[RevenueSchedule, ...]:
+    member = split.member
+    if "annual_receipts" not in member:
+        raise ValueError("This measure requires named project receipts.")
+    block = member["annual_receipts"]
+    schedules = _load_revenue_inputs(member, split.path.parent, {}, review.read, block)
+    _check_split_revenue_sources(schedules, split, split.path.parent)
+    configured = block["streams"]
+    if missing := configured.keys() - {schedule.stream for schedule in schedules}:
+        raise ValueError(f"Missing receipt schedules for {', '.join(sorted(missing))}.")
+    start = case.plant.start_year
+    years = set(range(start, start + case.plant.lifetime_years))
+    return tuple(
+        _receipt_window(schedule, configured[schedule.stream]["kind"], years)
+        for schedule in schedules
+    )
+
+
 def _receipt_streams(
     review: _Review, split: _SplitCase, planned: _PlannedCase
 ) -> dict[str, _ReceiptStream]:
@@ -357,35 +412,24 @@ def _receipt_streams(
         raise ValueError("This measure requires named project receipts.")
     case = planned.case
     dcf = member["dcf"]
-    # Receipts use the declared cash basis. No DCF discounting or quote is run.
     project = DCFProject(
         currency=dcf["currency"],
         base_year=case.financial.base_year,
         discount_rate=0,
         cash_flow_basis=dcf["cash_flow_basis"],
     )
-    block = member["annual_receipts"]
-    schedules = _load_revenue_inputs(member, split.path.parent, {}, review.read, block)
-    _check_split_revenue_sources(schedules, split, split.path.parent)
-    configured = block["streams"]
-    if missing := configured.keys() - {schedule.stream for schedule in schedules}:
-        raise ValueError(f"Missing receipt schedules for {', '.join(sorted(missing))}.")
+    schedules = _review_revenue(review, split, case)
     shared = _resolve_shared_inputs(member, member["plant"], member["financial"])
     start = case.plant.start_year
     end = start + case.plant.lifetime_years
-    years = set(range(start, end))
-    selected = tuple(
-        _receipt_window(schedule, configured[schedule.stream]["kind"], years)
-        for schedule in schedules
-    )
     return _streams(
-        block,
+        member["annual_receipts"],
         project,
         shared.dcf_real_price_base_year,
         planned.ledger["generation_mwh"].loc[start : end - 1],
         plant_mw=case.plant.capacity_mw,
-        operating_years=years,
-        schedules=selected,
+        operating_years=set(range(start, end)),
+        schedules=schedules,
         inflation_rate=None,
         timeline=planned.pricing.timeline,
     )
@@ -443,6 +487,217 @@ def _case_record(planned: _PlannedCase) -> dict:
     }
 
 
+@dataclass(frozen=True)
+class _ReviewProject:
+    entry: PortfolioEntry
+    costs: _DatedSharedCosts
+    ledger: pd.DataFrame
+    streams: dict[str, _ReceiptStream]
+    resolved: dict
+    real_hurdle: bool
+
+
+def _review_project(
+    review: _Review, split: _SplitCase, planned: _PlannedCase
+) -> _ReviewProject:
+    case = planned.case
+    schedules = tuple(
+        replace(schedule, source=normpath(schedule.source))
+        for schedule in _review_revenue(review, split, case)
+    )
+    dcf = split.member["dcf"]
+    if {"discount_rate", "discount_rate_basis"} & dcf.keys():
+        raise ValueError(
+            "Review defaults use plant hurdles. Put any common hurdle in benchmark."
+        )
+    valuation = review.dated["valuation_date"]
+    year = exact_date(valuation, "valuation_date").year
+    if dcf.get("base_year", year) != year:
+        raise ValueError("dcf.base_year conflicts with the review valuation year.")
+    shared = _resolve_shared_inputs(
+        split.member, split.member["plant"], split.member["financial"]
+    )
+    if shared.dcf_valuation_date not in (None, valuation):
+        raise ValueError("dcf_valuation_date conflicts with the review valuation date.")
+    project, source = _resolve_dcf(
+        {**dcf, "base_year": year},
+        case,
+        dict.fromkeys(("discount_rate", "discount_rate_basis"), "benchmark"),
+        dated_shared=True,
+    )
+    shared = replace(shared, dcf_valuation_date=valuation)
+    entry = PortfolioEntry(
+        case=case,
+        dcf_project=project,
+        dcf_discount_rate_source=source,
+        shared_annual_costs=shared,
+        annual_receipts=split.member["annual_receipts"],
+        revenue_schedules=schedules,
+    )
+    costs = _dated_member_costs(
+        entry, case, project, shared, planned.pricing, include_inflation_audit=True
+    )
+    ledger = _dcf_cost_ledger(costs.nominal)
+    streams, _ = _project_receipts(entry, project, ledger, timeline=costs.dcf_timeline)
+    resolved = {
+        "resolved_dcf": asdict(project),
+        "resolved_shared_costs": asdict(shared),
+        "valuation_source": str(review.path),
+        "schedules": [asdict(schedule) for schedule in schedules],
+    }
+    return _ReviewProject(
+        entry, costs, ledger, streams, resolved, project.discount_rate_basis == "real"
+    )
+
+
+def _execute_row(
+    row: dict,
+    planned: _PlannedCase,
+    project: _ReviewProject | str | None,
+    asset: _Asset,
+) -> dict:
+    if row["measure"] == "lcoe":
+        lcoe = _value_lcoe(
+            planned.pricing, planned.ledger.copy(), include_inflation_audit=True
+        )
+        return {
+            "lcoe_gbp_per_mwh": lcoe.lcoe_gbp_per_mwh,
+            "annual_cashflows": lcoe.annual_cashflows.reset_index().to_dict("records"),
+            "cost_breakdown_gbp_per_mwh": lcoe.cost_breakdown_gbp_per_mwh.to_dict(),
+            "inflation_audit": [asdict(item) for item in lcoe.inflation_audit],
+            "pricing_metadata": asdict(lcoe.pricing_metadata)
+            if lcoe.pricing_metadata
+            else None,
+        }
+    if not isinstance(project, _ReviewProject):
+        raise ValueError("Missing dated project inputs.")
+    value, _, _ = _project_measure(
+        row["id"],
+        project.entry,
+        project.ledger,
+        asset.capacity_quote if row["measure"] == "capacity-break-even" else None,
+        timeline=project.costs.dcf_timeline,
+    )
+    result = value.to_dict()
+    result["normalized_project_costs"] = project.costs.nominal.reset_index().to_dict(
+        "records"
+    )
+    result["cost_inflation_audit"] = [asdict(item) for item in project.costs.audit]
+    return result
+
+
+def _skip(market: _Market) -> dict:
+    return {
+        "status": "skipped",
+        "reason": "No changed market curve is used by this measure "
+        f"relative to {market.parent!r}.",
+    }
+
+
+def _validate_project_dates(
+    project: _ReviewProject,
+    target: str | None = None,
+    eligible: frozenset[int] = frozenset(),
+) -> None:
+    receipts = tuple(_receipt_cash(project.streams, target, eligible))
+    if not project.real_hurdle:
+        return
+    timeline = project.costs.dcf_timeline
+    months = {date_month(timeline.valuation), timeline.reporting_month}
+    months.update(
+        date_month(financial_period(year, timeline.year_end).end)
+        for year in project.ledger.index
+    )
+    months.update(
+        date_month(payment or financial_period(year, timeline.year_end).end)
+        for year, payment, _ in receipts
+    )
+    if target is not None:
+        stream = project.streams[target]
+        months.update(
+            date_month(
+                stream.settlement_dates.get(year)
+                or financial_period(year, timeline.year_end).end
+            )
+            for year in eligible
+        )
+    inflation_levels(months, actuals=timeline.actuals, forecast=timeline.forecast)
+
+
+def _capacity_status(
+    request: _CapacityRequest | None,
+    selected: tuple[str, _ReceiptStream],
+    project: _ReviewProject,
+) -> dict:
+    target, stream = selected
+    if request is None:
+        return {
+            "status": "unsupported",
+            "reason": "Supply an explicit capacity_quote service window and basis.",
+        }
+    if stream.uses_plant_capacity:
+        return {
+            "status": "unsupported",
+            "reason": (
+                "Dated capacity requires explicit billed quantities or contracted MW."
+            ),
+        }
+    years = set(request.years())
+    if missing := sorted(years - stream.billed_kw.keys()):
+        raise ValueError(
+            f"Dated capacity requires billed kW-years for service years {missing}."
+        )
+    eligible = frozenset(year for year in years if stream.billed_kw[year] > 0)
+    if not eligible:
+        raise ValueError("Discounted billed capacity must be positive.")
+    if request.quote_basis == "indexed" and stream.index is None:
+        raise ValueError(
+            "Indexed capacity quotes require indexation for the target stream."
+        )
+    _validate_project_dates(project, target, eligible)
+    return {"status": "planned", "reason": None}
+
+
+def _project_status(
+    measure: str,
+    market: _Market,
+    planned: _PlannedCase,
+    asset: _Asset,
+    receipts: _SplitCase,
+    review: _Review,
+    project: _ReviewProject | str | None,
+) -> dict:
+    if review.legacy:
+        streams = _receipt_streams(review, receipts, planned)
+    elif isinstance(project, _ReviewProject):
+        streams = project.streams
+    else:
+        raise ValueError(project or "Missing dated project inputs.")
+    selected = (
+        _contract(streams, asset.capacity_target)
+        if measure == "capacity-break-even"
+        else None
+    )
+    changed = planned.changed.copy()
+    if "market_profit" in streams:
+        changed.difference_update(
+            {"fuel_price_gbp_per_mwh", "carbon_price_gbp_per_tonne"}
+        )
+    if market.parent is not None and not changed:
+        return _skip(market)
+    if review.legacy:
+        return {
+            "status": "unsupported",
+            "reason": "This dated measure is unsupported by the review preview.",
+        }
+    if not isinstance(project, _ReviewProject):
+        raise ValueError("Missing dated project inputs.")
+    if selected is not None:
+        return _capacity_status(asset.capacity_quote, selected, project)
+    _validate_project_dates(project)
+    return {"status": "planned", "reason": None}
+
+
 def _status(
     measure: str,
     market: _Market,
@@ -450,42 +705,25 @@ def _status(
     asset: _Asset,
     receipts: _SplitCase | str | None,
     review: _Review,
+    project: _ReviewProject | str | None,
 ) -> dict:
-    if measure == "lcoe" and not planned.ledger["generation_mwh"].ne(0).any():
-        return {
-            "status": "error",
-            "reason": "LCOE requires positive lifetime generation.",
-        }
-    changed = planned.changed.copy()
-    if measure != "lcoe":
-        if not isinstance(receipts, _SplitCase):
-            return {"status": "error", "reason": receipts or "Missing receipt inputs."}
-        try:
-            streams = _receipt_streams(review, receipts, planned)
-            if measure == "capacity-break-even":
-                _contract(streams, asset.capacity_target)
-        except _DATA_ERRORS as exc:
-            return {"status": "error", "reason": str(exc)}
-        # Net market profit is supplied externally. The DCF excludes the
-        # separate fuel and emissions costs already included in that receipt.
-        if "market_profit" in streams:
-            changed.difference_update(
-                {"fuel_price_gbp_per_mwh", "carbon_price_gbp_per_tonne"}
-            )
-    if market.parent is not None and not changed:
-        return {
-            "status": "skipped",
-            "reason": (
-                "No changed market curve is used by this measure "
-                f"relative to {market.parent!r}."
-            ),
-        }
-    if measure != "lcoe":
-        return {
-            "status": "unsupported",
-            "reason": "This dated measure is unsupported by the review preview.",
-        }
-    return {"status": "planned", "reason": None}
+    if measure == "lcoe":
+        if not planned.ledger["generation_mwh"].ne(0).any():
+            return {
+                "status": "error",
+                "reason": "LCOE requires positive lifetime generation.",
+            }
+        if market.parent is not None and not planned.changed:
+            return _skip(market)
+        return {"status": "planned", "reason": None}
+    if not isinstance(receipts, _SplitCase):
+        return {"status": "error", "reason": receipts or "Missing receipt inputs."}
+    try:
+        return _project_status(
+            measure, market, planned, asset, receipts, review, project
+        )
+    except _DATA_ERRORS as exc:
+        return {"status": "error", "reason": str(exc)}
 
 
 def _asset_splits(
@@ -564,10 +802,16 @@ def _measure_rows(
         "case_file": str(asset.source),
         **record,
     }
+    project: _ReviewProject | str | None = None
+    if not review.legacy and planned is not None and isinstance(receipts, _SplitCase):
+        try:
+            project = _review_project(review, receipts, planned)
+        except _DATA_ERRORS as exc:
+            project = str(exc)
     rows = []
     for measure in review.measures:
         status = (
-            _status(measure, market, planned, asset, receipts, review)
+            _status(measure, market, planned, asset, receipts, review, project)
             if planned is not None
             else {"status": "error", "reason": reason}
         )
@@ -578,27 +822,59 @@ def _measure_rows(
             **status,
         }
         if measure != "lcoe" and isinstance(receipts, _SplitCase):
-            row["receipts"] = {
-                "definitions": receipts.member.get("annual_receipts"),
-                "sources": {
-                    key: normpath(receipts.path.parent / source)
-                    for key, source in receipts.revenue_bindings.items()
-                },
-                "field_origins": {
-                    key: normpath(value)
-                    for key, value in receipts.origins.items()
-                    if key.startswith("annual_receipts.")
-                },
-                "dcf": receipts.member.get("dcf"),
-                "shared_annual_costs": receipts.member.get("shared_annual_costs"),
-                "capacity_target": asset.capacity_target,
-            }
+            _record_project(row, receipts, review, asset, project)
+        if review.execute and planned is not None and row["status"] == "planned":
+            try:
+                row["_execution"] = {
+                    "status": "calculated",
+                    "result": _execute_row(row, planned, project, asset),
+                }
+            except _DATA_ERRORS as exc:
+                row["_execution"] = {"status": "error", "reason": str(exc)}
         rows.append(row)
     return rows
 
 
-def _plan(path: Path, read: ReadBytes) -> dict:
-    review = _load_review(path, read)
+def _record_project(
+    row: dict,
+    receipts: _SplitCase,
+    review: _Review,
+    asset: _Asset,
+    project: _ReviewProject | str | None,
+) -> None:
+    row["receipts"] = {
+        "definitions": receipts.member.get("annual_receipts"),
+        "sources": {
+            key: normpath(receipts.path.parent / source)
+            for key, source in receipts.revenue_bindings.items()
+        },
+        "field_origins": {
+            key: normpath(value)
+            for key, value in receipts.origins.items()
+            if key.startswith(
+                (
+                    "annual_receipts.",
+                    "revenue_sources.",
+                    "dcf.",
+                    "shared_annual_costs.",
+                )
+            )
+            and (not review.legacy or key.startswith("annual_receipts."))
+        },
+        "dcf": receipts.member.get("dcf"),
+        "shared_annual_costs": receipts.member.get("shared_annual_costs"),
+        "capacity_target": asset.capacity_target,
+    }
+    if isinstance(project, _ReviewProject):
+        row["receipts"].update(project.resolved)
+        if row["measure"] == "capacity-break-even" and asset.capacity_quote is not None:
+            row["capacity_quote"] = asdict(asset.capacity_quote)
+
+
+def _plan(
+    path: Path, read: ReadBytes, *, legacy: bool = False, execute: bool = False
+) -> dict:
+    review = _load_review(path, read, legacy=legacy, execute=execute)
     return {
         "format": "lconrg.review-plan",
         "schema_version": 1,
@@ -632,12 +908,14 @@ class _UncapturableSource(RuntimeError):
     """A source failure that prevents creating a verifiable snapshot."""
 
 
-def capture_review(path: str | Path) -> dict:
-    """Capture the review plan and exact UTF-8 input files for offline replay.
+def capture_review(path: str | Path, *, execute: bool = False) -> dict:
+    """Capture a review plan or execution and exact UTF-8 inputs for replay.
 
     Source names and diagnostics are relative to the review file directory
     except where the inputs explicitly declare absolute paths.
     """
+    if type(execute) is not bool:
+        raise TypeError("execute must be boolean.")
     source = Path(path)
     sources: dict[str, dict[str, str] | None] = {}
 
@@ -666,16 +944,20 @@ def capture_review(path: str | Path) -> dict:
         return record["text"].encode("utf-8")
 
     try:
-        plan = _plan(Path(source.name), read)
+        plan = _plan(Path(source.name), read, execute=execute)
     except _UncapturableSource as exc:
         raise ValueError(str(exc)) from None
     plan["source_hashes"] = {
         name: record["sha256"] if record else None for name, record in sources.items()
     }
+    execution = _execution_report(plan) if execute else None
     payload = {
         "format": "lconrg.review-snapshot",
-        "schema_version": 1,
+        "schema_version": 2,
+        "runtime": _runtime(),
+        "request": {"review_file": source.name, "execute": execute},
         "plan": plan,
+        "execution": execution,
         "sources": sources,
     }
     return {**json.loads(_json(payload)), "sha256": _digest(payload)}
@@ -690,26 +972,62 @@ def preview_review(path: str | Path) -> dict:
     return capture_review(path)["plan"]
 
 
+def _execution_report(plan: dict) -> dict:
+    runs = []
+    for row in plan["runs"]:
+        outcome = row.pop("_execution", {})
+        runs.append({**row, **outcome})
+    return {**plan, "format": "lconrg.review-execution", "runs": runs}
+
+
+def execute_review(path: str | Path) -> dict:
+    """Execute the requested measures for the independent runs in a review."""
+    return capture_review(path, execute=True)["execution"]
+
+
+def _replay_execution_request(raw: dict, plan: dict) -> bool:
+    request = _section(raw["request"], "request", {"review_file", "execute"}, set())
+    execute = request["execute"]
+    if type(execute) is not bool or request["review_file"] != plan["review_file"]:
+        raise ValueError("Invalid review snapshot request.")
+    if raw["runtime"] != _runtime():
+        raise ValueError(
+            "Replay requires the recorded LCONRG code and runtime versions."
+        )
+    return execute
+
+
 def replay_review(path: str | Path) -> dict:
-    """Verify a review snapshot and recompute its plan from embedded inputs."""
-    document = _document(
-        load_json_without_duplicates(Path(path).read_bytes()),
-        Path(Path(path).name),
+    """Recompute a review plan or execution from its verified embedded inputs."""
+    source = Path(path)
+    raw = load_json_without_duplicates(source.read_bytes())
+    if not isinstance(raw, dict):
+        raise ValueError("Invalid review snapshot.")
+    version = raw.get("schema_version")
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("Unsupported review snapshot schema version.")
+    legacy = version == 1
+    extra = set() if legacy else {"request", "runtime", "execution"}
+    _document(
+        raw,
+        Path(source.name),
         "lconrg.review-snapshot",
-        {"plan", "sources", "sha256"},
+        {"plan", "sources", "sha256"} | extra,
         set(),
+        version=version,
     )
-    payload = {key: value for key, value in document.items() if key != "sha256"}
-    if document["sha256"] != _digest(payload):
+    payload = {key: value for key, value in raw.items() if key != "sha256"}
+    if raw["sha256"] != _digest(payload):
         raise ValueError("Review snapshot checksum mismatch.")
-    recorded = document["sources"]
-    plan = document["plan"]
+    recorded = raw["sources"]
+    plan = raw["plan"]
     if (
         not isinstance(recorded, dict)
         or not isinstance(plan, dict)
         or not isinstance(plan.get("review_file"), str)
     ):
         raise ValueError("Invalid review snapshot.")
+    execute = False if legacy else _replay_execution_request(raw, plan)
     sources = _verified_sources(
         {key: value for key, value in recorded.items() if value is not None}
     )
@@ -724,10 +1042,13 @@ def replay_review(path: str | Path) -> dict:
             raise ValueError(f"Review snapshot lacks input {name!r}.")
         return sources[name]
 
-    resolved = _plan(Path(plan["review_file"]), read)
+    resolved = _plan(Path(plan["review_file"]), read, legacy=legacy, execute=execute)
     resolved["source_hashes"] = {
         name: _checksum(sources[name]) if name in sources else None for name in consumed
     }
+    execution = _execution_report(resolved) if execute else None
     if consumed != recorded.keys() or _json(resolved) != _json(plan):
         raise ValueError("Review snapshot does not reproduce the recorded plan.")
-    return plan
+    if not legacy and _json(execution) != _json(raw["execution"]):
+        raise ValueError("Review snapshot does not reproduce the recorded execution.")
+    return raw["execution"] if execute else plan

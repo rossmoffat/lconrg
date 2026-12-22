@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from lconrg import capture_review, preview_review, replay_review
+from lconrg import capture_review, execute_review, preview_review, replay_review
 from lconrg.cli import main
 
 SAMPLES = Path(__file__).resolve().parents[1] / "samples"
@@ -47,8 +47,7 @@ def test_synthetic_review_orders_runs_and_preserves_curves_and_defaults():
     plan = preview_review(SAMPLE)
     assert plan == preview_review(SAMPLE)
     assert Counter(row["status"] for row in plan["runs"]) == {
-        "planned": 10,
-        "unsupported": 20,
+        "planned": 30,
         "skipped": 6,
     }
     expected_ids = [
@@ -104,7 +103,7 @@ def test_synthetic_review_orders_runs_and_preserves_curves_and_defaults():
     assert wind["status"] == "skipped"
     assert wind["hurdle"]["discount_rate_basis"] == "real"
     assert "No changed market curve" in wind["reason"]
-    assert keyed["ccgt/delayed/high-gas/plant/project-npv"]["status"] == "unsupported"
+    assert keyed["ccgt/delayed/high-gas/plant/project-npv"]["status"] == "planned"
 
 
 def test_cli_snapshot_replays_offline_and_detects_changed_sources(
@@ -201,7 +200,7 @@ def test_missing_named_receipt_and_swapped_sources(review_path):
     review["assets"]["ccgt"]["capacity_target"] = "unknown-capacity"
     write_json(review_path, review)
     plan = rows(preview_review(review_path))
-    assert plan["ccgt/base/central/plant/project-npv"]["status"] == "unsupported"
+    assert plan["ccgt/base/central/plant/project-npv"]["status"] == "planned"
     assert (
         "Unknown capacity stream"
         in plan["ccgt/base/central/plant/capacity-break-even"]["reason"]
@@ -298,3 +297,107 @@ def test_existing_split_market_must_be_explicitly_moved_into_review(review_path)
     row = rows(preview_review(review_path))["ccgt/base/central/plant/lcoe"]
     assert row["status"] == "error"
     assert "single-file market selection" in row["reason"]
+
+
+def test_execute_matches_plan_and_preserves_plant_rows(review_path):
+    preview = preview_review(review_path)
+    execution = execute_review(review_path)
+    assert execution["format"] == "lconrg.review-execution"
+    assert [item["id"] for item in preview["runs"]] == [
+        item["id"] for item in execution["runs"]
+    ]
+    for proposed, actual in zip(preview["runs"], execution["runs"], strict=True):
+        if proposed["status"] == "planned":
+            assert actual["status"] == "calculated"
+            assert {**actual, "status": "planned"} == proposed | {
+                "result": actual["result"]
+            }
+        else:
+            assert actual == proposed
+
+    request = read_json(review_path)
+    request.pop("benchmark")
+    write_json(review_path, request)
+    assert execute_review(review_path)["runs"] == [
+        row for row in execution["runs"] if row["hurdle_label"] == "plant"
+    ]
+
+    quote = rows(execution)["ccgt/delayed/high-gas/plant/capacity-break-even"]["result"]
+    assert quote["npv"] == pytest.approx(-9_189_481.30920682, abs=0.005)
+    assert quote["quote"]["repriced_npv"] == pytest.approx(0, abs=0.005)
+    assert quote["quote"]["rate_per_kw_year"] == pytest.approx(
+        468.441876065847, abs=1e-10
+    )
+    first, last = quote["quote"]["settlements"]
+    assert first["settlement_date"] == "2029-01-31"
+    assert first["service_year"] == 2028
+    assert first["replacement_cash"] == pytest.approx(
+        quote["quote"]["rate_per_kw_year"] * 25_000, abs=0.005
+    )
+    assert last["settlement_date"] == "2030-01-31"
+    assert not last["in_window"]
+    assert last["retained_forecast_cash"] == 525_000
+
+
+def test_execution_replay_checks_runtime_and_recomputes_audit(review_path, tmp_path):
+    path = tmp_path / "execution.snapshot.json"
+    cli = invoke(review_path, "--execute", "--snapshot", path)
+    assert cli.exit_code == 0, cli.output
+    snapshot = read_json(path)
+    assert snapshot == capture_review(review_path, execute=True)
+    assert snapshot["schema_version"] == 2
+    assert snapshot["request"] == {"review_file": review_path.name, "execute": True}
+    review_path.parent.rename(tmp_path / "moved-review")
+    (tmp_path / "split-case").rename(tmp_path / "moved-split-case")
+    assert invoke(path, "--replay").output == cli.output
+    assert replay_review(path) == snapshot["execution"]
+
+    def rewrite():
+        payload = {key: value for key, value in snapshot.items() if key != "sha256"}
+        snapshot["sha256"] = checksum(json.dumps(payload, sort_keys=True))
+        write_json(path, snapshot)
+
+    original_runtime = snapshot["runtime"]["python"]
+    snapshot["runtime"]["python"] = "0.0.0"
+    rewrite()
+    with pytest.raises(ValueError, match="recorded LCONRG code and runtime"):
+        replay_review(path)
+    snapshot["runtime"]["python"] = original_runtime
+    quote = rows(snapshot["execution"])["ccgt/base/central/plant/capacity-break-even"]
+    quote["result"]["quote"]["settlements"][0]["replacement_pv"] = 0
+    rewrite()
+    with pytest.raises(ValueError, match="recorded execution"):
+        replay_review(path)
+
+
+def test_real_hurdle_preflight_validates_late_settlement_cpi(review_path):
+    review = read_json(review_path)
+    review.pop("benchmark")
+    review["assets"].pop("ccgt")
+    review["markets"].pop("high-gas")
+    review["dated"]["inflation_forecast"] = {"2027": 0.02, "2028": 0.02}
+    write_json(review_path, review)
+    plan = preview_review(review_path)["runs"]
+    results = execute_review(review_path)["runs"]
+    assert plan[0]["status"] == "planned"
+    assert results[0]["status"] == "calculated"
+    assert plan[1:] == results[1:]
+    assert all(
+        row["status"] == "error" and "does not cover 2029" in row["reason"]
+        for row in plan[1:]
+    )
+
+
+def test_review_rejects_legacy_inline_market_pointer(review_path):
+    scenario_path = review_path.parent / "scenarios/ccgt.scenario.json"
+    scenario = read_json(scenario_path)
+    scenario["scenario"]["market_data_csv"] = "../curves/central.csv"
+    write_json(scenario_path, scenario)
+    plan = preview_review(review_path)
+    row = rows(plan)["ccgt/base/central/plant/lcoe"]
+    assert row["status"] == "error"
+    assert (
+        "scenario.market_data_csv conflicts with review market bindings"
+        in row["reason"]
+    )
+    assert rows(execute_review(review_path))[row["id"]] == row

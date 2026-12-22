@@ -686,87 +686,251 @@ The annual break-even capacity rate is £26 per billed kW-year.
 
 .. _analyst-review-preview:
 
-Preview a review
-----------------
+Run an independent asset review
+-------------------------------
 
-The version 1 review in :file:`samples/review/plants.review.json` plans
-independent runs for a CCGT, its delayed variant and a wind asset under two
-markets. It explicitly requests LCOE, project NPV and required capacity price.
+The synthetic review in :file:`samples/review/plants.review.json` requests
+LCOE, dated project NPV and a named dated capacity strike for a CCGT, its
+delayed variant and a wind asset. Each run values one asset under one set of
+inputs. The review has no weights or consolidated cash flows.
 
-.. code-block:: console
+Installed package in a private workspace
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-   uv run --locked lconrg review samples/review/plants.review.json --snapshot review.snapshot.json
-   uv run --locked lconrg review review.snapshot.json --replay
+Use the wheel, schema settings and sample inputs from the same revision.
+Run these setup commands from that revision's checkout. They put the
+environment and the synthetic inputs outside the checkout. Open the
+`private/` folder in VS Code. Its :file:`.vscode/settings.json` matches
+the JSON suffixes to :file:`schemas/v1`, including shared schema
+references. The editor checks structure. Preview checks declaring-file
+paths, CSV coverage, receipt bindings and cross-file rules.
 
-The Python entry points return ordinary dictionaries:
+.. code-block:: bash
 
-.. code-block:: python
+   repo="$(pwd)"
+   work="$(mktemp -d)"
+   mkdir -p "$work/private/.vscode" "$work/private/schemas" "$work/elsewhere"
+   cp "$repo/.vscode/settings.json" "$work/private/.vscode/"
+   cp -R "$repo/schemas/v1" "$work/private/schemas/"
+   cp -R "$repo/samples/review" "$repo/samples/split-case" "$work/private/"
+   uv build --wheel --out-dir "$work/wheels"
+   uv venv "$work/venv"
+   uv export --quiet --locked --no-dev --no-emit-workspace --format requirements-txt \
+       --output-file "$work/runtime.txt"
+   uv pip sync --python "$work/venv/bin/python" --require-hashes "$work/runtime.txt"
+   uv pip install --python "$work/venv/bin/python" --no-deps "$work"/wheels/*.whl
+   cd "$work/elsewhere"
+   cli="$work/venv/bin/lconrg"
+   request="$work/private/review/plants.review.json"
+   "$cli" review "$request" > preview.json
+   "$cli" review "$request" --execute --snapshot execution.snapshot.json > execution.json
 
+The private folder contains ``review/plants.review.json`` with
+``cases/``, ``plants/``, ``scenarios/``, ``receipts/`` and
+``curves/``. The sibling ``split-case/`` supplies the finance and
+merchant definitions. Keep this relative layout when copying the fixtures.
+Output files above are in ``elsewhere/``.
+
+Use the installed Python from the same shell before moving the inputs.
+
+.. code-block:: bash
+
+   "$work/venv/bin/python" -I - "$request" <<'PY'
+   import json
+   import sys
+   from pathlib import Path
+
+   from lconrg import capture_review, execute_review, preview_review
+
+   request = Path(sys.argv[1])
+   preview = preview_review(request)
+   captured = capture_review(request, execute=True)
+   execution = execute_review(request)
+   assert preview == captured["plan"] == json.loads(Path("preview.json").read_bytes())
+   assert execution == captured["execution"] == json.loads(Path("execution.json").read_bytes())
+   assert captured == json.loads(Path("execution.snapshot.json").read_bytes())
+   assert [row["id"] for row in preview["runs"]] == [row["id"] for row in execution["runs"]]
+   rows = {row["id"]: row for row in execution["runs"]}
+   result = rows["ccgt/base/central/plant/capacity-break-even"]["result"]
+   print(result["quote"]["settlements"])
+   print(result["repriced_cashflows"])
+   PY
+
+Move both original input trees and replay the saved execution. The CLI
+emits identical JSON, including the audits. Python replays the same file.
+
+.. code-block:: bash
+
+   mv "$work/private/review" "$work/review-moved"
+   mv "$work/private/split-case" "$work/split-case-moved"
+   "$cli" review execution.snapshot.json --replay > replayed.json
+   cmp execution.json replayed.json
+   "$work/venv/bin/python" -I - <<'PY'
    import json
    from pathlib import Path
 
-   from lconrg import capture_review, preview_review, replay_review
+   from lconrg import replay_review
 
-   path = Path("samples/review/plants.review.json")
-   snapshot = capture_review(path)
-   assert preview_review(path) == snapshot["plan"]
-   output = Path("review.snapshot.json")
-   output.write_text(json.dumps(snapshot), encoding="utf-8")
-   assert replay_review(output) == snapshot["plan"]
+   assert replay_review("execution.snapshot.json") == json.loads(
+       Path("execution.json").read_bytes()
+   )
+   PY
 
-The review supplies the shared valuation date, reporting price month, fiscal
-year-end and pinned CPI. These replace the split case's valuation settings.
-The plant keeps its input price basis and its real or nominal hurdle.
-An optional benchmark adds a separate run with a label, rate and hurdle basis.
+From a developer checkout
+^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Each case_file points to a version 1 split case. References are relative to
-the file declaring them. Put the market CSV paths in the review and use
-required_curves on each asset to name the market columns it needs. An
-asset without market-priced costs can use an empty list. A plant with
-positive fuel carbon intensity must declare a fuel curve or an explicit
-inline fuel price. The scenario still owns its inline inputs and
-receipt references. Remove single-file market and markets declarations
-from a scenario used in a review. Existing single-case and portfolio
-overlays continue to replace the selected market CSV in full.
+The developer route uses the locked editable environment and the checkout's
+fixtures. Choose a fresh output path when saving a snapshot.
 
-Each market's files list can supply several CSVs. A file has one price
-basis, and its price columns name the curves. Files at the same level
-must supply distinct columns. An inherited market copies its parent's
-bindings and replaces only the columns present in its own files. The
-high-gas file supplies fuel in real December 2026 prices. Carbon
-continues to come from the original nominal central file, which also
-contains the original fuel curve. Each active curve must cover the
-plant's operating window. A stress applies when at least one changed curve
-contributes to the requested measure. A net market profit receipt already
-includes fuel and emissions. Those costs affect LCOE and have no separate
-effect on project NPV or its capacity quote.
+.. code-block:: bash
 
-Each named variant inherits omitted fields. A supplied schedule replaces
-the entire original field. In the example, delayed CCGT replaces its
-2026 and 2027 capex entries with a single 2028 instalment and starts
-operating on 1 July 2029. Operating receipt CSVs can cover the union of
-the original and delayed horizons. Capacity receipts follow their
-declared billing years. Use capacity_target to identify a named capacity
-stream when more than one is supplied.
+   uv run --locked lconrg review samples/review/plants.review.json
+   uv run --locked lconrg review samples/review/plants.review.json --execute
+   uv run --locked python -c 'from lconrg import execute_review; print(len(execute_review("samples/review/plants.review.json")["runs"]))'
 
-The JSON lists rows in asset, variant, market, hurdle and measure order,
-with base variants and plant hurdles first. Each row has a stable ID.
-The plan uses four statuses.
+Source paths and migration
+^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-* **planned** means an applicable LCOE run.
-* **unsupported** means an applicable dated NPV or capacity quote awaiting
-  support in the review workflow.
-* **skipped** means a market change has no effect for this row.
-* **error** means inputs were missing or invalid. The CLI returns exit
-  status 1 when any row has an error.
+Keep the original standalone :file:`*.case.json` and CSV in place.
+Continue to use ``lconrg run`` or ``load_case`` for that case.
+Its ``scenario.market_data_csv`` path is relative to that JSON.
+To migrate, copy the plant, finance and operating assumptions into the
+split components shown above. Omit ``market_data_csv`` from the
+copied operating section. Resolve the original CSV against the
+standalone case directory and copy it into the review workspace.
+Put its path relative to the review JSON in ``markets.central.files``.
+For example, a standalone case can retain ``legacy-data/central.csv``
+while the copied review uses ``"files": ["market-data/central.csv"]``.
+List the fuel and carbon columns in the CCGT asset's ``required_curves``.
+Preserve operating values, named receipt definitions and receipt values.
+Resolve each ``revenue_sources`` path against the split scenario JSON
+that declares it. If moving that scenario, change its receipt paths
+only as needed to reach the same receipt files.
 
-A structurally invalid review or conflicting market definitions fail
-before the preview emits a plan. An LCOE-only review can omit receipt
-definitions and data. The preview publishes no measure values and
-applies no scenario weights.
+An explicit ``scenario.market_data_csv`` in a copied split scenario
+conflicts with the review's market bindings. Move the binding to the
+review before execution. A split scenario with top-level ``market``
+and ``markets`` must move those declarations too. An inline value for
+a required market field conflicts with the review selection. Existing
+standalone case and portfolio commands continue to use their own input
+formats. A UK-template walkthrough depends on validated
+`#249 <https://github.com/rossmoffat/lconrg/issues/249>`_ support.
 
-A snapshot captures exact UTF-8 inputs and hashes, market inheritance,
-overrides, effective assumptions and the run list. Replay verifies the
-captured inputs and reconstructs the plan without the original files.
-Store the snapshot with the original inputs because it contains their
-contents.
+Markets can combine distinct CSV columns in one ``files`` list.
+High gas inherits nominal carbon from central and replaces the full fuel
+curve with real December 2026 prices. Wind uses neither curve, so its
+high-gas rows are skipped. Net market profit already includes fuel and
+emissions. A change to those curves alone can affect LCOE and will be
+skipped for DCF if it has no other effect.
+
+The delayed CCGT inherits capacity, efficiency, capture rate, load factor,
+annual hours, storage price and receipt terms. The £6m in 2026 and £4m
+in 2027 capex schedule is replaced by £11m in 2028. Operations start on
+1 July 2029. Merchant receipt data cover both operating years and use
+only the applicable operating year in each variant. The synthetic
+capacity contract has 100 explicitly contracted MW, 50% eligibility and
+a half paid year in each service year. It pays 25,000 billed kW-years
+for 2028 on 31 January 2029 and for 2029 on 31 January 2030. The 2028
+service payment remains payable before delayed generation under those
+explicit terms. An actual contract may link entitlement to commissioning.
+
+Rows use stable IDs in asset, variant, market, hurdle and measure order.
+Within each context base variants and plant hurdles come first. Preview
+reports ``planned``, ``skipped``, ``unsupported`` or ``error``.
+To see a missing required curve, set central's ``files`` to an empty
+list and remove the high-gas market in a copy beside the original review.
+Preview and execution report ``Missing required market curve`` for
+CCGT and return exit status 1. Remove ``capacity_quote`` from an asset
+to see an applicable capacity request marked unsupported. Supported
+quotes require an explicit service start, term and basis, plus billed
+quantities or contracted MW. Indexed quotes also need an index on the
+target. Supply receipt CSV coverage for each paid service year. The
+review uses dated GBP DCF on nominal cash with a real or nominal hurdle.
+An applicable planned row can still fail at execution if, for example,
+the full strike cannot be represented within the zero-NPV tolerance.
+
+Reconcile the worked review
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The preview has 30 planned measures and six skipped rows. Execution
+produces 30 calculated measures. Removing the optional benchmark leaves
+all 18 plant rows, including three wind skips, identical. CCGT uses a
+10% nominal plant hurdle and wind uses 6% real. The benchmark reruns
+both at 7% real.
+
+.. list-table:: Plant hurdle controls
+   :header-rows: 1
+
+   * - Asset, variant and market
+     - LCOE (£/net MWh)
+     - NPV (£)
+     - Flat strike (£/billed kW-year)
+   * - CCGT base, central
+     - 177.618085
+     - −7,265,480.46
+     - 374.551642
+   * - CCGT base, high gas
+     - 215.011685
+     - −10,355,457.44
+     - 525.340901
+   * - CCGT delayed, central
+     - 303.411516
+     - −7,622,098.01
+     - 391.954392
+   * - CCGT delayed, high gas
+     - 344.797820
+     - −9,189,481.31
+     - 468.441876
+   * - Wind base, central
+     - 56.448298
+     - 4,060,763.03
+     - −171.151992
+
+Nominal hurdle NPVs are nominal discounted cash. Real hurdle NPVs are
+in December 2026 GBP. At the same CCGT plant hurdle, the central delay
+changes NPV by −£356,617.55. High gas changes base NPV by −£3,089,976.98
+and delayed NPV by −£1,567,383.30. Compare matching valuation dates,
+discount bases, reporting months and receipt scope. The annual
+comparison and sensitivity routes retain their dated-case guards.
+
+Base CCGT produces ``100 × 0.25 × 4,000 = 100,000`` MWh. It consumes
+200,000 MWh of fuel and emits and stores 20,000 tonnes each. On
+31 December 2028 nominal central costs are £5m fuel, £500,000 carbon,
+£100,000 transport and storage, £400,000 fixed O&M and £100,000 variable
+O&M. Merchant cash is £8m on that date. In high gas, the fuel cost is
+``200,000 × 42 × 1.02² = £8,739,360``. Delayed CCGT uses 184/365
+of its first operating year for 50,410.958904 net MWh. Wind generates
+160,000 net MWh. Its £8m real capex is £8.16m nominal on 31 December 2027.
+
+For each settlement use signed days since 31 December 2026 divided by
+365.25 as ``t``. The nominal CCGT factor is ``1.10**(-t)``. For a real
+hurdle ``r``, multiply nominal cash by ``(1 + r)**(-t) × 100 / payment_CPI``.
+The pinned December 2026 CPI is 100. Forecast CPI is
+``100 × 1.02**(months/12)``. For the flat strike, omit only the
+31 January 2029 target payment. Keep the £525,000 2029 service receipt
+on 31 January 2030. Divide the negative retained PV by 25,000 times the
+31 January 2029 reporting discount factor. Multiply the full strike by
+25,000 and reinsert it on that settlement date. Independent reinsertion
+gives zero NPV to half a penny. Wind's positive retained PV implies a
+negative strike in this example.
+
+At 7% real, the corresponding NPV and strike pairs, in the table's
+order, are −£7,252,767.00 / £368.162844, −£10,391,751.38 / £518.847091,
+−£7,733,969.27 / £391.262545, −£9,338,727.61 / £468.297590 and
+£3,910,709.52 / −£167.730248. Inspect ``normalized_project_costs``,
+``cost_inflation_audit``, ``annual_cashflows``, named receipt sources,
+``quote.settlements`` and ``repriced_cashflows``. Keep full precision
+for reinsertion.
+
+The independent Decimal/date check used the synthetic JSON and CSVs and
+an installed wheel from an unrelated directory. Across 1,388 comparisons,
+maximum absolute differences were £2.60e−8 for cash/PV, £2.13e−8 for the
+independently reinserted NPV, 2.74e−13 for LCOE, 1.03e−12 for strike,
+1.93e−15 for factors, 2.09e−13 for CPI and 3.20e−11 for weighted kW-years.
+The tolerances were £0.005 for cash/PV, 1e−10 for LCOE and strike,
+1e−12 for factors and CPI, and 1e−9 for physical quantities. All 30
+calculated measures matched separate single-asset calls. This is
+synthetic technical evidence for
+`#187 <https://github.com/rossmoffat/lconrg/issues/187>`_, whose
+independent assurance gate remains open. See
+:doc:`architecture/calculation-replay` for replay limits.

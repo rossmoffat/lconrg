@@ -4,11 +4,15 @@
   "id": "capacity",
   "terms": {
     "kind": "capacity",
-    "contracted_mw": "plant",
+    "contracted_mw": 100,
     "eligibility_factor": 0.5,
     "paid_year_fraction": {
       "2028": 0.5,
       "2029": 0.5
+    },
+    "settlement_dates": {
+      "2028": "2029-01-31",
+      "2029": "2030-01-31"
     }
   }
 }

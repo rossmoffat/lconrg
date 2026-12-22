@@ -525,7 +525,7 @@ def settle_concession(request: Path) -> None:
 @click.option(
     "--snapshot",
     type=click.Path(dir_okay=False, path_type=Path),
-    help="Save the plan and exact inputs for offline replay.",
+    help="Save the plan, any results and exact inputs for offline replay.",
 )
 @click.option(
     "--replay",
@@ -533,16 +533,21 @@ def settle_concession(request: Path) -> None:
     is_flag=True,
     help="Read a saved review snapshot instead of live inputs.",
 )
-def review_preview(request: Path, snapshot: Path | None, offline: bool) -> None:
-    """Preview independent plant runs and emit a JSON plan."""
+@click.option("--execute", is_flag=True, help="Calculate the applicable measures.")
+def review_preview(
+    request: Path, snapshot: Path | None, offline: bool, execute: bool
+) -> None:
+    """Preview, execute or replay independent plant runs."""
+    if offline and execute:
+        raise click.UsageError("--execute cannot be combined with --replay.")
     if offline and snapshot is not None:
         raise click.UsageError("--snapshot cannot be combined with --replay.")
     try:
         if offline:
             plan = replay_review(request)
         else:
-            captured = capture_review(request)
-            plan = captured["plan"]
+            captured = capture_review(request, execute=execute)
+            plan = captured["execution" if execute else "plan"]
             if snapshot is not None:
 
                 def write(output: IO[str], document: dict) -> None:
@@ -554,7 +559,7 @@ def review_preview(request: Path, snapshot: Path | None, offline: bool) -> None:
                 _publish_exports({snapshot: write}, captured)
         click.echo(json.dumps(plan, indent=2, sort_keys=True, allow_nan=False))
     except (OSError, TypeError, ValueError, OverflowError) as exc:
-        raise click.ClickException(f"Could not preview review: {exc}") from exc
+        raise click.ClickException(f"Could not process review: {exc}") from exc
     if any(row["status"] == "error" for row in plan["runs"]):
         raise click.exceptions.Exit(1)
 

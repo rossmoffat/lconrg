@@ -50,11 +50,22 @@
           },
           "first_operating_date": "2029-07-01"
         }
+      },
+      "capacity_quote": {
+        "start_year": 2028,
+        "term_years": 1,
+        "quote_basis": "flat"
       }
     },
     "wind": {
       "case_file": "cases/wind.split-case.json",
-      "required_curves": []
+      "required_curves": [],
+      "capacity_target": "capacity",
+      "capacity_quote": {
+        "start_year": 2028,
+        "term_years": 1,
+        "quote_basis": "flat"
+      }
     }
   },
   "benchmark": {

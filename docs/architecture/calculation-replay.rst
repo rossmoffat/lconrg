@@ -78,3 +78,40 @@ libraries. The format covers saved LCOE case files and portfolios, with inline
 dated CPI assumptions where applicable. Versioned project files, standalone
 multi-currency cash ledgers, forecasts fetched from a live service, and the
 interactive Studio and wizard are outside this format.
+
+Deterministic review snapshots
+------------------------------
+
+``lconrg review REQUEST --snapshot PLAN`` captures a preview. Add
+``--execute`` to calculate the planned measures and capture the execution.
+``lconrg review SNAPSHOT --replay`` restores whichever mode was recorded.
+In Python, use :func:`lconrg.capture_review` with ``execute=True`` for
+execution and :func:`lconrg.replay_review` for either snapshot. The
+:ref:`analyst-review-preview` shows installed-package commands, source
+migration, valuation controls and replay after both input directories move.
+
+Review snapshot version 2 records the request and software environment
+above, the plan and optional execution. The raw review JSON retains the
+CPI source, vintage, pinned observations and forecast. The plan retains
+run order and IDs, resolved fields and origins, price bases, capacity
+terms and skip and error reasons. The execution includes the financial
+results and time, basis and receipt audits, including the full-precision
+cash used to reprice the named capacity service window. Each referenced
+UTF-8 JSON and CSV used by the request is embedded byte for byte with a
+hash of its original contents. A recorded absent file reproduces the
+missing-input error. An LCOE-only review does not consume receipts.
+
+Replay verifies the outer checksum, each source hash, software identity
+and the plan and execution recalculated from those inputs. An edit to a
+recorded audit or result fails recomputation even if the outer checksum
+is updated. Paths serve as identifiers during replay. Checksums verify
+consistency, and authorship requires a separately trusted record.
+Snapshots contain the original data. Keep private snapshots with the
+appropriate inputs and keep the wheel or exact source and dependency
+versions for replay in a new environment.
+
+Review snapshot version 1 remains readable as a preview with its
+original statuses and compatibility rules. It predates the recorded
+software identity. General calculation replay manifest versions 1–3
+and their environment checks continue to serve the legacy case,
+portfolio, project measure and comparison entry points.

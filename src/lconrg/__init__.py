@@ -124,7 +124,7 @@ from .reporting import (
 from .returns import IRRResult, ProjectReturns, calculate_returns
 from .revenue import calculate_annual_revenue
 from .revenue_inputs import RevenueSchedule, load_revenue_schedules
-from .review import capture_review, preview_review, replay_review
+from .review import capture_review, execute_review, preview_review, replay_review
 from .scenario import (
     COST_LABELS,
     LIFECYCLE_COSTS,
@@ -240,6 +240,7 @@ __all__ = [
     "ReplayInputs",
     "capture_replay",
     "capture_review",
+    "execute_review",
     "preview_review",
     "replay_review",
     "capture_comparison_replay",
