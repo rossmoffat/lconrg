@@ -183,5 +183,6 @@ owner decision on that tracker.
 [Financing coverage and equity returns](architecture/financing-returns.rst)
 for [#168](https://github.com/rossmoffat/lconrg/issues/168) supplies a Python
 workbook check for contractual terms and signed equity cash.
-[Debt sizing #169](https://github.com/rossmoffat/lconrg/issues/169) follows
-delivery of #168.
+[Annual debt sizing and sculpting](architecture/debt-sizing.rst) for
+[#169](https://github.com/rossmoffat/lconrg/issues/169) covers fixed-rate sizing,
+annual service constraints and bounded cash feedback.

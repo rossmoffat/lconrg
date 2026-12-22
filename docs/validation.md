@@ -266,3 +266,23 @@ and IRR rates. Review caught a reused account mapping, omitted maturity
 and ambiguous input shapes. The calculator now snapshots each row as it
 arrives, requires a maturity observation for a supplied loan window and
 rejects unlabeled equity cash and empty cash eligibility.
+
+## Annual debt sizing
+
+The [#169 annual sizing control](architecture/debt-sizing.rst) supplies £66m
+of CFADS in each of two years. At 1.20× DSCR and 10% interest, the service
+ceiling is £55m each year and its end-of-year PV is £95.45454545m. A 60%
+limit on £150m of eligible cost caps opening debt at £90m. Contractual
+service of £51.85714286m each year gives 1.27272727× coverage and zero
+principal at maturity.
+
+An independent forward capacity bound and a whole-principal feasibility
+enumeration checked the sizing logic. The installed-wheel review passed
+39,331 comparisons across 510 static paths with 2,370 periods and six
+feedback runs. It rejected 72 invalid inputs. Its maximum static errors
+were £4.77e−14m in cash, 1.92e−15 in ratios and 5.40e−17 in discount
+factors. The maximum cash difference in the feedback control was
+£4.03e−9m. The absolute tolerances were 1e−8 in cash units and 1e−12
+for ratios and factors. The review checked exact ties between cash
+interest capacity and the unconstrained PV. Cases with an exhausted
+iteration budget expose residuals and no funded result.
