@@ -562,6 +562,10 @@ def _execute_row(
         )
         return {
             "lcoe_gbp_per_mwh": lcoe.lcoe_gbp_per_mwh,
+            "tariffs": asdict(lcoe.tariffs) if lcoe.tariffs is not None else None,
+            "annualised_fixed_cost_gbp_per_kw_year": (
+                lcoe.annualised_fixed_cost_gbp_per_kw_year
+            ),
             "annual_cashflows": lcoe.annual_cashflows.reset_index().to_dict("records"),
             "cost_breakdown_gbp_per_mwh": lcoe.cost_breakdown_gbp_per_mwh.to_dict(),
             "inflation_audit": [asdict(item) for item in lcoe.inflation_audit],
@@ -981,7 +985,26 @@ def _execution_report(plan: dict) -> dict:
 
 
 def execute_review(path: str | Path) -> dict:
-    """Execute the requested measures for the independent runs in a review."""
+    """Execute the requested measures for the independent runs in a review.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        Review request file. Source paths are resolved from their declaring
+        files.
+
+    Returns
+    -------
+    dict
+        Execution report containing a list of runs. A calculated LCOE row's
+        result includes the flat nominal headline in GBP per net MWh, the
+        tariff pair as a dictionary with the fields of
+        :class:`~lconrg.scenario.BreakEvenTariffs` (or None if unavailable),
+        and ``annualised_fixed_cost_gbp_per_kw_year``. The fixed cost uses
+        discounted capital and fixed O&M divided by discounted operating
+        net kW-years. Skipped, unsupported and error rows have a reason
+        instead of a result.
+    """
     return capture_review(path, execute=True)["execution"]
 
 

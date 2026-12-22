@@ -849,6 +849,56 @@ review uses dated GBP DCF on nominal cash with a real or nominal hurdle.
 An applicable planned row can still fail at execution if, for example,
 the full strike cannot be represented within the zero-NPV tolerance.
 
+Summarise LCOE and fixed cost
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Use calculated LCOE rows to build a pandas summary. The Python report
+from `execute_review` has the same fields as `lconrg review --execute` JSON.
+
+.. code-block:: python
+
+   import pandas as pd
+   from lconrg import execute_review
+
+   report = execute_review("samples/review/plants.review.json")
+   summary = pd.DataFrame.from_records(
+       {
+           "run": row["id"],
+           "real_lcoe_gbp_per_mwh": row["result"]["tariffs"]["inflation_linked_gbp_per_mwh"],
+           "price_month": row["result"]["tariffs"]["reporting_price_date"],
+           "annualised_fixed_cost_gbp_per_kw_year": row["result"][
+               "annualised_fixed_cost_gbp_per_kw_year"
+           ],
+       }
+       for row in report["runs"]
+       if row["measure"] == "lcoe" and row["status"] == "calculated"
+   )
+
+The real LCOE is the CPI-linked starting tariff in GBP per net MWh in
+the reported ``YYYY-MM`` price month. Each payment uses the ratio of its
+month's CPI to that reference month's CPI. The flat nominal quote,
+``tariffs.flat_nominal_gbp_per_mwh``, equals the existing
+``lcoe_gbp_per_mwh`` and pays a constant nominal amount per net MWh.
+Multiplying each quote by its own revenue weight recovers the same
+``tariffs.discounted_cost_gbp``. The flat weight
+(``tariffs.flat_revenue_weight_mwh``) is discounted net MWh. The indexed
+weight (``tariffs.indexed_revenue_weight_mwh``) also applies the CPI ratio
+for each period.
+
+Annualised fixed cost divides the discounted capital and fixed O&M from
+the same valuation ledger by discounted operating net kW-years, including
+the operating fraction of a first-period stub. Its units are GBP per net
+kW-year on that ledger basis, distinct from a CPI-linked quote per billed
+kW-year or a cost expressed in the reporting month's prices.
+``cost_breakdown_gbp_per_mwh`` keeps the signed components of the flat
+nominal headline. A CPI-linked cost breakdown is outside this report.
+
+Skipped, unsupported and error rows carry a ``reason`` in place of a
+``result``. Review these rows separately when checking coverage. Execution
+snapshots replay offline with the recorded package build and runtime.
+Use the original build and runtime for an older fingerprint, or execute
+the original request again on the current build to capture these fields.
+
 Reconcile the worked review
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
