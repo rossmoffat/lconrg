@@ -8,6 +8,8 @@ from lconrg import (
     UKVAT,
     CashAccount,
     CashPosting,
+    FinanceCashFlows,
+    FinancePeriod,
     InterestWithholding,
     TaxAccrual,
     TaxAsset,
@@ -23,6 +25,7 @@ from lconrg import (
     UKWithholding,
     VATInvoice,
     VATPurchaseTerms,
+    calculate_finance,
     calculate_tax,
     reconcile_cash,
 )
@@ -102,6 +105,14 @@ def test_two_period_tax_and_cash():
     (full_cash,) = reconcile_cash({ACCOUNT: 0}, postings, start=START, end=PAID)
     assert first_cash.closing_minor == 2_000_000
     assert second_cash.closing_minor == full_cash.closing_minor == 785_000
+    waterfall = calculate_finance(
+        ACCOUNT,
+        start=START,
+        periods=(FinancePeriod(END), FinancePeriod(PAID)),
+        cash_flows=FinanceCashFlows(receipts=postings[:1], taxes=result.postings),
+    )
+    assert [row.taxes_minor for row in waterfall] == [0, -1_215_000]
+    assert [row.cash.closing_minor for row in waterfall] == [2_000_000, 785_000]
     with pytest.raises(ValueError, match="Duplicate cash"):
         result.combine_cash(postings)
 

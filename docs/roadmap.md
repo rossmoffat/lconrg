@@ -144,3 +144,8 @@ specialist review of the calculations remains a condition of acceptance.
 [#165](https://github.com/rossmoffat/lconrg/issues/165) applies supplied
 hedges and cash restrictions to a funded project before sizing. It keeps
 noncash debt translation separate from settlement and distributions.
+
+The [M3 project-company waterfall](architecture/project-waterfall.rst) for
+[#166](https://github.com/rossmoffat/lconrg/issues/166) reconciles dated
+operating cash, facility priorities, reserves, shortfalls and permitted
+distributions for a single entity and currency.

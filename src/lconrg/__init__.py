@@ -84,6 +84,17 @@ from .debt import (
     FloatingDebtRate,
     schedule_debt,
 )
+from .finance import (
+    FinanceCashFlows,
+    FinanceFacility,
+    FinanceFacilityResult,
+    FinancePeriod,
+    FinancePeriodResult,
+    FinanceReserve,
+    FinanceReserveResult,
+    ReserveRequirement,
+    calculate_finance,
+)
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
 from .market import MarketProfile, load_market_profile
 from .measures import (
@@ -255,6 +266,15 @@ __all__ = [
     "CashBalance",
     "CashPosting",
     "reconcile_cash",
+    "FinanceCashFlows",
+    "FinanceFacility",
+    "FinanceFacilityResult",
+    "FinancePeriod",
+    "FinancePeriodResult",
+    "FinanceReserve",
+    "FinanceReserveResult",
+    "ReserveRequirement",
+    "calculate_finance",
     "InflationAuditRow",
     "InflationCurve",
     "DiscountCurve",
