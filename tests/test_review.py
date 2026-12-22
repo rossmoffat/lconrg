@@ -2,12 +2,21 @@ import hashlib
 import json
 import shutil
 from collections import Counter
+from dataclasses import asdict
+from datetime import date
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
 
-from lconrg import capture_review, execute_review, preview_review, replay_review
+from lconrg import (
+    calculate_lcoe,
+    capture_review,
+    execute_review,
+    load_case,
+    preview_review,
+    replay_review,
+)
 from lconrg.cli import main
 
 SAMPLES = Path(__file__).resolve().parents[1] / "samples"
@@ -339,12 +348,154 @@ def test_execute_matches_plan_and_preserves_plant_rows(review_path):
     assert last["retained_forecast_cash"] == 525_000
 
 
+def test_review_lcoe_reporting_matches_single_case_api(review_path, tmp_path):
+    execution = rows(execute_review(review_path))
+    case_path = tmp_path / "resolved.case.json"
+    calculated = [
+        row
+        for row in execution.values()
+        if row["measure"] == "lcoe" and row["status"] == "calculated"
+    ]
+    assert len(calculated) == 10
+    for row in calculated:
+        write_json(
+            case_path,
+            {key: row["resolved"][key] for key in ("plant", "scenario", "financial")},
+        )
+        case = load_case(case_path)
+        direct = calculate_lcoe(case.plant, case.scenario, case.financial)
+        assert direct.tariffs is not None
+        reported = row["result"]
+        assert reported["tariffs"] == asdict(direct.tariffs)
+        assert reported["lcoe_gbp_per_mwh"] == direct.lcoe_gbp_per_mwh
+        assert reported["cost_breakdown_gbp_per_mwh"] == (
+            direct.cost_breakdown_gbp_per_mwh.to_dict()
+        )
+        assert reported["annualised_fixed_cost_gbp_per_kw_year"] == (
+            direct.annualised_fixed_cost_gbp_per_kw_year
+        )
+
+    for variant in ("base", "delayed"):
+        for hurdle in ("plant", "common-real"):
+            central = execution[f"ccgt/{variant}/central/{hurdle}/lcoe"]["result"]
+            stress = execution[f"ccgt/{variant}/high-gas/{hurdle}/lcoe"]["result"]
+            assert stress["lcoe_gbp_per_mwh"] > central["lcoe_gbp_per_mwh"]
+            assert (
+                stress["annualised_fixed_cost_gbp_per_kw_year"]
+                == (central["annualised_fixed_cost_gbp_per_kw_year"])
+            )
+            skip = execution[f"wind/base/high-gas/{hurdle}/lcoe"]
+            assert skip["status"] == "skipped"
+            assert "result" not in skip
+
+
+@pytest.mark.parametrize(
+    ("asset", "variant", "market", "hurdle", "rate", "real"),
+    [
+        ("ccgt", "delayed", "high-gas", "plant", 0.10, False),
+        ("ccgt", "delayed", "high-gas", "common-real", 0.07, True),
+        ("wind", "base", "central", "plant", 0.06, True),
+        ("wind", "base", "central", "common-real", 0.07, True),
+    ],
+)
+def test_review_lcoe_reporting_reconciles_dated_inputs(
+    review_path, asset, variant, market, hurdle, rate, real
+):
+    request = read_json(review_path)
+    request["measures"] = ["lcoe"]
+    request["dated"]["reporting_price_date"] = "2026-11"
+    request["dated"]["inflation_actuals"]["months"].update(
+        {"2026-11": 98, **{f"2027-{month:02d}": 105 for month in range(1, 13)}}
+    )
+    write_json(review_path, request)
+    gas = review_path.parent / "curves/high-gas.csv"
+    gas.write_text(gas.read_text().replace("2026-12", "2028-06"))
+    wind = review_path.parent / "plants/wind.plant.json"
+    wind_data = read_json(wind)
+    wind_data["plant"]["residual_value_gbp"] = {"2028": 20_000}
+    write_json(wind, wind_data)
+
+    result = rows(execute_review(review_path))[
+        f"{asset}/{variant}/{market}/{hurdle}/lcoe"
+    ]["result"]
+    tariffs = result["tariffs"]
+    valuation = date(2026, 12, 31)
+
+    def discount(year, cpi):
+        days = (date(year, 12, 31) - valuation).days
+        return (1 + rate) ** (-days / 365.25) * (100 / cpi if real else 1)
+
+    if asset == "ccgt":
+        fraction = 184 / 365
+        payment_cpi = 105 * 1.02**2
+        gas_base = 105 * 1.02**0.5
+        df = discount(2029, payment_cpi)
+        capex_pv = 11_000_000 * discount(2028, 105 * 1.02)
+        fixed_pv = 400_000 * fraction * df
+        fuel_pv = 200_000 * fraction * 44 * payment_cpi / gas_base * df
+        carbon_pv = 20_000 * fraction * 27 * df
+        other_pv = (100_000 + 20_000 * 5) * fraction * df
+        cost = capex_pv + fixed_pv + fuel_pv + carbon_pv + other_pv
+        generation = 100_000 * fraction
+        fuel_audit = next(
+            item
+            for item in result["inflation_audit"]
+            if "fuel_gbp" in item["cost_lines"]
+        )
+        assert fuel_audit["base_cpi_source"] == "forecast"
+        assert fuel_audit["payment_cpi_source"] == "forecast"
+        assert fuel_audit["price_base_month"] == "2028-06"
+        assert fuel_audit["base_cpi"] == pytest.approx(gas_base, rel=0, abs=1e-12)
+    else:
+        fraction = 1
+        payment_cpi = 105 * 1.02
+        df = discount(2028, payment_cpi)
+        capex_pv = 8_000_000 * 105 / 100 * discount(2027, 105)
+        fixed_pv = 200_000 * payment_cpi / 100 * df
+        residual_pv = -20_000 * payment_cpi / 100 * df
+        cost = capex_pv + fixed_pv + residual_pv
+        generation = 160_000
+        assert result["cost_breakdown_gbp_per_mwh"]["residual_value_gbp"] == (
+            pytest.approx(residual_pv / (generation * df), rel=0, abs=1e-10)
+        )
+        assert all(
+            item["base_cpi_source"] == "actual" for item in result["inflation_audit"]
+        )
+
+    flat_weight = generation * df
+    indexed_weight = flat_weight * payment_cpi / 98
+    assert tariffs["reporting_price_date"] == "2026-11"
+    assert tariffs["discounted_cost_gbp"] == pytest.approx(cost, rel=0, abs=0.005)
+    assert tariffs["flat_revenue_weight_mwh"] == pytest.approx(
+        flat_weight, rel=0, abs=1e-9
+    )
+    assert tariffs["indexed_revenue_weight_mwh"] == pytest.approx(
+        indexed_weight, rel=0, abs=1e-9
+    )
+    assert tariffs["flat_nominal_gbp_per_mwh"] == result["lcoe_gbp_per_mwh"]
+    assert sum(result["cost_breakdown_gbp_per_mwh"].values()) == pytest.approx(
+        result["lcoe_gbp_per_mwh"], rel=0, abs=1e-10
+    )
+    for quote, weight in (
+        (tariffs["flat_nominal_gbp_per_mwh"], flat_weight),
+        (tariffs["inflation_linked_gbp_per_mwh"], indexed_weight),
+    ):
+        assert quote == pytest.approx(cost / weight, rel=0, abs=1e-10)
+        assert quote * weight == pytest.approx(cost, rel=0, abs=0.005)
+    assert result["annualised_fixed_cost_gbp_per_kw_year"] == pytest.approx(
+        (capex_pv + fixed_pv) / (100_000 * fraction * df), rel=0, abs=1e-10
+    )
+
+
 def test_execution_replay_checks_runtime_and_recomputes_audit(review_path, tmp_path):
     path = tmp_path / "execution.snapshot.json"
     cli = invoke(review_path, "--execute", "--snapshot", path)
     assert cli.exit_code == 0, cli.output
     snapshot = read_json(path)
     assert snapshot == capture_review(review_path, execute=True)
+    assert (
+        json.loads(cli.output) == snapshot["execution"] == execute_review(review_path)
+    )
     assert snapshot["schema_version"] == 2
     assert snapshot["request"] == {"review_file": review_path.name, "execute": True}
     review_path.parent.rename(tmp_path / "moved-review")
@@ -363,11 +514,38 @@ def test_execution_replay_checks_runtime_and_recomputes_audit(review_path, tmp_p
     with pytest.raises(ValueError, match="recorded LCONRG code and runtime"):
         replay_review(path)
     snapshot["runtime"]["python"] = original_runtime
-    quote = rows(snapshot["execution"])["ccgt/base/central/plant/capacity-break-even"]
-    quote["result"]["quote"]["settlements"][0]["replacement_pv"] = 0
+    tariffs = rows(snapshot["execution"])["ccgt/base/central/plant/lcoe"]["result"][
+        "tariffs"
+    ]
+    original_quote = tariffs["inflation_linked_gbp_per_mwh"]
+    tariffs["inflation_linked_gbp_per_mwh"] += 1
     rewrite()
     with pytest.raises(ValueError, match="recorded execution"):
         replay_review(path)
+    tariffs["inflation_linked_gbp_per_mwh"] = original_quote
+    capacity = rows(snapshot["execution"])[
+        "ccgt/base/central/plant/capacity-break-even"
+    ]
+    capacity["result"]["quote"]["settlements"][0]["replacement_pv"] = 0
+    rewrite()
+    with pytest.raises(ValueError, match="recorded execution"):
+        replay_review(path)
+
+
+def test_legacy_review_plan_snapshot_still_replays(review_path, tmp_path):
+    request = read_json(review_path)
+    request["measures"] = ["lcoe"]
+    for asset in request["assets"].values():
+        asset.pop("capacity_quote")
+    write_json(review_path, request)
+    snapshot = capture_review(review_path)
+    payload = {key: snapshot[key] for key in ("format", "plan", "sources")}
+    payload["schema_version"] = 1
+    path = tmp_path / "legacy.snapshot.json"
+    write_json(
+        path, {**payload, "sha256": checksum(json.dumps(payload, sort_keys=True))}
+    )
+    assert replay_review(path) == snapshot["plan"]
 
 
 def test_real_hurdle_preflight_validates_late_settlement_cpi(review_path):
