@@ -43,6 +43,13 @@ from .contracts import (
     PowerSettlement,
     settle_power_contracts,
 )
+from .coverage import (
+    CoverageAuditRow,
+    CoveragePeriod,
+    CoverageRatio,
+    FinancingReturns,
+    calculate_financing_returns,
+)
 from .cross_border import (
     CrossBorderPeriod,
     CrossBorderSettlement,
@@ -340,6 +347,11 @@ __all__ = [
     "FixedDebtRate",
     "FloatingDebtRate",
     "schedule_debt",
+    "CoverageAuditRow",
+    "CoveragePeriod",
+    "CoverageRatio",
+    "FinancingReturns",
+    "calculate_financing_returns",
     "CrossBorderPeriod",
     "CrossBorderSettlement",
     "FxForward",

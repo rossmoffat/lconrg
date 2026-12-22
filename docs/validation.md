@@ -247,3 +247,22 @@ differences remained. Review identified that iterator inputs or mutable
 lists could drop or alter cash obligations. The API now snapshots postings
 and reserve rules and verifies their types before allocation. These
 controls cover technical cash allocation under supplied terms.
+
+## Financing coverage and equity returns
+
+The [#168 workbook control](architecture/financing-returns.rst) checks
+contractual DSCR, both CFADS present values, gearing, equity NPV and
+annual and ACT/365F IRRs with two roots. Year-one service due is £60m
+against £45m paid. The £20m restricted balance gives no reserve credit.
+Year three is represented with an explicit unavailable DSCR.
+
+The independent reviewer checked the installed wheel in Python 3.12.14
+using 60-digit decimal arithmetic. The 9,094 checks include 160 seeded
+cases, 81 invalid inputs, exact date boundaries, and IRR reinsertion.
+Maximum absolute differences were £0.000000208 for cash and PV,
+2.86e−15 for ratios, 2.99e−16 for factors, and 1.07e−14 for IRR rates.
+The controls used half a penny for cash and 1e−12 for ratios, factors
+and IRR rates. Review caught a reused account mapping, omitted maturity
+and ambiguous input shapes. The calculator now snapshots each row as it
+arrives, requires a maturity observation for a supplied loan window and
+rejects unlabeled equity cash and empty cash eligibility.

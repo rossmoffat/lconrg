@@ -177,3 +177,11 @@ resolution of material findings. The M8 assurance conditions continue to apply.
 This amendment takes effect only after the owner explicitly approves and
 records the revised gate in #167. M3 technical acceptance requires a separate
 owner decision on that tracker.
+
+### M4 financing measures
+
+[Financing coverage and equity returns](architecture/financing-returns.rst)
+for [#168](https://github.com/rossmoffat/lconrg/issues/168) supplies a Python
+workbook check for contractual terms and signed equity cash.
+[Debt sizing #169](https://github.com/rossmoffat/lconrg/issues/169) follows
+delivery of #168.

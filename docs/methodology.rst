@@ -110,6 +110,7 @@ Validation and conventions
    architecture/irish-tax
    architecture/cross-border
    architecture/project-waterfall
+   architecture/financing-returns
    architecture/calculation-replay
    international-reference-cases
    license
