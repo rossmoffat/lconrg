@@ -354,3 +354,36 @@ points, and the regression test exercises that round trip. The example
 also passes in a core install without PyArrow. The six compatibility
 captures match both the prior published 2026.12.22.1 wheel and the
 pre-change master build byte for byte.
+
+## Conditional asset risk
+
+The [#174 weather control](architecture/asset-risk.rst) binds the windy
+path's two supplied wind observations of 14 and 19 m/s. Squaring each and
+dividing by eight gives 24.5 and 45.125 MWh. Zero residual preserves both
+amounts and the supplied 104 and 98 MWh demand exactly. The tests also
+check named stresses, original source hashes and offline market replay.
+
+The [statistical fixture](../tests/test_asset_risk.py) uses 12,000 independent
+seeds and covers uniform first and second moments, half-probability event
+frequency and same-period, lagged and cross-lagged dependence. For latent
+correlation r, a pair of half-probability event indicators has expected
+product 1/4 + asin(r)/(2π). Two uniform quantiles have expected product
+1/4 + asin(r/2)/(2π). It derives correlations from the supplied matrix and
+lag from the explicit persistence, using a two-sided Hoeffding bound and
+union bound at familywise error 1e-6 on the bounded statistics.
+
+The independent installed-wheel reference used 40,000 seeds starting at
+2,702,190, three monthly observations, persistence −0.7, and a rank-two
+correlation built from the dot products of (1, 0), (−0.6, 0.8), (0, 1) and
+(0.8, 0.6). The first two factors were half-probability events, and the
+remaining two uniform. For a signed event and signed uniform quantile the
+expected product is 2 asin(r/√2)/π. It passed all 62 controls at absolute
+tolerances 0.015263 for statistics in [0, 1] and 0.030526 for signed
+products. Maximum errors were 0.00605 and 0.009544, respectively.
+Deterministic quantities matched exactly in all 120,000 periods.
+The reviewer also checked 184 invalid inputs and callback failure.
+The first wheel split perfectly dependent binary events due to numerical
+noise in the null space. The corrected wheel passed the reproduced case,
+2,400 perfect-correlation paths and 200 embedded perfect-pair controls.
+These results verify sampling mechanics in Python 3.12.14 with NumPy 2.5.5.
+Asset calibration and cross-platform bitwise replay remain unverified.
