@@ -213,3 +213,9 @@ simulation execution and replay.
 runs Monte Carlo and Latin hypercube conditional draws through the frozen
 financing calculation. It retains weighted and unweighted paths, supports
 single-draw replay and separates calculation failures from economic defaults.
+
+[Conditional risk reporting](architecture/conditional-risk-report.rst) for
+[#176](https://github.com/rossmoffat/lconrg/issues/176) summarizes weighted
+returns, financing events and lender loss. It preserves failed mass in
+the unconditional event bounds and labels estimates by their measured
+denominators.

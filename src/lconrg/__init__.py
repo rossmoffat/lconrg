@@ -187,6 +187,17 @@ from .returns import IRRResult, ProjectReturns, calculate_returns
 from .revenue import calculate_annual_revenue
 from .revenue_inputs import RevenueSchedule, load_revenue_schedules
 from .review import capture_review, execute_review, preview_review, replay_review
+from .risk_reporting import (
+    RiskDiagnostics,
+    RiskDistribution,
+    RiskDraw,
+    RiskDriverAttribution,
+    RiskEvent,
+    RiskEventDate,
+    RiskPercentile,
+    SimulationRiskReport,
+    summarize_simulation_risk,
+)
 from .scenario import (
     COST_LABELS,
     LIFECYCLE_COSTS,
@@ -390,6 +401,15 @@ __all__ = [
     "SimulationFailure",
     "SimulationInputs",
     "SimulationResult",
+    "SimulationRiskReport",
+    "RiskDiagnostics",
+    "RiskDistribution",
+    "RiskDraw",
+    "RiskDriverAttribution",
+    "RiskEvent",
+    "RiskEventDate",
+    "RiskPercentile",
+    "summarize_simulation_risk",
     "replay_simulation_draw",
     "sample_asset_risk",
     "simulate",
