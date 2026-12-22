@@ -387,3 +387,35 @@ noise in the null space. The corrected wheel passed the reproduced case,
 2,400 perfect-correlation paths and 200 embedded perfect-pair controls.
 These results verify sampling mechanics in Python 3.12.14 with NumPy 2.5.5.
 Asset calibration and cross-platform bitwise replay remain unverified.
+
+## Seeded financed simulation
+
+The [#175 sterling control](architecture/financed-simulation.rst) reconciles
+exact 100-pence scheduled principal, actual repayment and unpaid balances
+on two weighted paths and an unweighted stress. It demonstrates an observed
+default weight of 1/4. An injected failure on one of 17 windy draws has an
+exact missing weight of 3/68. The tests replay both a failed draw and economic
+defaults, compare Monte Carlo with the existing asset-risk API, and compare
+financing rows with direct frozen-financing replay. They check one sample
+per Latin hypercube innovation stratum before dependence, and exact output
+equality across reordered paths, worker counts and batch sizes on the same
+runtime.
+
+The independent reviewer tested the installed candidate wheel on CPython
+3.12.14 with NumPy 2.5.5. Across 5,590 draws, 4,809 cash and debt
+reconciliations and 16,770 worker comparisons were exact. All 22,288
+reconstructed Latin hypercube cells occupied their expected strata.
+The reviewer matched 2,795 Monte Carlo draws to the existing conditional
+sampler, replayed 316 individually selected draws (48 failures and 128
+economic defaults), and rejected 146 invalid cases. A separate reference
+matched 2,056 seed triples and 8,224 marginal values. The maximum absolute
+marginal difference was 2.23e−16 against 1e−12. Two discrepancies found
+in review involved numeric settings in worker threads and changes to
+saved design fields. The final wheel passed the corrected controls,
+including 126 comparisons and replays with non-default numeric settings.
+
+The hash-checked v2026.12.19 wheel reproduced the six pinned captures.
+On the same legacy inputs, the candidate's isolated wheel captures matched
+the published v2026.12.22.1 wheel and pre-change master wheel byte for
+byte. These controls verify the simulation mechanics on one runtime.
+Calibration and cross-platform replay remain unverified.

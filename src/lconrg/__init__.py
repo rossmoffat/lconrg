@@ -226,6 +226,16 @@ from .sensitivity import (
     calculate_dcf_switching_value,
 )
 from .shared_costs import SharedAnnualCosts
+from .simulation import (
+    SamplingMethod,
+    SimulationCash,
+    SimulationDraw,
+    SimulationFailure,
+    SimulationInputs,
+    SimulationResult,
+    replay_simulation_draw,
+    simulate,
+)
 from .tax import (
     IrishInterestLimit,
     IrishPlantAllowanceRow,
@@ -374,7 +384,15 @@ __all__ = [
     "BernoulliRisk",
     "ConditionalAssetRisk",
     "UniformRisk",
+    "SamplingMethod",
+    "SimulationCash",
+    "SimulationDraw",
+    "SimulationFailure",
+    "SimulationInputs",
+    "SimulationResult",
+    "replay_simulation_draw",
     "sample_asset_risk",
+    "simulate",
     "MarketObservation",
     "MarketPath",
     "MarketPathCalendar",
