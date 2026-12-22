@@ -118,6 +118,14 @@ from .finance import (
     ReserveRequirement,
     calculate_finance,
 )
+from .financing_stress import (
+    FinancingCashPeriod,
+    FinancingStressPeriod,
+    FinancingStressResult,
+    FrozenFinancing,
+    freeze_financing,
+    replay_financing,
+)
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
 from .market import MarketProfile, load_market_profile
 from .measures import (
@@ -298,6 +306,12 @@ __all__ = [
     "FinanceReserveResult",
     "ReserveRequirement",
     "calculate_finance",
+    "FrozenFinancing",
+    "FinancingCashPeriod",
+    "FinancingStressPeriod",
+    "FinancingStressResult",
+    "freeze_financing",
+    "replay_financing",
     "WorkoutFacility",
     "WorkoutFacilityResult",
     "WorkoutPeriod",

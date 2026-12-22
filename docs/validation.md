@@ -302,3 +302,33 @@ across 486 paths and 4,146 periods, including 276 defaults, and rejected
 769 invalid inputs. The comparison covered opening arrears, sequence and
 funding limits, the effect of sponsor cure on DSCR eligibility, and
 restricted cash remaining when its eligible debt was extinguished.
+
+## Frozen financing stress replay
+
+The [#171 reference](architecture/frozen-financing.rst) uses one sterling
+commitment of 900 pence and three annual principal instalments
+of 300 pence. The base case and the production, FX and coupon stresses
+all reload the same saved terms. The test uses zero-penny tolerance
+for cash and principal and exact fractions for the covenant tests.
+
+Lower production and a 0.75 GBP/EUR operating quote each cause two
+consecutive unpaid closes and economic default on 31 December 2028.
+Both use 60 restricted pence in three 20-pence draws. The production
+case leaves 16 pence unpaid after a 40-pence recovery. The FX case
+clears the debt after maturity and retains 20 pence. A 2,000-basis-point
+fixing observed at the 2027 close first changes the coupon in 2028.
+Coverage falls to 432/414 there, service stays current, and a
+nine-pence sweep operates. The covenant clears at maturity.
+
+The independent reviewer derived the control before reading implementation
+results and repeated the comparison on the final installed wheel. The
+oracle matched all 16 reference closes and 4,000 closes in 1,000 seeded
+paths, including 318 defaulted paths, 942 reserve draws, 600 reserve
+replenishments and 558 sweeps. Monetary amounts, dates, exact coverage
+ratios, and cash and principal identities agreed.
+
+Review found that omitted fields in saved terms could restore defaults,
+and that rounding reported sizing fractions could shift a principal
+instalment and cause a false breach. The final installed wheel rejected
+114 JSON schema mutations and matched three independent minor-unit
+rounding controls. All three paid at maturity with the expected coverage.
