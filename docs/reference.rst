@@ -910,3 +910,19 @@ reconciliation to the construction and cash schedules.
    :members: postings, postings_with_construction
 
 .. autofunction:: lconrg.schedule_debt
+
+
+Cross-border debt service and dividends
+---------------------------------------
+
+See :doc:`architecture/cross-border` for the order of payments, quote
+direction and an example using :func:`lconrg.schedule_debt`.
+
+.. autoclass:: lconrg.FxForward
+
+.. autoclass:: lconrg.CrossBorderPeriod
+
+.. autoclass:: lconrg.CrossBorderSettlement
+   :members:
+
+.. autofunction:: lconrg.settle_cross_border

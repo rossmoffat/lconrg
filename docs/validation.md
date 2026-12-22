@@ -181,3 +181,10 @@ found a CPI vintage needing CSV formula escaping. The export now uses the
 same treatment as the existing CPI audit CSV while retaining the input
 text in JSON. `tests/test_dated_real_dcf.py` verifies API/CLI parity and
 byte-for-byte replay of JSON and CSVs after the original sources move.
+
+The [M3 cross-border reference](architecture/cross-border.rst) reconciles
+a EUR project's USD principal, interest and swap, forward purchases,
+collateral, dividend limits, withholding and noncash translation. Run
+`uv run --locked python docs/examples/debt/cross_border.py` to compare
+the debt and settlement APIs with both independently derived paths to
+the cent. The assumed withholding rate has no jurisdictional significance.
