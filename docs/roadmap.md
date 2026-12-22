@@ -149,3 +149,31 @@ The [M3 project-company waterfall](architecture/project-waterfall.rst) for
 [#166](https://github.com/rossmoffat/lconrg/issues/166) reconciles dated
 operating cash, facility priorities, reserves, shortfalls and permitted
 distributions for a single entity and currency.
+
+### Proposed M3 acceptance amendment
+
+The roadmap owner may accept the documented component scope in
+[#167](https://github.com/rossmoffat/lconrg/issues/167) after reviewing the
+independent technical reconciliations, compatibility, performance and CI
+evidence, and resolving any material technical findings. The scope covers the
+single-company, functional-currency waterfall and the separately reconciled
+construction, tax, debt and cross-border schedules. Integrated cross-border
+post-default reconciliation remains outside the documented M3 scope.
+
+The existing standalone UK and Republic of Ireland tax schedules in
+[#163](https://github.com/rossmoffat/lconrg/issues/163) and
+[#164](https://github.com/rossmoffat/lconrg/issues/164) are technically tested
+within their documented scope. Independent human specialist assurance for both
+jurisdictions remains unverified and is an explicit limitation on M3 acceptance.
+Record that limitation with the owner's technical acceptance decision.
+
+Carry the outstanding specialist evidence for both schedules into the existing
+country coverage review in [#188](https://github.com/rossmoffat/lconrg/issues/188).
+Independently substantiated specialist sign-off remains mandatory before
+assured or production tax use. Record the reviewed revision, covered rules and
+effective dates, independent reconciliations, tolerances, exclusions and
+resolution of material findings. The M8 assurance conditions continue to apply.
+
+This amendment takes effect only after the owner explicitly approves and
+records the revised gate in #167. M3 technical acceptance requires a separate
+owner decision on that tracker.
