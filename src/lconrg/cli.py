@@ -30,7 +30,7 @@ from ._serialization import (
 from .case import Case, load_case
 from .comparison import ComparisonDecision, compare_results
 from .dated import ONS_CPI_URL, ons_cpi_snapshot
-from .measures import ProjectMeasure, calculate_measure
+from .measures import DatedCapacityQuote, ProjectMeasure, calculate_measure
 from .portfolio import PortfolioEntry, PortfolioResult, calculate_portfolio
 from .refresh import ComparisonOptions, ComparisonResult, compare_measures
 from .replay import (
@@ -723,9 +723,13 @@ def _show_portfolio(members: dict[str, PortfolioResult], *, include_dcf: bool) -
 )
 @click.option("--case", "case_name", help="Select one member for a project measure.")
 @click.option("--target", help="Capacity stream ID.")
-@click.option("--start-year", type=int, help="First payment year of the replacement.")
 @click.option(
-    "--term-years", type=int, help="Number of payment years in the replacement."
+    "--start-year",
+    type=int,
+    help="First service year for dated DCF or payment year for annual DCF.",
+)
+@click.option(
+    "--term-years", type=int, help="Number of years in the replacement window."
 )
 @click.option("--quote-basis", type=click.Choice(["flat", "indexed"]))
 def portfolio(
@@ -923,6 +927,8 @@ def _show_measure(result: ProjectMeasure, as_json: bool) -> None:
         else "unavailable"
     )
     date = result.base.valuation_date if result.base is not None else None
+    if isinstance(result.quote, DatedCapacityQuote):
+        date = result.quote.valuation_date
     valuation = f"date {date}" if date is not None else f"year {result.valuation_year}"
     if result.base is not None and result.base.reporting_price_date is not None:
         npv += f" in {result.base.reporting_price_date} prices"
@@ -942,6 +948,22 @@ def _show_measure(result: ProjectMeasure, as_json: bool) -> None:
             f"{quote.target} ({quote.start_year}–{end_year}): {result.currency} "
             f"{quote.rate_per_kw_year:,.8f} per billed kW-year ({basis})"
         )
+        if isinstance(quote, DatedCapacityQuote):
+            _show_dated_capacity(quote, result.currency)
+
+
+def _show_dated_capacity(quote: DatedCapacityQuote, currency: str) -> None:
+    price_basis = (
+        f"{quote.reporting_price_date} prices"
+        if quote.reporting_price_date
+        else "nominal valuation-date prices"
+    )
+    click.echo(
+        f"Retained PV: {currency} {quote.retained_npv:,.8g}; "
+        f"repriced NPV: {currency} {quote.repriced_npv:,.8g} ({price_basis})"
+    )
+    click.echo(f"Weighted billed kW-years: {quote.discounted_kw_years:,.8g}")
+    click.echo("Use --json for the full service and settlement audit.")
 
 
 def _portfolio_report(

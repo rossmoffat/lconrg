@@ -209,14 +209,14 @@
               "allOf": [{"$ref": "common.schema.json#/definitions/text"}]
             },
             "billed_kw": {
-              "description": "Billed capacity in kW by payment year.",
+              "description": "Effective billed kW-years by service year for dated quotes, or billed kW by payment year for annual quotes.",
               "type": "object",
               "propertyNames": {"pattern": "^[0-9]+$"},
               "additionalProperties": {"type": "number", "minimum": 0},
               "minProperties": 1
             },
             "contracted_mw": {
-              "description": "Contracted MW as a scalar or by year. Use plant to take rated MW from the plant case.",
+              "description": "Contracted MW as a scalar or by year. The plant shortcut is available for annual quotes.",
               "anyOf": [
                 {"const": "plant"},
                 {
@@ -253,6 +253,13 @@
                   "additionalProperties": {"type": "number"}
                 }
               ]
+            },
+            "settlement_dates": {
+              "description": "Optional exact payment dates keyed by service year for dated project DCF.",
+              "type": "object",
+              "propertyNames": {"pattern": "^[0-9]+$"},
+              "additionalProperties": {"$ref": "common.schema.json#/definitions/date"},
+              "minProperties": 1
             },
             "indexation": {"$ref": "#/definitions/capacityIndex"},
             "indexed_price_per_kw_year": {
@@ -331,14 +338,14 @@
           "allOf": [{"$ref": "common.schema.json#/definitions/numberProfile"}]
         },
         "billed_kw": {
-          "description": "Billed capacity in kW by payment year.",
+          "description": "Effective billed kW-years by service year for dated quotes, or billed kW by payment year for annual quotes.",
           "type": "object",
           "propertyNames": {"pattern": "^[0-9]+$"},
           "additionalProperties": {"type": "number", "minimum": 0},
           "minProperties": 1
         },
         "contracted_mw": {
-          "description": "Contracted MW as a scalar or by year. Use plant to take rated MW from the plant case.",
+          "description": "Contracted MW as a scalar or by year. The plant shortcut is available for annual quotes.",
           "anyOf": [
             {"const": "plant"},
             {

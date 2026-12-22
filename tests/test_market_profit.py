@@ -169,8 +169,16 @@ def test_dated_gross_and_net_reconcile_with_csv_and_direct_profiles(
     assert (
         dispatch.fuel_gbp + dispatch.carbon_emissions_gbp + dispatch.variable_opex_gbp
     ) / dispatch.generation_mwh == pytest.approx(61)
-    with pytest.raises(ValueError, match="project-npv only"):
-        _measure(entry, QUOTE)
+    gross_quote = _measure(_gross(entry), QUOTE)
+    net_quote = _measure(entry, QUOTE)
+    assert gross_quote.quote.rate_per_kw_year == pytest.approx(26.01291804406069)
+    assert net_quote.quote.rate_per_kw_year == gross_quote.quote.rate_per_kw_year
+    assert abs(net_quote.quote.repriced_npv) <= net_quote.quote.npv_tolerance
+    assert net_quote.receipts["market_profit"] == audit
+    assert net_quote.repriced.annual_cashflows["operating_costs"].tolist() == [
+        0,
+        500_000,
+    ]
 
 
 @pytest.mark.parametrize(

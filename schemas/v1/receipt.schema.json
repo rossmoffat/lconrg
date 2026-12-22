@@ -11,7 +11,7 @@
         {"$ref": "portfolio.schema.json#/definitions/receiptStream"},
         {
           "propertyNames": {
-            "enum": ["kind", "billed_kw", "contracted_mw", "eligibility_factor", "paid_year_fraction", "indexation"]
+            "enum": ["kind", "billed_kw", "contracted_mw", "eligibility_factor", "paid_year_fraction", "indexation", "settlement_dates"]
           }
         }
       ]

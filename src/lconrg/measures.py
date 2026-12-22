@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from ._pricing import ResolvedPricing, resolve_pricing
@@ -15,14 +16,17 @@ from ._receipts import (
     _total_receipts,
 )
 from .case import Case
-from .dated import InflationAuditRow, Timeline
+from .dated import InflationAuditRow, Timeline, financial_period
 from .dcf import (
     DCFProject,
     DCFResult,
+    _break_even_price,
     _calculate_dcf,
     _capacity_weight,
     _prepare_capacity_valuation,
     _price_capacity,
+    _repricing_tolerance,
+    _revenue_weight,
     _validate_repriced_npv,
 )
 from .fx import _finite
@@ -31,6 +35,7 @@ from .portfolio import (
     _dated_member_costs,
     _dcf_hurdle_source,
     _project_receipts,
+    _value_receipt_streams,
     load_portfolio,
 )
 from .scenario import calendar_year
@@ -105,6 +110,41 @@ class CapacityQuote:
 
 
 @dataclass(frozen=True, slots=True)
+class CapacitySettlement:
+    """Service eligibility and nominal cash for one target forecast period."""
+
+    service_year: int
+    in_window: bool
+    eligible: bool
+    settlement_date: str
+    billed_kw_years: float | None
+    forecast_cash: float | None
+    retained_forecast_cash: float | None
+    quote_multiplier: float | None
+    nominal_discount_factor: float | None
+    reporting_discount_factor: float | None
+    weighted_billed_kw_years: float
+    replacement_cash: float
+    replacement_pv: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DatedCapacityQuote(CapacityQuote):
+    """Capacity quote in nominal payment terms with exact settlement evidence.
+
+    The inherited window is in service years. The denominator and the retained
+    and repriced NPVs all use the DCF reporting basis.
+    """
+
+    valuation_date: str
+    reporting_price_date: str | None
+    retained_npv: float
+    npv_tolerance: float
+    settlements: tuple[CapacitySettlement, ...]
+    quote_cash_flow_basis: str = "nominal"
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectMeasure:
     """Annual valuation conventions, base cash flows and any capacity quote.
 
@@ -145,6 +185,8 @@ class ProjectMeasure:
         Full replacement results. None for a project NPV-only request.
     cost_inflation_audit : tuple of InflationAuditRow
         Source-to-payment CPI conversions for dated real-hurdle projects.
+    repriced : DCFResult or None
+        Full repriced ledger for dated capacity replacement.
     """
 
     case: str
@@ -160,6 +202,7 @@ class ProjectMeasure:
     receipts: dict[str, dict]
     quote: CapacityQuote | None
     cost_inflation_audit: tuple[InflationAuditRow, ...] = ()
+    repriced: DCFResult | None = None
 
     @property
     def npv(self) -> float | None:
@@ -189,10 +232,11 @@ class ProjectMeasure:
             if self.base
             else None
         )
-        if self.base is not None and self.base.valuation_date is not None:
-            result["valuation_date"] = self.base.valuation_date
-            if self.base.reporting_price_date is not None:
-                result["reporting_price_date"] = self.base.reporting_price_date
+        dated = self.base if self.base is not None else self.repriced
+        if dated is not None and dated.valuation_date is not None:
+            result["valuation_date"] = dated.valuation_date
+            if dated.reporting_price_date is not None:
+                result["reporting_price_date"] = dated.reporting_price_date
                 result["cost_inflation_audit"] = [
                     {**asdict(row), "cost_lines": list(row.cost_lines)}
                     for row in self.cost_inflation_audit
@@ -208,6 +252,12 @@ class ProjectMeasure:
                     str(year): factor
                     for year, factor in self.quote.index_multipliers.items()
                 }
+            if isinstance(self.quote, DatedCapacityQuote):
+                quote["settlements"] = [asdict(row) for row in self.quote.settlements]
+        if self.repriced is not None:
+            result["repriced_cashflows"] = (
+                self.repriced.annual_cashflows.reset_index().to_dict("records")
+            )
         result["quote"] = quote
         return result
 
@@ -375,6 +425,137 @@ def _quote_capacity(
     return quote, repriced
 
 
+def _window_cash(stream: _ReceiptStream, cash: dict[int, float]) -> _ReceiptStream:
+    return replace(
+        stream,
+        cash=stream.cash | cash,
+        missing_price_years=stream.missing_price_years - cash.keys(),
+    )
+
+
+def _dated_capacity_quote(
+    entry: PortfolioEntry,
+    project: DCFProject,
+    ledger: pd.DataFrame | None,
+    streams: dict[str, _ReceiptStream],
+    request: _CapacityRequest,
+    timeline: Timeline,
+) -> tuple[DatedCapacityQuote, DCFResult]:
+    target, stream = _contract(streams, request.target)
+    years = request.years()
+    if stream.uses_plant_capacity:
+        raise ValueError(
+            "Dated capacity requires explicit billed quantities or contracted MW."
+        )
+    if missing := sorted(set(years) - stream.billed_kw.keys()):
+        raise ValueError(
+            f"Dated capacity requires billed kW-years for service years {missing}."
+        )
+    capacity = {year: stream.billed_kw[year] for year in years}
+    eligible = {year: amount for year, amount in capacity.items() if amount > 0}
+    if not eligible:
+        raise ValueError("Discounted billed capacity must be positive.")
+    basis = request.quote_basis or "flat"
+    index = stream.index if basis == "indexed" else None
+    if basis == "indexed" and index is None:
+        raise ValueError(
+            "Indexed capacity quotes require indexation for the target stream."
+        )
+    multipliers = {year: index.multipliers[year] if index else 1.0 for year in eligible}
+    retained_streams = streams | {
+        target: _window_cash(stream, dict.fromkeys(eligible, 0.0))
+    }
+    retained = _value_receipt_streams(
+        entry, project, ledger, retained_streams, timeline
+    )
+
+    service_years = sorted(capacity.keys() | stream.cash.keys())
+    dates = {
+        year: (
+            stream.settlement_dates[year]
+            if year in stream.settlement_dates
+            else financial_period(year, timeline.year_end).end
+        ).isoformat()
+        for year in service_years
+    }
+    cashflows = retained.annual_cashflows.reset_index().set_index(
+        ["year", "payment_date"]
+    )
+    reporting_factors = cashflows["discount_factor"]
+    nominal_factors = cashflows.get("nominal_discount_factor", reporting_factors)
+    dates_by_year = {year: (year, dates[year]) for year in service_years}
+    volumes = np.array(list(eligible.values()))
+    index_factors = np.array(list(multipliers.values()))
+    discount = np.array(
+        [reporting_factors.loc[dates_by_year[year]] for year in eligible]
+    )
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        weights = (volumes * discount) * index_factors
+    weight = _revenue_weight(weights, volumes, "Discounted billed capacity")
+    rate, replacement = _break_even_price(
+        -retained.npv, weight, volumes, index_factors, "capacity rate"
+    )
+    payments = dict(zip(eligible, map(float, replacement), strict=True))
+    period_weights = dict(zip(eligible, map(float, weights), strict=True))
+    repriced = _value_receipt_streams(
+        entry,
+        project,
+        ledger,
+        streams | {target: _window_cash(stream, payments)},
+        timeline,
+    )
+    _validate_repriced_npv(
+        repriced.npv,
+        retained.npv,
+        "Dated capacity replacement cannot be represented with zero project NPV.",
+    )
+    settlements = tuple(
+        CapacitySettlement(
+            service_year=year,
+            in_window=year in years,
+            eligible=year in eligible,
+            settlement_date=dates[year],
+            billed_kw_years=stream.billed_kw.get(year),
+            forecast_cash=stream.cash.get(year),
+            retained_forecast_cash=0.0 if year in eligible else stream.cash.get(year),
+            quote_multiplier=multipliers.get(year),
+            nominal_discount_factor=nominal_factors.get(dates_by_year[year]),
+            reporting_discount_factor=reporting_factors.get(dates_by_year[year]),
+            weighted_billed_kw_years=period_weights.get(year, 0.0),
+            replacement_cash=payments.get(year, 0.0),
+            replacement_pv=(
+                payments[year] * reporting_factors.loc[dates_by_year[year]]
+                if year in eligible
+                else 0.0
+            ),
+        )
+        for year in service_years
+    )
+    return DatedCapacityQuote(
+        target=target,
+        start_year=years.start,
+        term_years=len(years),
+        billed_kw=capacity,
+        residual_cost_pv=-retained.npv,
+        discounted_kw_years=weight,
+        rate_per_kw_year=rate,
+        repriced_npv=repriced.npv,
+        assumed_rate_per_kw_year=None,
+        difference_per_kw_year=None,
+        quote_basis=basis,
+        index_name=index.name if index else None,
+        index_reference_year=index.reference_year if index else None,
+        index_multipliers={year: index.multipliers[year] for year in years}
+        if index
+        else None,
+        valuation_date=timeline.valuation.isoformat(),
+        reporting_price_date=retained.reporting_price_date,
+        retained_npv=retained.npv,
+        npv_tolerance=_repricing_tolerance(retained.npv),
+        settlements=settlements,
+    ), repriced
+
+
 def calculate_measure(
     portfolio: str | Path | Mapping[str, PortfolioEntry],
     *,
@@ -390,15 +571,18 @@ def calculate_measure(
     Dated shared GBP projects support nominal and real hurdles for project NPV
     with aggregate nominal or named source-basis receipts. For a real hurdle,
     NPV is expressed in the declared reporting price month.
-    Capacity replacement uses annual timing.
     Capacity replacement excludes the target forecast for the requested
-    payment years and keeps all other cash, including the same contract
+    service years for dated DCF (payment years for annual DCF) and keeps
+    all other cash, including the same contract
     outside the window. A missing forecast price for positive billed kW
     inside the target window leaves base NPV unavailable.
     Market profit can replace gross energy receipts and matching fuel and
     carbon emissions charges in either measure.
     A flat quote uses the project's real or nominal cash-flow basis.
-    An indexed quote uses the target's index reference and payment-year factors.
+    An indexed quote uses the target's index reference and applicable factors.
+    Dated quotes use nominal payment terms, with any explicit settlement_dates
+    from the target independently of the service-year window. The denominator
+    and repriced NPV use the same reporting basis.
 
     Parameters
     ----------
@@ -412,7 +596,7 @@ def calculate_measure(
         Capacity stream to replace. Defaults to the sole capacity stream
         when the selected case has exactly one.
     start_year : int or None, optional
-        First payment year of the replacement, inclusive.
+        First service year for dated DCF or payment year for annual DCF, inclusive.
     term_years : int or None, optional
         Positive number of calendar years to replace. Start and term are
         required for capacity replacement. Supply billed kW for each year.
@@ -441,11 +625,14 @@ def calculate_measure(
         )
     if quote_basis not in (None, "flat", "indexed"):
         raise ValueError("Capacity quote basis must be flat or indexed.")
+    request = (
+        _CapacityRequest(target, start_year, term_years, quote_basis)
+        if measure == "capacity-break-even"
+        else None
+    )
     name, entry = _member(portfolio, case)
     shared = entry.shared_annual_costs
     if isinstance(shared, SharedAnnualCosts) and shared.dcf_valuation_date is not None:
-        if measure != "project-npv":
-            raise ValueError("Dated shared costs support project-npv only.")
         plant_case, project = entry.case, entry.dcf_project
         if not isinstance(plant_case, Case) or not isinstance(project, DCFProject):
             raise ValueError("Dated shared costs require a plant case and DCF project.")
@@ -464,17 +651,12 @@ def calculate_measure(
             name,
             entry,
             _dcf_cost_ledger(schedule.nominal),
-            None,
+            request,
             timeline=schedule.dcf_timeline,
         )
         return replace(result, cost_inflation_audit=schedule.audit)
 
     _, _, ledger = _shared_ledgers(entry)
-    request = (
-        _CapacityRequest(target, start_year, term_years, quote_basis)
-        if measure == "capacity-break-even"
-        else None
-    )
     result, _, _ = _project_measure(name, entry, ledger, request)
     return result
 
@@ -512,9 +694,14 @@ def _project_measure(
     quote = repriced = unavailable = None
     if capacity_request is not None:
         try:
-            quote, repriced = _selected_capacity(
-                project, ledger, streams, capacity_request
-            )
+            if timeline is None:
+                quote, repriced = _selected_capacity(
+                    project, ledger, streams, capacity_request
+                )
+            else:
+                quote, repriced = _dated_capacity_quote(
+                    entry, project, ledger, streams, capacity_request, timeline
+                )
         except _QuoteUnavailable as exc:
             if not allow_unavailable_quote:
                 raise
@@ -527,15 +714,7 @@ def _project_measure(
     if capacity_request is None or not any(
         stream.missing_price_years for stream in streams.values()
     ):
-        base_project = (
-            replace(project, revenue=_total_receipts(streams)) if streams else project
-        )
-        base = _calculate_dcf(
-            base_project,
-            ledger,
-            timeline=timeline,
-            hurdle_source=_dcf_hurdle_source(entry),
-        )
+        base = _value_receipt_streams(entry, project, ledger, streams, timeline)
     shared = entry.shared_annual_costs
     price_base_year = (
         entry.annual_receipts.get("price_base_year")
@@ -557,5 +736,6 @@ def _project_measure(
         base,
         _describe_receipts(streams),
         quote,
+        repriced=repriced if timeline is not None else None,
     )
     return value, repriced, unavailable

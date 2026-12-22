@@ -310,7 +310,7 @@ def test_revenue_date_precedence_and_invalid_date(
     assert price["payment_cpi"] == pytest.approx({"2027": 102, "2028": 104.04})
     assert result.npv == pytest.approx(_nominal_npv(80, dated=True), **PENNY)
     assert _portfolio(entry).dcf.npv == result.npv
-    with pytest.raises(ValueError, match="project-npv only"):
+    with pytest.raises(ValueError, match="explicit billed quantities or contracted MW"):
         _project(entry)
 
 

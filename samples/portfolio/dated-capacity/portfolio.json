@@ -1,0 +1,150 @@
+{
+  "financial": {
+    "base_year": 2027,
+    "discount_rate": 0.1,
+    "discount_rate_basis": "real",
+    "price_basis": "nominal",
+    "dated": {
+      "valuation_date": "2027-12-31",
+      "reporting_price_date": "2026-12",
+      "inflation_actuals": {
+        "source": "uk_cpi",
+        "vintage": "illustrative",
+        "months": {
+          "2026-12": 100,
+          "2027-01": 100,
+          "2027-02": 100,
+          "2027-03": 100,
+          "2027-04": 100,
+          "2027-05": 100,
+          "2027-06": 100,
+          "2027-07": 100,
+          "2027-08": 100,
+          "2027-09": 100,
+          "2027-10": 100,
+          "2027-11": 100,
+          "2027-12": 110,
+          "2028-01": 120,
+          "2028-02": 120,
+          "2028-03": 120,
+          "2028-04": 120,
+          "2028-05": 120,
+          "2028-06": 120,
+          "2028-07": 120,
+          "2028-08": 120,
+          "2028-09": 120,
+          "2028-10": 120,
+          "2028-11": 120,
+          "2028-12": 130,
+          "2029-01": 140,
+          "2029-02": 140,
+          "2029-03": 140,
+          "2029-04": 140,
+          "2029-05": 140,
+          "2029-06": 140,
+          "2029-07": 140,
+          "2029-08": 140,
+          "2029-09": 140,
+          "2029-10": 140,
+          "2029-11": 140,
+          "2029-12": 150,
+          "2030-01": 150,
+          "2030-02": 150,
+          "2030-03": 150,
+          "2030-04": 150,
+          "2030-05": 150,
+          "2030-06": 150,
+          "2030-07": 150,
+          "2030-08": 150,
+          "2030-09": 150,
+          "2030-10": 150,
+          "2030-11": 150,
+          "2030-12": 160
+        }
+      },
+      "inflation_forecast": 0
+    }
+  },
+  "cases": {
+    "synthetic": {
+      "plant": {
+        "capacity_mw": 1,
+        "efficiency": 1,
+        "start_year": 2028,
+        "lifetime_years": 1,
+        "capital_cost_gbp": {
+          "2027": 1000
+        },
+        "fixed_opex_gbp": 10,
+        "residual_value_gbp": {
+          "2029": 50
+        }
+      },
+      "scenario": {
+        "load_factor": 1,
+        "hours_in_year": 1
+      },
+      "dcf": {
+        "base_year": 2027,
+        "currency": "GBP",
+        "cash_flow_basis": "nominal"
+      },
+      "shared_annual_costs": {
+        "dcf_valuation_date": "2027-12-31"
+      },
+      "revenue_data_csv": "forecast.csv",
+      "annual_receipts": {
+        "schema_version": 1,
+        "currency": "GBP",
+        "cash_flow_basis": "nominal",
+        "streams": {
+          "contract": {
+            "kind": "capacity",
+            "contracted_mw": 0.2,
+            "eligibility_factor": 0.5,
+            "paid_year_fraction": {
+              "2027": 0.4,
+              "2028": 0.5,
+              "2029": 0.8,
+              "2030": 0.6
+            },
+            "indexation": {
+              "name": "Synthetic contract factors",
+              "reference_year": 2027,
+              "multipliers": {
+                "2027": 1,
+                "2028": 1.2,
+                "2029": 1.35,
+                "2030": 1.5
+              }
+            },
+            "settlement_dates": {
+              "2027": "2029-01-31",
+              "2028": "2029-01-31",
+              "2029": "2030-12-31",
+              "2030": "2030-12-31"
+            }
+          },
+          "other_capacity": {
+            "kind": "capacity",
+            "source": "Synthetic secondary contract",
+            "billed_kw": {
+              "2028": 10
+            },
+            "price_per_kw_year": 3,
+            "settlement_dates": {
+              "2028": "2029-01-31"
+            }
+          },
+          "energy": {
+            "kind": "energy",
+            "source": "Synthetic energy forecast",
+            "cash": {
+              "2028": 100
+            }
+          }
+        }
+      }
+    }
+  }
+}

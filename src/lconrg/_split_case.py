@@ -31,6 +31,7 @@ _RECEIPT_TERMS = {
     "paid_year_fraction",
     "billed_kw",
     "indexation",
+    "settlement_dates",
 }
 _CALCULATED_CAPACITY = {"contracted_mw", "eligibility_factor", "paid_year_fraction"}
 _DCF_FIELDS = {
