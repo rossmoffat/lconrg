@@ -113,6 +113,7 @@ Validation and conventions
    architecture/financing-returns
    architecture/debt-sizing
    architecture/debt-workout
+   architecture/frozen-financing
    architecture/calculation-replay
    international-reference-cases
    license

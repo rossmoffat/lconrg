@@ -1074,3 +1074,22 @@ timing, post-default recoveries and the worked reconciliation.
    :members:
 .. autoclass:: lconrg.WorkoutFacilityResult
    :members:
+
+Frozen financing stress replay
+------------------------------
+
+See :doc:`architecture/frozen-financing` for the closing terms, scenario
+inputs, supported scope and independently reconciled cash paths.
+
+.. autofunction:: lconrg.freeze_financing
+.. autofunction:: lconrg.replay_financing
+
+.. autoclass:: lconrg.FrozenFinancing
+   :members:
+
+.. autoclass:: lconrg.FinancingCashPeriod
+.. autoclass:: lconrg.FinancingStressPeriod
+   :members:
+
+.. autoclass:: lconrg.FinancingStressResult
+   :members:

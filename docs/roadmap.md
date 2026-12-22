@@ -190,4 +190,9 @@ annual service constraints and bounded cash feedback.
 [Covenants and economic debt workout](architecture/debt-workout.rst) for
 [#170](https://github.com/rossmoffat/lconrg/issues/170) reconciles a cure,
 senior sweep, payment default, write-down and recoveries for one company
-and currency. Frozen financing and lender stress replay follow in #171.
+and currency.
+
+[Frozen financing stress replay](architecture/frozen-financing.rst) for
+[#171](https://github.com/rossmoffat/lconrg/issues/171) saves the committed
+terms and replays production, operating FX and coupon shocks through
+the same covenant, reserve, sweep and economic default rules.
