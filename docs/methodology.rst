@@ -109,6 +109,7 @@ Validation and conventions
    architecture/uk-tax
    architecture/irish-tax
    architecture/cross-border
+   architecture/project-waterfall
    architecture/calculation-replay
    international-reference-cases
    license

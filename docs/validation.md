@@ -235,3 +235,15 @@ It derives the five applicable contexts under plant and benchmark hurdles.
 The capacity control reinserts the full strike on 31 January 2029 and
 retains the forecast for 2029 service on 31 January 2030. This is technical
 evidence for [#187](https://github.com/rossmoffat/lconrg/issues/187).
+
+The [M3 project-company waterfall reference](architecture/project-waterfall.rst)
+covers six synthetic GBP periods with negative and zero unrestricted cash,
+two senior facilities, two reserves, junior and shareholder arrears and
+a constrained distribution. It reconciles total cash in each period to
+the penny. The independent review also derived an allocation from
+cumulative claims and eligible reserve capacity for 500 seeded cases.
+Across 3,006 periods and 210,921 numerical and structural comparisons, no
+differences remained. Review identified that iterator inputs or mutable
+lists could drop or alter cash obligations. The API now snapshots postings
+and reserve rules and verifies their types before allocation. These
+controls cover technical cash allocation under supplied terms.

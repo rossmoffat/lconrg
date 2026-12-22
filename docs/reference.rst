@@ -1002,3 +1002,29 @@ direction and an example using :func:`lconrg.schedule_debt`.
    :members:
 
 .. autofunction:: lconrg.settle_cross_border
+
+Project-company finance
+-----------------------
+
+See :doc:`architecture/project-waterfall` for the payment order and reference case.
+
+.. autofunction:: lconrg.calculate_finance
+
+.. autoclass:: lconrg.FinanceCashFlows
+
+.. autoclass:: lconrg.FinanceFacility
+
+.. autoclass:: lconrg.FinancePeriod
+
+.. autoclass:: lconrg.FinanceReserve
+
+.. autoclass:: lconrg.ReserveRequirement
+
+.. autoclass:: lconrg.FinancePeriodResult
+   :members:
+
+.. autoclass:: lconrg.FinanceFacilityResult
+   :members:
+
+.. autoclass:: lconrg.FinanceReserveResult
+   :members:
