@@ -332,3 +332,25 @@ and that rounding reported sizing fractions could shift a principal
 instalment and cause a false breach. The final installed wheel rejected
 114 JSON schema mutations and matched three independent minor-unit
 rounding controls. All three paid at maturity with the expected coverage.
+
+## External joint market paths
+
+The [#173 synthetic example](architecture/market-paths.rst) checks 48
+values across two weighted paths and one named stress on 28 and 29
+February 2028. The exact decimal weights 0.25 and 0.75 sum to one. The
+windy leap-day path retains GBP -6 per MWh power, 19 m/s wind, 0.89
+GBP per EUR and an annualized sterling nominal rate of -0.002.
+High-gas has GBP 99 per MWh of fuel on that same date and no weight.
+Replay after removing the source files preserves all values and both
+original file hashes.
+
+A fresh reviewer used Python 3.12.14 and PyArrow 25.0.1 in a clean,
+isolated install. All 39 independent checks passed, including typed
+Parquet replay, exact weight and source-hash controls, absent dates,
+invalid observations and an unweighted stress. Review reproduced a
+leading-hyphen manifest filename that could be captured but failed
+on replay. The final wheel accepts the same basename at both entry
+points, and the regression test exercises that round trip. The example
+also passes in a core install without PyArrow. The six compatibility
+captures match both the prior published 2026.12.22.1 wheel and the
+pre-change master build byte for byte.

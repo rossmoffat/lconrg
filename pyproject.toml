@@ -14,6 +14,9 @@ dependencies = [
     "rich>=13.9,<16",
 ]
 
+[project.optional-dependencies]
+parquet = ["pyarrow>=19,<26"]
+
 [project.scripts]
 lconrg = "lconrg.cli:main"
 

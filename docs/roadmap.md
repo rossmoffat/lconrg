@@ -196,3 +196,9 @@ and currency.
 [#171](https://github.com/rossmoffat/lconrg/issues/171) saves the committed
 terms and replays production, operating FX and coupon shocks through
 the same covenant, reserve, sweep and economic default rules.
+
+### M5 external market paths
+
+[External joint market paths](architecture/market-paths.rst) for #173
+import weighted ensembles and named stresses with their source conventions
+and exact inputs for offline replay.
