@@ -55,6 +55,9 @@ jobs:
           version: "0.13.13"
           python-version: ${{ matrix.python-version }}
       - run: uv run --locked pytest tests
+      - name: Test optional Parquet path import and replay
+        if: matrix.python-version == '3.12'
+        run: uv run --locked --extra parquet pytest tests/test_market_paths.py -k parquet
   pandas2:
     needs: paths
     if: needs.paths.outputs.library == 'true'

@@ -12,6 +12,7 @@ The LCONRG Project
    project-npv-refresh
    reference
    methodology
+   architecture/market-paths
 
 
 LCONRG helps analysts **compare generation costs, value projects and check

@@ -128,6 +128,16 @@ from .financing_stress import (
 )
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
 from .market import MarketProfile, load_market_profile
+from .market_paths import (
+    MarketObservation,
+    MarketPath,
+    MarketPathCalendar,
+    MarketPathSeries,
+    MarketPathSet,
+    capture_market_paths,
+    load_market_paths,
+    replay_market_paths,
+)
 from .measures import (
     CapacityQuote,
     CapacitySettlement,
@@ -347,6 +357,14 @@ __all__ = [
     "LCOEResult",
     "MarketPriceBasis",
     "MarketProfile",
+    "MarketObservation",
+    "MarketPath",
+    "MarketPathCalendar",
+    "MarketPathSeries",
+    "MarketPathSet",
+    "capture_market_paths",
+    "load_market_paths",
+    "replay_market_paths",
     "IntervalSettlement",
     "MeteredInterval",
     "MeteredSettlement",

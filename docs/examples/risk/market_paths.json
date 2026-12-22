@@ -1,0 +1,28 @@
+{
+  "format": "lconrg.market-paths",
+  "schema_version": 1,
+  "source_id": "synthetic-gb-market",
+  "vintage": "worked-example-v1",
+  "as_of": "2027-12-31",
+  "observations_file": "market_paths.csv",
+  "calendar": {
+    "frequency": "daily",
+    "start": "2028-02-28",
+    "end": "2028-02-29"
+  },
+  "series": {
+    "gb-power": {"kind": "power", "unit": "GBP/MWh", "price_basis": "real", "price_base_month": "2027-12"},
+    "gb-gas": {"kind": "fuel", "unit": "GBP/MWh_fuel", "price_basis": "real", "price_base_month": "2027-12"},
+    "gb-carbon": {"kind": "carbon", "unit": "GBP/tCO2e", "price_basis": "nominal"},
+    "wind": {"kind": "weather", "unit": "m/s"},
+    "gb-demand": {"kind": "demand", "unit": "MWh"},
+    "eur-to-gbp": {"kind": "fx", "unit": "GBP/EUR"},
+    "gbp-rate": {"kind": "rate", "unit": "fraction", "price_basis": "nominal"},
+    "gb-inflation": {"kind": "inflation", "unit": "fraction"}
+  },
+  "paths": [
+    {"id": "calm", "weight": "0.25"},
+    {"id": "windy", "weight": "0.75"}
+  ],
+  "stresses": ["high-gas"]
+}
