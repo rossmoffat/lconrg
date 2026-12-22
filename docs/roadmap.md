@@ -202,3 +202,9 @@ the same covenant, reserve, sweep and economic default rules.
 [External joint market paths](architecture/market-paths.rst) for #173
 import weighted ensembles and named stresses with their source conventions
 and exact inputs for offline replay.
+
+[Conditional asset risk](architecture/asset-risk.rst) for #174 defines
+explicit period-level marginals, latent dependence and persistence while
+preserving the supplied market path. The example exercises deterministic
+weather output, seed provenance and residual scope. #175 covers financed
+simulation execution and replay.

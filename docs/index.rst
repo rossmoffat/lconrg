@@ -13,6 +13,7 @@ The LCONRG Project
    reference
    methodology
    architecture/market-paths
+   architecture/asset-risk
 
 
 LCONRG helps analysts **compare generation costs, value projects and check

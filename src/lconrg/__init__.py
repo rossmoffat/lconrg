@@ -8,6 +8,16 @@ try:
 except PackageNotFoundError:  # pragma: no cover
     __version__ = "unknown"
 
+from .asset_risk import (
+    AssetRiskFactor,
+    AssetRiskKind,
+    AssetRiskModel,
+    AssetRiskPeriod,
+    BernoulliRisk,
+    ConditionalAssetRisk,
+    UniformRisk,
+    sample_asset_risk,
+)
 from .case import Case, load_case, load_json_without_duplicates, parse_case
 from .cash import CashAccount, CashBalance, CashPosting, reconcile_cash
 from .comparison import (
@@ -357,6 +367,14 @@ __all__ = [
     "LCOEResult",
     "MarketPriceBasis",
     "MarketProfile",
+    "AssetRiskFactor",
+    "AssetRiskKind",
+    "AssetRiskModel",
+    "AssetRiskPeriod",
+    "BernoulliRisk",
+    "ConditionalAssetRisk",
+    "UniformRisk",
+    "sample_asset_risk",
     "MarketObservation",
     "MarketPath",
     "MarketPathCalendar",
