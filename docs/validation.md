@@ -129,15 +129,15 @@ measures.
 
 
 The [review preview fixture](analyst-guide.rst#analyst-review-preview)
-independently expects six asset/variant/market combinations. Five apply,
-and wind has no gas-priced quantity to change in the sixth. Two hurdles
+at #269 independently expected six asset/variant/market combinations. Five applied,
+and wind had no gas-priced quantity to change in the sixth. Two hurdles
 and three requested measures yield 36 rows, with 10 planned LCOEs, 20
 unsupported dated measures and six explained skips. In 2029 the delayed
 CCGT uses gas at £44/MWh of fuel in real December 2026 prices and retains
 carbon at £27/tonne nominal from the central file. Its £11,000,000
 scheduled in 2028 replaces the £6,000,000 and £4,000,000 originally
 scheduled in 2026 and 2027. These are exact source and run-list controls.
-The review emits no project value.
+That version of the review emitted no project value.
 
 The tests check order and unique IDs, CLI and Python output parity,
 replay without the original files, missing and swapped receipts,
@@ -221,3 +221,17 @@ collateral, dividend limits, withholding and noncash translation. Run
 `uv run --locked python docs/examples/debt/cross_border.py` to compare
 the debt and settlement APIs with both independently derived paths to
 the cent. The assumed withholding rate has no jurisdictional significance.
+
+## Executable asset review
+
+The [worked CCGT and wind review](analyst-guide.rst#analyst-review-preview)
+for #272 links preview, dated execution, the source audits and offline replay.
+Use `uv run --locked pytest tests/test_review.py tests/test_editor_schemas.py`
+for regression and offline schema coverage. Follow the guide for the clean
+installed-wheel and unrelated-working-directory checks. The independent
+reference uses dated synthetic cash in pounds, signed ACT/365.25, pinned
+December CPI of 100, and 2% annual forecast growth compounded monthly.
+It derives the five applicable contexts under plant and benchmark hurdles.
+The capacity control reinserts the full strike on 31 January 2029 and
+retains the forecast for 2029 service on 31 January 2030. This is technical
+evidence for [#187](https://github.com/rossmoffat/lconrg/issues/187).

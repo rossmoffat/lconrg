@@ -68,12 +68,18 @@ def _section(raw: object, field: str, required: set[str], optional: set[str]) ->
 
 
 def _document(
-    raw: object, path: Path, kind: str, required: set[str], optional: set[str]
+    raw: object,
+    path: Path,
+    kind: str,
+    required: set[str],
+    optional: set[str],
+    *,
+    version: int = 1,
 ) -> dict:
     data = _section(raw, str(path), required | {"format", "schema_version"}, optional)
     if data["format"] != kind:
         raise ValueError(f"{path}: format must be {kind!r}.")
-    if type(data["schema_version"]) is not int or data["schema_version"] != 1:
+    if type(data["schema_version"]) is not int or data["schema_version"] != version:
         raise ValueError(
             f"{path}: unsupported schema_version {data['schema_version']!r}."
         )
@@ -120,6 +126,7 @@ def _compose_split(
     *,
     review_dates: tuple[Path, dict] | None = None,
     include_receipts: bool = True,
+    review_markets: bool = False,
 ) -> _SplitCase:
     manifest = _document(
         raw,
@@ -144,6 +151,13 @@ def _compose_split(
         {"scenario"},
         {"market", "markets", "revenue_sources", "first_operating_date"},
     )
+    if review_markets:
+        scenario_fields = operating["scenario"]
+        if isinstance(scenario_fields, dict) and "market_data_csv" in scenario_fields:
+            raise ValueError(
+                f"{scenario_path}: scenario.market_data_csv conflicts with review "
+                "market bindings. Move the CSV into markets.<name>.files."
+            )
     scenario, markets, revenue = _scenario_fields(
         operating,
         scenario_path,
