@@ -97,6 +97,16 @@ from .debt_sizing import (
     DebtSizingResult,
     size_debt,
 )
+from .debt_workout import (
+    WorkoutFacility,
+    WorkoutFacilityResult,
+    WorkoutPeriod,
+    WorkoutPeriodResult,
+    WorkoutPolicy,
+    WorkoutService,
+    WorkoutWriteDown,
+    calculate_debt_workout,
+)
 from .finance import (
     FinanceCashFlows,
     FinanceFacility,
@@ -288,6 +298,14 @@ __all__ = [
     "FinanceReserveResult",
     "ReserveRequirement",
     "calculate_finance",
+    "WorkoutFacility",
+    "WorkoutFacilityResult",
+    "WorkoutPeriod",
+    "WorkoutPeriodResult",
+    "WorkoutPolicy",
+    "WorkoutService",
+    "WorkoutWriteDown",
+    "calculate_debt_workout",
     "InflationAuditRow",
     "InflationCurve",
     "DiscountCurve",

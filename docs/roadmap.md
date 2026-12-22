@@ -186,3 +186,8 @@ workbook check for contractual terms and signed equity cash.
 [Annual debt sizing and sculpting](architecture/debt-sizing.rst) for
 [#169](https://github.com/rossmoffat/lconrg/issues/169) covers fixed-rate sizing,
 annual service constraints and bounded cash feedback.
+
+[Covenants and economic debt workout](architecture/debt-workout.rst) for
+[#170](https://github.com/rossmoffat/lconrg/issues/170) reconciles a cure,
+senior sweep, payment default, write-down and recoveries for one company
+and currency. Frozen financing and lender stress replay follow in #171.

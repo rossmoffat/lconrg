@@ -112,6 +112,7 @@ Validation and conventions
    architecture/project-waterfall
    architecture/financing-returns
    architecture/debt-sizing
+   architecture/debt-workout
    architecture/calculation-replay
    international-reference-cases
    license

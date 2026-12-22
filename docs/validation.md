@@ -286,3 +286,19 @@ factors. The maximum cash difference in the feedback control was
 for ratios and factors. The review checked exact ties between cash
 interest capacity and the unconstrained PV. Cases with an exhausted
 iteration budget expose residuals and no funded result.
+
+## Covenants and economic debt workout
+
+The [#170 workout control](architecture/debt-workout.rst) reconciles a
+breach, cure, sweep, distribution, sustained payment default and two
+post-default cash recoveries. The default claims of 94 pence settle
+through 8 pence in concessions and 74 pence in cash, with 12 pence
+remaining unpaid. The project retains six restricted pence after the
+senior claim is settled. Cash and principal reconcile to zero pence.
+
+An independent Fraction and cumulative-priority oracle verified the
+clean installed wheel on Python 3.12.14. It passed 417,005 exact comparisons
+across 486 paths and 4,146 periods, including 276 defaults, and rejected
+769 invalid inputs. The comparison covered opening arrears, sequence and
+funding limits, the effect of sponsor cure on DSCR eligibility, and
+restricted cash remaining when its eligible debt was extinguished.
