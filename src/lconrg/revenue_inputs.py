@@ -5,6 +5,7 @@ import io
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from numbers import Integral
 from pathlib import Path
 from typing import Literal
@@ -328,6 +329,8 @@ def _normalize_receipt(
     target_year: int | None,
     annual_inflation: float | None,
     timeline: Timeline | None,
+    *,
+    settlement_dates: Mapping[int, date] | None = None,
 ) -> tuple[dict[int, float], dict]:
     if schedule.currency != project.currency:
         raise ValueError("Revenue currency must match dcf.currency.")
@@ -342,7 +345,7 @@ def _normalize_receipt(
     if timeline is not None and source_year is not None:
         effective_date = base_date or f"{source_year:04d}-12"
         reason = "explicit_month" if base_date else "year_to_december"
-        factors, cpi = _dated_factors(cash, effective_date, timeline)
+        factors, cpi = _dated_factors(cash, effective_date, timeline, settlement_dates)
     elif schedule.price_basis != project.cash_flow_basis or source_year != target_year:
         if project.currency != "GBP" or annual_inflation is None:
             raise ValueError(
@@ -398,13 +401,22 @@ def _annual_factors(
 
 
 def _dated_factors(
-    cash: dict[int, float], effective_date: str, timeline: Timeline
+    cash: dict[int, float],
+    effective_date: str,
+    timeline: Timeline,
+    settlement_dates: Mapping[int, date] | None,
 ) -> tuple[dict[int, float], dict]:
     if not timeline.indexed:
         raise ValueError("Real dated revenue requires a CPI path.")
     base = month(effective_date)
+    dates = settlement_dates or {}
     payments = {
-        year: date_month(financial_period(year, timeline.year_end).end) for year in cash
+        year: date_month(
+            dates[year]
+            if year in dates
+            else financial_period(year, timeline.year_end).end
+        )
+        for year in cash
     }
     points = {base, *payments.values()}
     levels = inflation_levels(

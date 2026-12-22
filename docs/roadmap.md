@@ -93,6 +93,11 @@ calculated billed kW. It captures the full measure request and result for
 offline replay. The worked CCGT and synthetic shortfall have separate
 arithmetic controls.
 
+The [dated capacity reference](reference.rst#dated-capacity-break-even)
+for [#271](https://github.com/rossmoffat/lconrg/issues/271) prices a named
+service window on exact settlement dates and preserves receipts for
+other service periods even when they settle on the same dates.
+
 The [project NPV refresh walkthrough](project-npv-refresh.rst) covers the
 comparison slices of [#233](https://github.com/rossmoffat/lconrg/issues/233). It
 compares project NPV, LCOE and named capacity quotes using source-relative

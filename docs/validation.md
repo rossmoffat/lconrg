@@ -182,6 +182,39 @@ same treatment as the existing CPI audit CSV while retaining the input
 text in JSON. `tests/test_dated_real_dcf.py` verifies API/CLI parity and
 byte-for-byte replay of JSON and CSVs after the original sources move.
 
+
+The [dated capacity reference](reference.rst#dated-capacity-break-even)
+for #271 uses a 10% real hurdle at 31 December 2027 and reports in
+December 2026 prices. In the synthetic service window 2028–29,
+`0.2 MW × 1,000 × 0.5 × 0.5` supplies 50 billed kW-years for
+31 January 2029. The second period supplies 80 billed kW-years for
+31 December 2030. GBP 40 and GBP 60 for pre- and post-window service
+remain on those same settlement dates. GBP 30 from another capacity
+stream also settles on 31 January 2029.
+
+The retained nominal cash by date is −£1,000, £90, £70, £50 and £60.
+For each payment the independent reference divides December 2026 CPI
+of 100 by payment-month CPI (110, 130, 140, 150 and 160 respectively)
+and discounts over signed ACT/365.25. The retained PV is
+−£745.369569828954. The flat denominator of 69.76293949950655 gives
+£10.68432000108347 per billed kW-year. Multipliers 1.2 and 1.35 give
+a denominator of 89.35002082088686 and an indexed quote of
+£8.34213090250017 per billed kW-year. Independently inserting the indexed
+rate gives nominal replacement receipts of £500.52785415001028 and
+£900.95013747001851, and a zero PV in December 2026 prices within the
+documented tolerance.
+
+The fresh reviewer used a 60-digit Decimal/date oracle, worked from
+cash grouped by settlement date, and checked both the Python API and
+the CLI. The 1,924 numerical comparisons for the synthetic fixture and
+date permutations passed. Maximum errors for the main controls were
+£4.80e−10 for cash/PV, 6.15e−15 for the rate, 1.61e−16 for the factors
+and 1.99e−12 for the denominator. The largest independently reinserted
+NPV across the date permutations was £2.15e−13. The #259 half-year
+checks gave identical gross and net quotes of £26.01291804406069 on
+31 December 2028 and £26.22419765248149 when payment moved to
+31 January 2029. These technical controls use only synthetic inputs.
+
 The [M3 cross-border reference](architecture/cross-border.rst) reconciles
 a EUR project's USD principal, interest and swap, forward purchases,
 collateral, dividend limits, withholding and noncash translation. Run

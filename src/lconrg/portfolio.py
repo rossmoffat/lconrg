@@ -16,6 +16,7 @@ from ._receipts import (
     _describe_receipts,
     _net_market_costs,
     _ReceiptStream,
+    _settled_receipts,
     _streams,
     _total_receipts,
 )
@@ -1097,8 +1098,28 @@ def _value_project(
     timeline: Timeline | None = None,
 ) -> tuple[DCFResult, dict[str, dict] | None]:
     streams, ledger = _project_receipts(entry, project, ledger, timeline=timeline)
+    value = _value_receipt_streams(entry, project, ledger, streams, timeline)
+    return value, (_describe_receipts(streams) if entry.revenue_schedules else None)
+
+
+def _value_receipt_streams(
+    entry: PortfolioEntry,
+    project: DCFProject,
+    ledger: pd.DataFrame | None,
+    streams: dict[str, _ReceiptStream],
+    timeline: Timeline | None,
+) -> DCFResult:
+    settlements = None
     if streams:
-        project = replace(project, revenue=_total_receipts(streams))
+        if timeline is None:
+            revenue = _total_receipts(streams)
+        else:
+            revenue, settlements = _settled_receipts(streams, timeline)
+        project = replace(project, revenue=revenue)
     return _calculate_dcf(
-        project, ledger, timeline=timeline, hurdle_source=_dcf_hurdle_source(entry)
-    ), (_describe_receipts(streams) if entry.revenue_schedules else None)
+        project,
+        ledger,
+        timeline=timeline,
+        hurdle_source=_dcf_hurdle_source(entry),
+        settled_revenue=settlements,
+    )

@@ -276,6 +276,82 @@ their one conversion to nominal cash. A nominal hurdle retains its
 existing dated calculation and valuation-date reporting convention.
 
 
+.. _dated-capacity-break-even:
+
+Dated capacity break-even price
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use the existing dated GBP shared-cost DCF and named receipts, with at least
+one source-basis revenue schedule. Run the quote from the command line or use
+:func:`lconrg.calculate_measure` with the same arguments.
+
+.. code-block:: sh
+
+   uv run --locked lconrg portfolio samples/portfolio/dated-capacity/portfolio.json \
+     --measure capacity-break-even --target contract --start-year 2028 \
+     --term-years 2 --quote-basis indexed --json --replay-manifest dated-capacity-replay.json
+   uv run --locked lconrg replay dated-capacity-replay.json --json
+
+.. code-block:: python
+
+   from lconrg import calculate_measure
+
+   result = calculate_measure(
+       "samples/portfolio/dated-capacity/portfolio.json",
+       measure="capacity-break-even",
+       target="contract",
+       start_year=2028,
+       term_years=2,
+       quote_basis="indexed",
+   )
+   audit = result.quote.settlements
+   original = result.base
+   repriced = result.repriced
+
+For dated capacity, the window is an inclusive start service year and a
+positive number of service years. Capacity forecast values, quantities and
+index multipliers are keyed by service year (the fiscal period label).
+The optional ``settlement_dates`` object on each capacity stream maps
+service years to ISO payment dates. Periods without an explicit date use the
+configured fiscal period end. Forecasts in real source prices convert to
+nominal cash using the settlement month's CPI. Different service years can
+settle on the same date. The DCF ledger can repeat a year with a different
+``payment_date`` and accumulates PV in payment-date order.
+
+Only positive billed quantities inside the selected window are eligible for
+replacement. Enter either ``billed_kw`` as effective billed kW-years or
+contracted MW, de-rating (``eligibility_factor``), and ``paid_year_fraction``.
+The calculated form multiplies these three terms and 1,000 once. Every
+service year in the window needs a quantity, including explicit zeros.
+Dated quotes require explicit contracted MW when calculating quantities.
+The annual ``"contracted_mw": "plant"`` shortcut remains available for annual
+quotes. The dated quote retains prices paid outside the window, cash in
+zero-entitlement periods, other streams, costs, and residual proceeds. The
+gross and net merchant energy conventions are the same as for project NPV.
+
+The signed rate in GBP per billed kW-year is negative retained NPV divided
+by the sum of billed kW-years times the applicable quote multiplier times
+the DCF discount factor at each exact settlement date. A flat quote uses
+one for each multiplier. An indexed quote uses the specified contract
+reference and positive multipliers, which turn the quote into nominal
+settlement prices. Quote multipliers and DCF CPI each apply once. With a
+real hurdle the discount factor includes the DCF reporting-month rebase in
+both the numerator and denominator. With a nominal hurdle both use the
+nominal valuation-date convention.
+
+The JSON includes quantities, eligibility, settlement dates, conversion
+and discount evidence, per-period denominator weight, retained NPV,
+replacement cash and PV, and the repriced ledger and NPV. A missing
+replaceable forecast may leave base NPV unavailable. Missing retained
+forecasts, missing or invalid required index data, ambiguous targets and
+nonpositive weights fail with an error. The full rate is reapplied and the
+absolute repriced NPV must be at most
+``max(1e-12 * S, min(1e-7, 1e-4 * S))`` in reported currency, where
+``S = abs(retained_npv)``. A zero retained NPV requires exact zero.
+The saved replay embeds the source files, selected terms and calculation
+audit. This format covers one payment per stream per service year.
+UK-specific contract and CPI lag rules remain in issue #249.
+
 .. _annual-metric-status:
 
 Annual LCOE availability example

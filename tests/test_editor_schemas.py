@@ -108,6 +108,22 @@ def test_dated_case_and_plant_hurdle(validators, tmp_path):
     assert not validators["case"].is_valid(data)
 
 
+def test_dated_capacity_settlement_schema(validators):
+    manifest = read_json(SAMPLES / "portfolio/dated-capacity/portfolio.json")
+    validators["portfolio"].validate(manifest)
+    terms = manifest["cases"]["synthetic"]["annual_receipts"]["streams"]["contract"]
+    receipt = {
+        "format": "lconrg.receipt",
+        "schema_version": 1,
+        "id": "contract",
+        "terms": terms,
+    }
+    validators["receipt"].validate(receipt)
+    terms["settlement_dates"]["2028"] = "January 2029"
+    assert not validators["portfolio"].is_valid(manifest)
+    assert not validators["receipt"].is_valid(receipt)
+
+
 def test_dated_shared_real_hurdle_requires_the_dated_member_schema(
     validators, tmp_path
 ):
