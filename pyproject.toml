@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 parquet = ["pyarrow>=19,<26"]
+dispatch = ["scipy>=1.15,<2"]
 
 [project.scripts]
 lconrg = "lconrg.cli:main"

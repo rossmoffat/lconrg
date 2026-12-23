@@ -458,3 +458,35 @@ v2026.12.22.1 wheel and pre-change master build byte for byte on the same
 inputs. The installed `lconrg run --json` executable produces identical
 central GB CCGT JSON across those three builds. The conditional risk
 example also passed using the candidate wheel from a separate directory.
+
+## Rolling dispatch
+
+The [#178 dispatch reference](architecture/rolling-dispatch.rst) uses a
+lossless two-period synthetic store to distinguish when a price is
+published, when electricity is delivered and how committed actions are
+valued. The rolling run earns GBP 0 at either second-interval outturn
+of GBP 30 or GBP 80 when the first decision sees GBP 10 then GBP 6.
+Perfect foresight earns GBP 20 or GBP 70. With GBP 10 then GBP 30 visible
+at the first decision and GBP 20 realised in the second interval,
+rolling dispatch carries 1 MWh and earns GBP 10. The example checks
+actions, carried energy and outturn cash at an absolute tolerance of
+1e-8 and includes a half-hour pair and an infeasible terminal target.
+
+The independent reviewer used a separate signed-export formulation.
+With export x in MW, an opening inventory E and elapsed hours dt, every
+cumulative sum of x times dt must lie in [E − 1, E] MWh and the final
+sum must equal E for zero terminal energy. On the isolated wheel with
+CPython 3.12.14, NumPy 2.5.5 and SciPy 1.18.1, 25 rolling/hindsight pairs
+matched independently derived values within 1e-9 MW, MWh and GBP. The
+review covered negative prices, different interval lengths, a UK clock
+change, exact publication cutoffs, state carry and solver failure.
+The corrected wheel distinguished genuine infeasibility from a HiGHS
+model error and a node limit from a generic backend error. It
+retained the SciPy status code and the underlying diagnostic.
+
+The hash-checked v2026.12.19 wheel reproduced all six pinned captures.
+Against the same legacy inputs, the installed candidate matches the
+published v2026.12.22.1 wheel and the pre-change master build byte for
+byte on all six captures and the central GB CCGT command-line JSON.
+The rolling example also passed from the installed wheel with the
+dispatch extra. The synthetic model tests dispatch mechanics.
