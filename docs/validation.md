@@ -639,3 +639,38 @@ after the record date, native USD debt at a EUR-functional entity, and a
 same-day payment funded by an earlier draw. They reject excess or
 cyclic ownership, a 96p payment with 95p available, a direct reserve
 debit and substituting the JV reserve for the holding company's account.
+
+## Group cash consolidation
+
+The [#184 GBP reporting reference](architecture/consolidation.rst#group-consolidation-reference)
+uses EUR legal accounts and an 80% controlled subsidiary. External cash
+at settlement rates is £51.00 less £1.76 withholding and £3.52 paid to
+outside shareholders. Opening cash of £80.00 and cash FX of £12.88
+reconcile to £138.60. The subsidiary holds €105 unrestricted and €25
+restricted. The parent's €24 cannot fund a €25 payment. The cash FX
+bridge is independently reconciled from opening, settling and closing
+rates. The example compares reporting minor units exactly.
+
+The public installed-wheel example also checks £90.00 of eliminated
+closing principal. Tests check the separate principal, interest and
+dividend cash legs, the gross dividend cap including withholding,
+ownership through multiple paths, cash across a joint-control perimeter
+and missing exact-date rates. The scenario supplies the withholding,
+caps and any noncash translation reserve components.
+
+A fresh reviewer used each day's ending native balance multiplied by the
+next rate change as a separate cash FX calculation. On the installed
+wheel with CPython 3.12.14, NumPy 2.5.5 and pandas 3.1.2, the reference
+passed 73,586 exact comparisons and rejected 1,711 invalid inputs. The
+500 seven-day portfolios used seeds 184000–184499, reporting and cash
+accounts in GBP, EUR and USD, indirect economic interests and control,
+and loans and dividends crossing the group perimeter. Additional
+controls checked a full principal repayment, inverse FX, a loss and
+subsequent restoration of control, and all integer gross caps below the
+reference dividend. The results apply to the synthetic inputs and
+cash-only accounting scope.
+
+The hash-checked published v2026.12.19 wheel reproduced the six pinned
+captures. On identical inputs the isolated candidate, pre-change master
+and published v2026.12.22.1 wheels produced the same six legacy captures
+and standalone central GB CCGT CLI JSON byte for byte.
