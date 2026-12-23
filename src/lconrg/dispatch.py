@@ -167,7 +167,7 @@ class DispatchProblem:
         object.__setattr__(self, "variables", variables)
         object.__setattr__(self, "constraints", constraints)
 
-    def _check_solution(self, values: tuple[float, ...]) -> None:
+    def _check_solution(self, values: tuple[float, ...]) -> tuple[float, ...]:
         if len(values) != len(self.variables):
             raise ValueError("wrong number of decision variables")
         tolerance = _FEASIBILITY_TOLERANCE
@@ -176,6 +176,24 @@ class DispatchProblem:
                 raise ValueError("decision vector violates variable bounds")
             if variable.integer and abs(value - round(value)) > tolerance:
                 raise ValueError("decision vector violates integrality")
+        rounded = tuple(
+            float(round(value)) if variable.integer else value
+            for value, variable in zip(values, self.variables, strict=True)
+        )
+        self._check_rows(values)
+        if rounded != values:
+            for value, variable in zip(rounded, self.variables, strict=True):
+                if (
+                    not variable.lower - tolerance
+                    <= value
+                    <= variable.upper + tolerance
+                ):
+                    raise ValueError("Rounded decision vector violates variable bounds")
+            self._check_rows(rounded)
+        return rounded
+
+    def _check_rows(self, values: tuple[float, ...]) -> None:
+        tolerance = _FEASIBILITY_TOLERANCE
         for row in self.constraints:
             activity = fsum(value * values[index] for index, value in row.terms)
             if not isfinite(activity) or not (
@@ -316,7 +334,9 @@ def _solve_window(
         raise TypeError("Dispatch solver must return a DispatchSolve")
     if outcome.values is not None:
         try:
-            problem._check_solution(outcome.values)
+            values = problem._check_solution(outcome.values)
+            if values != outcome.values:
+                outcome = replace(outcome, values=values)
         except (ValueError, OverflowError) as exc:
             outcome = replace(
                 outcome, termination="solver_error", message=str(exc), values=None

@@ -528,3 +528,54 @@ The hash-checked published v2026.12.19 wheel reproduced the six pinned
 captures. The installed thermal candidate produced the same six legacy
 captures and central GB CCGT CLI JSON byte for byte as published
 v2026.12.22.1 and the pre-change master wheel on identical inputs.
+
+## Battery dispatch
+
+The [installed reference](architecture/battery-dispatch.rst#worked-reference)
+uses two half-hours with 0.8 charge and 0.75 discharge efficiency. Buying
+1 MWh for £8 stores 0.8 MWh. An export cap of 0.6 MW allows the sale of
+0.3 MWh for £12 and leaves 0.4 MWh. At £20 per stored MWh the £4 cash
+margin and £8 terminal value give a £12 optimum. At £40 per stored MWh,
+inventory is more valuable than the £30 per withdrawn MWh from export.
+The optimum then keeps all 0.8 MWh, with −£8 cash plus £32 value.
+
+With zero initial and terminal inventory, a £10/£6 forecast yields
+£0 rolling cash whether the late second outturn is £30 or £80. The
+separate hindsight benchmark earns £20 or £70. A £10/£30 opening
+forecast leads rolling dispatch to carry 1 MWh and settle at a £10
+margin when the second price realises £20.
+
+An independent three-hour check starts with 0.5 MWh stored and 1.5 MWh
+usable. It adds 0.5 MWh at a £7 cost, commits 0.5 MW of downward reserve
+in the first hour and 0.4 MW upward in the second, then replaces the
+battery with 2 MWh at a £11 cost. With 0.8 efficiencies, 0.9 hourly
+retention, 0.1 MWh per hour calendar fade and 0.1 capacity fade per
+MWh of cell throughput, the end energy path is 1.25, 0.25 and 0.8 MWh.
+The usable capacity path is 1.82, 1.6325 and 1.82 MWh. The second step
+can deliver full upward reserve from its remaining 0.25 MWh. The third
+step discards that energy on replacement. At £−10, £40 and £−4/MWh,
+grid cash is £42. After £18 in event costs, cash is £24 before any
+contracted reserve fees. The final 0.8 MWh contributes £4 separately.
+
+The independent Fraction reference enumerated two-period charge and
+discharge directions and intersected feasible signed cell-increment
+half-planes for 300 seeded rolling and hindsight pairs (180000–180299).
+Including targeted controls, the corrected wheel matched 22,935
+comparisons across 623 runs and 878 solves per runtime, including 110
+infeasible solves. CPython 3.12.14 covered SciPy 1.15.0, 1.17.0 and
+locked 1.18.1 with NumPy 2.3.5 or locked 2.5.5. Maximum differences
+were £0.00000139 in the objective, £0.00000159 in settled cash plus
+terminal value, and 0.000000625001 MWh in energy balance. Absolute
+tolerances were £0.00001 and 0.000001 MWh. An additional 100 locked
+hindsight solves at 1,000 times the original energy and power scale
+passed, including 18 infeasible solves. The review rejected 116 invalid
+inputs and reproduced and verified fixes for a near-integer mode
+whose rounded vector was infeasible and schedules that started inside
+a delivery interval. These are synthetic controls. Asset calibration,
+actual reserve activation and long-horizon performance remain unverified.
+
+The hash-checked v2026.12.19 wheel reproduced all six pinned captures.
+The installed candidate matched published v2026.12.22.1 and pre-change
+master byte for byte on the same six legacy captures and central CCGT
+CLI JSON. The installed battery example passed with the dispatch extra,
+and the headless battery API ran with a supplied solver without SciPy.

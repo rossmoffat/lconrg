@@ -18,6 +18,13 @@ from .asset_risk import (
     UniformRisk,
     sample_asset_risk,
 )
+from .battery_dispatch import (
+    Battery,
+    BatteryAction,
+    BatteryMaintenance,
+    BatteryReserve,
+    BatteryState,
+)
 from .case import Case, load_case, load_json_without_duplicates, parse_case
 from .cash import CashAccount, CashBalance, CashPosting, reconcile_cash
 from .comparison import (
@@ -487,6 +494,11 @@ __all__ = [
     "CoverageRatio",
     "FinancingReturns",
     "calculate_financing_returns",
+    "Battery",
+    "BatteryAction",
+    "BatteryMaintenance",
+    "BatteryReserve",
+    "BatteryState",
     "DispatchAttempt",
     "DispatchConstraint",
     "DispatchForecast",
