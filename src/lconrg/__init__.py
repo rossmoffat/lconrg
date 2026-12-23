@@ -162,6 +162,17 @@ from .financing_stress import (
     replay_financing,
 )
 from .fx import FxCurrencies, FxQuote, FxRates, FxValuation
+from .hybrid_dispatch import (
+    HybridFlow,
+    HybridInterval,
+    HybridMonthlyCash,
+    HybridPlant,
+    HybridPrice,
+    HybridSettlement,
+    HybridSettlementTerms,
+    settle_hybrid_dispatch,
+    settle_hybrid_schedule,
+)
 from .market import MarketProfile, load_market_profile
 from .market_paths import (
     MarketObservation,
@@ -387,6 +398,13 @@ __all__ = [
     "WorkoutService",
     "WorkoutWriteDown",
     "calculate_debt_workout",
+    "HybridFlow",
+    "HybridInterval",
+    "HybridMonthlyCash",
+    "HybridPlant",
+    "HybridPrice",
+    "HybridSettlement",
+    "HybridSettlementTerms",
     "InflationAuditRow",
     "InflationCurve",
     "DiscountCurve",
@@ -451,6 +469,8 @@ __all__ = [
     "MeteredInterval",
     "MeteredSettlement",
     "MonthlyMeteredCash",
+    "settle_hybrid_dispatch",
+    "settle_hybrid_schedule",
     "settle_metered_intervals",
     "RenewableEnergy",
     "RenewableSchedule",

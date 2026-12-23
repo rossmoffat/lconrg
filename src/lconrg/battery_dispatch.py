@@ -206,21 +206,32 @@ class Battery:
 
     def formulate(self, window: DispatchWindow, state: BatteryState) -> DispatchProblem:
         """Form a duration-aware mixed-integer problem from a point-in-time window."""
+        return self._formulate(window, state)
+
+    def _validate_delivery(
+        self, intervals: tuple[DispatchInterval, ...], state: BatteryState
+    ) -> None:
         if not isinstance(state, BatteryState):
             raise ValueError("Battery dispatch requires a BatteryState")
         if (
-            state.delivery_end is not None
-            and state.delivery_end != window.intervals[0].start
-        ) or any(
-            prior.end != current.start for prior, current in pairwise(window.intervals)
-        ):
+            state.delivery_end is not None and state.delivery_end != intervals[0].start
+        ) or any(prior.end != current.start for prior, current in pairwise(intervals)):
             raise ValueError("Battery dispatch requires contiguous delivery intervals")
-        starts = {interval.start for interval in window.intervals}
-        first = bisect_left(self._scheduled_starts, window.intervals[0].start)
-        stop = bisect_left(self._scheduled_starts, window.intervals[-1].end)
+        starts = {interval.start for interval in intervals}
+        first = bisect_left(self._scheduled_starts, intervals[0].start)
+        stop = bisect_left(self._scheduled_starts, intervals[-1].end)
         if any(start not in starts for start in self._scheduled_starts[first:stop]):
             raise ValueError("Battery schedules must align with delivery starts")
 
+    def _formulate(
+        self,
+        window: DispatchWindow,
+        state: BatteryState,
+        *,
+        flow_limits: tuple[tuple[float, float], ...] | None = None,
+        rolling_inventory_value: float = 0,
+    ) -> DispatchProblem:
+        self._validate_delivery(window.intervals, state)
         variables = [
             DispatchVariable(0, state.stored_mwh, state.stored_mwh),
             DispatchVariable(0, state.capacity_mwh, state.capacity_mwh),
@@ -229,9 +240,24 @@ class Battery:
         for position, (interval, market) in enumerate(
             zip(window.intervals, window.market, strict=True)
         ):
-            terminal = window.reaches_end and position == len(window.intervals) - 1
+            last = position == len(window.intervals) - 1
+            inventory_value = (
+                (
+                    self.terminal_value_per_mwh
+                    if window.reaches_end
+                    else rolling_inventory_value
+                )
+                if last
+                else 0.0
+            )
             self._add_period(
-                variables, constraints, interval, market, terminal=terminal
+                variables,
+                constraints,
+                interval,
+                market,
+                terminal=window.reaches_end and last,
+                inventory_value=inventory_value,
+                flow_limits=None if flow_limits is None else flow_limits[position],
             )
         return DispatchProblem(tuple(variables), tuple(constraints), presolve=False)
 
@@ -243,6 +269,8 @@ class Battery:
         market: Mapping[str, float],
         *,
         terminal: bool,
+        inventory_value: float,
+        flow_limits: tuple[float, float] | None,
     ) -> None:
         try:
             price = _number(market["power_price_per_mwh"])
@@ -258,8 +286,12 @@ class Battery:
         activation = reserve.activation_hours if reserve else 0.0
         if activation > hours:
             raise ValueError("Battery reserve activation exceeds the delivery duration")
-        import_energy = self.import_limit_mw * hours
-        export_energy = self.export_limit_mw * hours
+        if flow_limits is None:
+            import_energy = self.import_limit_mw * hours
+            export_energy = self.export_limit_mw * hours
+        else:
+            import_energy, export_energy = flow_limits
+        charge_price = price if flow_limits is None else 0.0
         cell_import = self.charge_efficiency
         cell_export = 1 / self.discharge_efficiency
         fade = self.cycle_fade_mwh_per_cell_mwh
@@ -275,13 +307,21 @@ class Battery:
         fixed_cash = (up_mw + down_mw) * hours * (
             reserve.capacity_price_per_mw_hour if reserve else 0.0
         ) - (event.cost if event else 0.0)
+        if flow_limits is None:
+            charging_mode = DispatchVariable(
+                0, int(down_mw > 0), int(up_mw == 0), integer=True
+            )
+        else:
+            # Surplus charge and residual export headroom are mutually exclusive.
+            direction = int(import_energy > 0)
+            charging_mode = DispatchVariable(0, direction, direction)
         variables.extend(
             (
-                DispatchVariable(-price, upper=import_energy),
+                DispatchVariable(-charge_price, upper=import_energy),
                 DispatchVariable(price, upper=export_energy),
-                DispatchVariable(0, int(down_mw > 0), int(up_mw == 0), integer=True),
+                charging_mode,
                 DispatchVariable(fixed_cash, 1, 1),
-                DispatchVariable(self.terminal_value_per_mwh if terminal else 0),
+                DispatchVariable(inventory_value),
                 DispatchVariable(0),
             )
         )
@@ -334,6 +374,15 @@ class Battery:
             target = self.terminal_energy_mwh
             constraints.append(DispatchConstraint(((energy, 1),), target, target))
 
+    def _solution_flows(
+        self, values: tuple[float, ...], position: int
+    ) -> tuple[float, float]:
+        offset = _OPENING_COLUMNS + _PERIOD_COLUMNS * position
+        charging = bool(round(values[offset + 2]))
+        imported = max(0.0, values[offset]) if charging else 0.0
+        exported = 0.0 if charging else max(0.0, values[offset + 1])
+        return imported, exported
+
     def apply(
         self,
         interval: DispatchInterval,
@@ -342,12 +391,19 @@ class Battery:
         position: int,
     ) -> tuple[BatteryAction, BatteryState]:
         """Account for realised quantities from a committed solver action."""
-        offset = _OPENING_COLUMNS + _PERIOD_COLUMNS * position
-        charging = bool(round(values[offset + 2]))
-        imported = max(0.0, values[offset]) if charging else 0.0
-        exported = 0.0 if charging else max(0.0, values[offset + 1])
-        added_to_cells = imported * self.charge_efficiency
-        removed_from_cells = exported / self.discharge_efficiency
+        return self._apply_flows(
+            interval, state, *self._solution_flows(values, position)
+        )
+
+    def _apply_flows(
+        self,
+        interval: DispatchInterval,
+        state: BatteryState,
+        imported: float,
+        exported: float,
+        *,
+        flow_tolerance: float | None = None,
+    ) -> tuple[BatteryAction, BatteryState]:
         event = self.maintenance.get(interval.start)
         reserve = self.reserve.get(interval.start)
         replacement = event.replacement_capacity_mwh if event else None
@@ -361,18 +417,39 @@ class Battery:
         opening = state.stored_mwh - discarded
         standing = opening * (1 - self.hourly_energy_retention**interval.hours)
         calendar = self.calendar_fade_mwh_per_hour * interval.hours
-        cycling = self.cycle_fade_mwh_per_cell_mwh * (
-            added_to_cells + removed_from_cells
-        )
-        capacity = max(
-            0.0,
-            (replacement if replacement is not None else state.capacity_mwh + added)
-            - calendar
-            - cycling,
-        )
-        stored = min(
-            capacity, max(0.0, opening - standing + added_to_cells - removed_from_cells)
-        )
+        fade = self.cycle_fade_mwh_per_cell_mwh
+        capacity_before_cycling = (
+            replacement if replacement is not None else state.capacity_mwh + added
+        ) - calendar
+        if flow_tolerance is not None:
+            retained = opening - standing
+            charge_limit = max(0.0, capacity_before_cycling - retained) / (
+                self.charge_efficiency * (1 + fade)
+            )
+            discharge_limit = retained * self.discharge_efficiency
+            if (
+                imported > charge_limit + flow_tolerance
+                or exported > discharge_limit + flow_tolerance
+            ):
+                raise ValueError(
+                    f"Battery schedule violates cell bounds at {interval.start}"
+                )
+            imported = min(imported, charge_limit)
+            exported = min(exported, discharge_limit)
+        added_to_cells = imported * self.charge_efficiency
+        removed_from_cells = exported / self.discharge_efficiency
+        cycling = fade * (added_to_cells + removed_from_cells)
+        capacity = capacity_before_cycling - cycling
+        stored = opening - standing + added_to_cells - removed_from_cells
+        if flow_tolerance is not None and (
+            capacity < -flow_tolerance
+            or not -flow_tolerance <= stored <= capacity + flow_tolerance
+        ):
+            raise ValueError(
+                f"Battery schedule violates cell bounds at {interval.start}"
+            )
+        capacity = max(0.0, capacity)
+        stored = min(capacity, max(0.0, stored))
         action = BatteryAction(
             import_mwh=imported,
             export_mwh=exported,

@@ -234,3 +234,11 @@ to the rolling and separately labelled hindsight APIs.
 [#180](https://github.com/rossmoffat/lconrg/issues/180) tracks stored energy,
 usable capacity and fixed reserve and maintenance commitments across rolling
 windows. It distinguishes terminal inventory value from settled cash.
+
+[Hybrid dispatch and settlement](architecture/hybrid-dispatch.rst) for
+[#181](https://github.com/rossmoffat/lconrg/issues/181) adds the
+renewable-first shared connection, direct renewable contract eligibility and
+validated precomputed flows. The reference compares the same rolling and
+precomputed price paths and replays their monthly cash under M5. The next
+roadmap decision is the independent [M6 gate](https://github.com/rossmoffat/lconrg/issues/182)
+after delivery.
