@@ -219,3 +219,8 @@ single-draw replay and separates calculation failures from economic defaults.
 returns, financing events and lender loss. It preserves failed mass in
 the unconditional event bounds and labels estimates by their measured
 denominators.
+
+The M6 [rolling dispatch boundary](architecture/rolling-dispatch.rst) for
+[#178](https://github.com/rossmoffat/lconrg/issues/178) uses publication-time
+forecasts and carries state across decisions. It records the separate
+perfect-foresight benchmark and local solver termination.

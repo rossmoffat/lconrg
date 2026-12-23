@@ -16,6 +16,7 @@ The LCONRG Project
    architecture/asset-risk
    architecture/financed-simulation
    architecture/conditional-risk-report
+   architecture/rolling-dispatch
 
 
 LCONRG helps analysts **compare generation costs, value projects and check

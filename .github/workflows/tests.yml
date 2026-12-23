@@ -58,6 +58,11 @@ jobs:
       - name: Test optional Parquet path import and replay
         if: matrix.python-version == '3.12'
         run: uv run --locked --extra parquet pytest tests/test_market_paths.py -k parquet
+      - name: Test optional HiGHS dispatch and the rolling reference
+        if: matrix.python-version == '3.12'
+        run: |
+          uv run --locked --extra dispatch pytest tests/test_dispatch.py
+          uv run --locked --extra dispatch python docs/examples/dispatch/rolling_dispatch.py
   pandas2:
     needs: paths
     if: needs.paths.outputs.library == 'true'
