@@ -234,6 +234,16 @@ from .portfolio import (
     calculate_portfolio,
     load_portfolio,
 )
+from .portfolio_stress import (
+    PortfolioFxForward,
+    PortfolioProject,
+    PortfolioProjectStress,
+    PortfolioScenario,
+    PortfolioStressDraw,
+    PortfolioStressPeriod,
+    PortfolioStressResult,
+    stress_financed_portfolio,
+)
 from .project import ProjectCase, load_project
 from .refresh import ComparisonOptions, ComparisonResult, compare_measures
 from .replay import (
@@ -360,6 +370,13 @@ from .thermal_dispatch import ThermalAction, ThermalState, ThermalUnit
 __all__ = [
     "PortfolioEntry",
     "PortfolioResult",
+    "PortfolioFxForward",
+    "PortfolioProject",
+    "PortfolioProjectStress",
+    "PortfolioScenario",
+    "PortfolioStressDraw",
+    "PortfolioStressPeriod",
+    "PortfolioStressResult",
     "SharedAnnualCosts",
     "calculate_portfolio",
     "CapacityQuote",
@@ -509,6 +526,7 @@ __all__ = [
     "RiskEvent",
     "RiskEventDate",
     "RiskPercentile",
+    "stress_financed_portfolio",
     "summarize_simulation_risk",
     "replay_simulation_draw",
     "sample_asset_risk",

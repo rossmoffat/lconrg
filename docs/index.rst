@@ -22,6 +22,7 @@ The LCONRG Project
    architecture/hybrid-dispatch
    architecture/group-funding
    architecture/consolidation
+   architecture/portfolio-stress
 
 
 LCONRG helps analysts **compare generation costs, value projects and check
