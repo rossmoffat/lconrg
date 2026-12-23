@@ -242,3 +242,10 @@ validated precomputed flows. The reference compares the same rolling and
 precomputed price paths and replays their monthly cash under M5. The next
 roadmap decision is the independent [M6 gate](https://github.com/rossmoffat/lconrg/issues/182)
 after delivery.
+
+[Group ownership and funding](architecture/group-funding.rst) for
+[#183](https://github.com/rossmoffat/lconrg/issues/183) records dated
+economic interests and control, legal-entity accounts, native-currency
+borrowings, intercompany settlements and restricted cash. It provides
+paired cash legs for the separate translation and consolidation task
+[#184](https://github.com/rossmoffat/lconrg/issues/184).

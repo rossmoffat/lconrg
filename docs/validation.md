@@ -621,3 +621,21 @@ The hash-checked published v2026.12.19 wheel reproduced all six pinned
 captures. The installed candidate matched the published v2026.12.22.1
 wheel and pre-change master on those six legacy interfaces and the
 central GB CCGT CLI JSON byte for byte.
+
+## Group ownership and funding
+
+The [#183 sterling reference](architecture/group-funding.rst#worked-reference)
+uses a holdco with 100p and a JV with 10p available and 70p restricted.
+The holdco draws 50p externally and lends 90p to the JV. The JV pays
+3p interest, repays 20p of principal and pays a 12p dividend. Closing
+cash is 95p at the holdco, 65p available at the JV and the original
+70p reserve. The 230p total equals 180p opening cash plus the 50p draw.
+Four paired transfers have 125p on each side. Closing principal is 50p
+external and 70p intercompany. Every amount is checked to zero pence.
+
+The holdco's legal economic interest moves from 3/5 to 2/5 while its
+declared joint control remains in force. Tests cover a dividend settled
+after the record date, native USD debt at a EUR-functional entity, and a
+same-day payment funded by an earlier draw. They reject excess or
+cyclic ownership, a 96p payment with 95p available, a direct reserve
+debit and substituting the JV reserve for the holding company's account.
