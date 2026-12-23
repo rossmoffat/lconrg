@@ -490,3 +490,41 @@ published v2026.12.22.1 wheel and the pre-change master build byte for
 byte on all six captures and the central GB CCGT command-line JSON.
 The rolling example also passed from the installed wheel with the
 dispatch extra. The synthetic model tests dispatch mechanics.
+
+## Thermal unit commitment
+
+The [#179 thermal reference](architecture/thermal-dispatch.rst#worked-reference)
+enumerates two feasible schedules across a £100, £10 and £200 price path
+with the third interval unavailable. On/on/off earns £110 in sales and
+pays £60 for fuel and carbon. It earns £10 after a £40 start and loses £10
+after a £60 start, when all-off is optimal. The installed example
+reconciles rolling and hindsight schedules and margins to 1e-8 MW and GBP.
+
+A separate Fraction oracle enumerated commitments and integer MW paths
+on 200 seeded rolling and hindsight pairs (179000–179199). For each
+commitment and choice of fuel segments, integer segment endpoints, ramp
+increments and capacity bounds give an integral vertex for these fixtures,
+so the enumeration includes a continuous optimum. The reviewer also used
+39 targeted runs and 162 price and availability controls with signed
+electricity, fuel and carbon prices. The tests include a derating just
+below minimum, carried minimum on and off time, forced outage, infeasible
+opening obligations, separate ramp and transition caps, fuel and
+carbon reconciliation and a forecast revised after the first decision.
+
+The installed wheel matched 27,427 comparisons per runtime across
+1,103 solves, including 37 infeasible solves, and rejected 91 invalid
+inputs. Maximum absolute difference was 1e-6 in the HiGHS objective
+against an absolute tolerance of 1e-5. Both runtimes used CPython 3.12.14.
+The locked runtime used SciPy 1.18.1 and NumPy 2.5.5. The compatibility
+check used SciPy 1.17.0 and NumPy 2.3.5. On the older version, review
+reproduced a false infeasibility and a suboptimal load with presolve
+enabled. Both corrected controls pass with thermal presolve disabled.
+The locked backend can emit a native diagnostic even when it returns a
+valid optimum. Tied schedules can differ across runtimes. The checks
+cover short synthetic horizons. Large-window performance and asset
+calibration remain unmeasured.
+
+The hash-checked published v2026.12.19 wheel reproduced the six pinned
+captures. The installed thermal candidate produced the same six legacy
+captures and central GB CCGT CLI JSON byte for byte as published
+v2026.12.22.1 and the pre-change master wheel on identical inputs.

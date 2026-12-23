@@ -224,3 +224,8 @@ The M6 [rolling dispatch boundary](architecture/rolling-dispatch.rst) for
 [#178](https://github.com/rossmoffat/lconrg/issues/178) uses publication-time
 forecasts and carries state across decisions. It records the separate
 perfect-foresight benchmark and local solver termination.
+
+[Thermal unit commitment](architecture/thermal-dispatch.rst) for
+[#179](https://github.com/rossmoffat/lconrg/issues/179) adds an exact
+piecewise fuel curve, emissions costing and elapsed-time operating constraints
+to the rolling and separately labelled hindsight APIs.

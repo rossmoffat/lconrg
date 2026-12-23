@@ -61,8 +61,9 @@ jobs:
       - name: Test optional HiGHS dispatch and the rolling reference
         if: matrix.python-version == '3.12'
         run: |
-          uv run --locked --extra dispatch pytest tests/test_dispatch.py
+          uv run --locked --extra dispatch pytest tests/test_dispatch.py tests/test_thermal_dispatch.py
           uv run --locked --extra dispatch python docs/examples/dispatch/rolling_dispatch.py
+          uv run --locked --extra dispatch python docs/examples/dispatch/thermal_dispatch.py
   pandas2:
     needs: paths
     if: needs.paths.outputs.library == 'true'

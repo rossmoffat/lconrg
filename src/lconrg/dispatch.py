@@ -142,13 +142,19 @@ class DispatchConstraint:
 
 @dataclass(frozen=True)
 class DispatchProblem:
-    """A sparse mixed-integer linear maximization problem for one window."""
+    """A sparse mixed-integer linear maximization problem for one window.
+
+    The local HiGHS adapter uses ``presolve`` to control model preprocessing.
+    """
 
     variables: tuple[DispatchVariable, ...]
     constraints: tuple[DispatchConstraint, ...] = ()
+    presolve: bool = True
 
     def __post_init__(self) -> None:
         """Snapshot and check the variable and constraint collections."""
+        if not isinstance(self.presolve, bool):
+            raise ValueError("Dispatch presolve flag must be boolean")
         variables = tuple(self.variables)
         constraints = tuple(self.constraints)
         if not variables or any(not isinstance(v, DispatchVariable) for v in variables):

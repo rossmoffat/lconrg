@@ -307,6 +307,7 @@ from .tax_ie_cash import (
     IrishVATInvoice,
     IrishWithholding,
 )
+from .thermal_dispatch import ThermalAction, ThermalState, ThermalUnit
 
 __all__ = [
     "PortfolioEntry",
@@ -499,6 +500,9 @@ __all__ = [
     "DispatchTermination",
     "DispatchVariable",
     "DispatchWindow",
+    "ThermalAction",
+    "ThermalState",
+    "ThermalUnit",
     "optimise_dispatch",
     "perfect_foresight_dispatch",
     "solve_highs",
