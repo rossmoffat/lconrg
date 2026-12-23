@@ -249,3 +249,10 @@ economic interests and control, legal-entity accounts, native-currency
 borrowings, intercompany settlements and restricted cash. It provides
 paired cash legs for the separate translation and consolidation task
 [#184](https://github.com/rossmoffat/lconrg/issues/184).
+
+[Group cash consolidation](architecture/consolidation.rst) for
+[#184](https://github.com/rossmoffat/lconrg/issues/184) translates the
+controlled perimeter at exact settlement and closing rates. It reconciles
+cash FX, external withholding, intercompany eliminations, economic
+attribution and native-account repatriation limits through the public
+Python API.
