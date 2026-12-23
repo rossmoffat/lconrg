@@ -579,3 +579,45 @@ The installed candidate matched published v2026.12.22.1 and pre-change
 master byte for byte on the same six legacy captures and central CCGT
 CLI JSON. The installed battery example passed with the dispatch extra,
 and the headless battery API ran with a supplied solver without SciPy.
+
+## Renewable hybrid settlement
+
+The [#181 hybrid reference](architecture/hybrid-dispatch.rst#worked-reference)
+reconciles 5 MWh available to 4.5 MWh exported and 0.5 MWh lost in
+conversion. The 2 MW connection protects 4 MWh of direct renewable sales
+eligible for the synthetic two-way strike. January cash is £200 and the
+battery carries 0.8 MWh into February. On the spike path the timely
+revision raises February cash from £10 to £40. A late revision cannot
+change the first February commitment. The fixed schedule loses £30 on that
+path and £18 averaged across the weighted paths. On the matched M5
+example the rolling and precomputed default weights are 2/5 and 1.
+
+A fresh reviewer modelled cell energy in 0.1 MWh ticks for 300 rolling and
+hindsight pairs with seeds 181000–181299. AC quantities are multiples of
+1/8 MWh and the 0.8 and 0.625 efficiencies yield integral cell increments.
+For these fixtures the state and movement constraints form an integral
+difference-constraint system, so the enumeration includes a continuous
+optimum. The 1,444 solves included 131 infeasible cases. Across the
+48-hour cash and timing reference, discrete oracle and GB/IE clock and
+headroom controls, 38,914 comparisons passed on the clean installed
+wheel with CPython 3.12.14, NumPy 2.5.5 and SciPy 1.18.1. Maximum
+differences were 4.44e-16 MWh, £2.85e-14 cash and £1.43e-14 objective at
+absolute tolerances of 1e-6 MWh and £1e-5. The review rejected 277 invalid
+inputs and reproduced and verified fixes for changed committed states
+during settlement and roundoff withdrawals from an empty store. M5 replay
+matched 24 draws exactly, including a two-worker control. The failed-path
+control retained 2/5 of failed weight.
+
+For the matched £80, £10 and −£80/MWh paths, 11 alternating timed batches
+after one warmup per mode gave medians of 3.813 ms (3.571–5.249 ms) fixed
+and 162.610 ms (151.896–198.650 ms) rolling on one x86-64 runtime with the
+same package versions. Each batch rebuilt, dispatched where applicable,
+and settled 144 deliveries. The comparison excludes schedule design,
+file I/O, financing and cold imports. These short synthetic paths do not
+establish long-horizon performance, real-asset calibration or contractual
+suitability.
+
+The hash-checked published v2026.12.19 wheel reproduced all six pinned
+captures. The installed candidate matched the published v2026.12.22.1
+wheel and pre-change master on those six legacy interfaces and the
+central GB CCGT CLI JSON byte for byte.
