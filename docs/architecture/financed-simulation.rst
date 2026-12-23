@@ -26,7 +26,7 @@ calculation. Draws cannot resize the debt or change its committed schedule.
        workers=2,
    )
    draw = replay_simulation_draw(
-       inputs, result.manifest, path_id="calm", draw_index=1,
+       inputs, result, path_id="calm", draw_index=1,
    )
 
 The runnable control supplies ``inputs`` and uses only the public Python API.
@@ -88,6 +88,17 @@ code, cash assumptions, or external dependencies used by either mapping
 change. Use the same environment and numeric settings for replay. The
 checksum detects accidental changes. The manifest contains identifiers and
 source metadata, so treat it as project data.
+
+When the original result is available, pass it to
+:func:`lconrg.replay_simulation_draw` to validate the entire draw set before
+replaying one draw. This checks every planned identity, the exact path and
+conditional draw weights, each draw's association with the original manifest
+and scenario, and whether each draw originally failed. To replay a saved plan
+without the outcomes, pass the original manifest string and matching inputs.
+Manifest-only replay verifies the supplied inputs and runtime against that
+plan. For example, two manifests for different draw counts can both be valid
+for the same inputs. Use the result form to detect substitution in a set of
+outcomes.
 
 This API uses the existing single-facility frozen-financing perimeter. The
 caller supplies the deterministic project cash conversion, including the

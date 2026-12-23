@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from decimal import Decimal, getcontext, localcontext
 from fractions import Fraction
@@ -78,6 +78,16 @@ class SimulationFailure:
 
 
 @dataclass(frozen=True, slots=True)
+class _DrawSource:
+    manifest_id: str
+    path_id: str
+    draw_index: int
+    risk: ConditionalAssetRisk | None
+    financing: FinancingStressResult | None
+    failure: SimulationFailure | None
+
+
+@dataclass(frozen=True, slots=True)
 class SimulationDraw:
     """One indexed conditional draw with the original path and exact draw weights."""
 
@@ -90,6 +100,9 @@ class SimulationDraw:
     risk: ConditionalAssetRisk | None
     financing: FinancingStressResult | None
     failure: SimulationFailure | None
+    _source: _DrawSource | None = field(
+        default=None, kw_only=True, repr=False, compare=False
+    )
 
     @property
     def status(self) -> Literal["completed", "economic-default", "failed"]:
@@ -119,6 +132,7 @@ class SimulationResult:
         return self._weight("economic-default")
 
     def _weight(self, status: str) -> Fraction:
+        _validate_result(self)
         return sum(
             (
                 row.weight
@@ -135,6 +149,10 @@ def _json(value: object) -> str:
 
 def _hash(value: object) -> str:
     return sha256(_json(value).encode()).hexdigest()
+
+
+def _manifest_id(manifest: str) -> str:
+    return sha256(manifest.encode()).hexdigest()
 
 
 def _derive_seed(parent: int, namespace: str, key: str | int) -> int:
@@ -232,6 +250,149 @@ def _financing_hash(terms: FrozenFinancing) -> str:
 
 def _risk_algorithm(method: SamplingMethod) -> str:
     return _MC_ALGORITHM if method == "monte-carlo" else f"{_ALGORITHM}.latin-hypercube"
+
+
+@dataclass(frozen=True, slots=True)
+class _Design:
+    method: SamplingMethod
+    draw_count: int
+    paths: dict[str, tuple[Fraction | None, int]]
+    financing: str
+    manifest_id: str
+
+
+def _result_design(manifest: str) -> _Design:
+    try:
+        metadata = json.loads(manifest)
+        method = metadata["method"]
+        checksum = metadata.pop("checksum")
+        if (
+            method not in ("monte-carlo", "latin-hypercube")
+            or metadata["algorithm"] != _ALGORITHM
+            or checksum != _hash(metadata)
+            or manifest != _json(metadata | {"checksum": checksum})
+        ):
+            raise ValueError
+        seed, count = metadata["seed"], metadata["draws_per_path"]
+        _seed_check(seed)
+        _positive(count, "Draws per path")
+        _identifier(metadata["scenario_id"], "Simulation scenario ID")
+        paths = {}
+        for path_id, item in metadata["paths"].items():
+            _identifier(path_id, "Market path ID")
+            weight = Fraction(item["weight"]) if item["weight"] is not None else None
+            path_seed = _derive_seed(seed, "path", path_id)
+            if item["seed"] != path_seed or (
+                weight is not None and not 0 <= weight <= 1
+            ):
+                raise ValueError
+            paths[path_id] = weight, path_seed
+        if sum(weight for weight, _ in paths.values() if weight is not None) != 1:
+            raise ValueError
+        return _Design(
+            method, count, paths, metadata["financing"], _manifest_id(manifest)
+        )
+    except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+        raise ValueError(
+            "Supply the original valid financed simulation manifest."
+        ) from exc
+
+
+def _validate_draw(draw: SimulationDraw, design: _Design) -> None:
+    if not isinstance(draw, SimulationDraw) or (
+        not isinstance(draw.path_id, str)
+        or draw.path_id not in design.paths
+        or type(draw.draw_index) is not int
+        or not 0 <= draw.draw_index < design.draw_count
+    ):
+        raise ValueError("Supply financed draws with valid path IDs and draw indices.")
+    source = draw._source
+    if not isinstance(source, _DrawSource) or source.manifest_id != design.manifest_id:
+        raise ValueError(
+            "Draws must come from the original simulation manifest and scenario."
+        )
+    if (source.path_id, source.draw_index) != (draw.path_id, draw.draw_index):
+        raise ValueError("A draw's identity does not match its original source.")
+    original_weight, path_seed = design.paths[draw.path_id]
+    if original_weight is None:
+        if draw.path_weight is not None or draw.weight is not None:
+            raise ValueError("Unweighted stresses must have no path or draw weight.")
+    elif (
+        not isinstance(draw.path_weight, Decimal)
+        or not draw.path_weight.is_finite()
+        or Fraction(draw.path_weight) != original_weight
+        or not isinstance(draw.weight, Fraction)
+        or draw.weight != original_weight / design.draw_count
+    ):
+        raise ValueError(
+            "Use the original exact path and per-draw probability weights."
+        )
+    seed = _derive_seed(path_seed, "draw", draw.draw_index)
+    if draw.path_seed != path_seed or draw.draw_seed != seed:
+        raise ValueError(
+            "A draw's seeds do not match the original simulation manifest."
+        )
+    _validate_outcome(draw, source, _risk_algorithm(design.method))
+
+
+def _validate_outcome(
+    draw: SimulationDraw, source: _DrawSource, algorithm: str
+) -> None:
+    if source.failure != draw.failure:
+        raise ValueError("A draw's failure does not match its original outcome.")
+    if source.risk is not draw.risk or source.financing is not draw.financing:
+        raise ValueError("Use each draw's original asset risk and financing ledger.")
+    if draw.failure is None:
+        if not isinstance(draw.financing, FinancingStressResult):
+            raise ValueError("Each calculated draw requires a financing ledger.")
+    elif not isinstance(draw.failure, SimulationFailure) or draw.financing is not None:
+        raise ValueError("A failed draw must carry a failure and no financing ledger.")
+    risk = draw.risk
+    if draw.failure is not None and draw.failure.stage == "asset-risk":
+        if risk is not None:
+            raise ValueError(
+                "An asset-risk failure must have no calculated asset risk."
+            )
+    elif (
+        not isinstance(risk, ConditionalAssetRisk)
+        or risk.path_id != draw.path_id
+        or risk.path_weight != draw.path_weight
+        or risk.seed != draw.draw_seed
+        or risk.algorithm != algorithm
+    ):
+        raise ValueError("A draw's asset risk does not match the simulation manifest.")
+
+
+def _validate_result(result: SimulationResult) -> tuple[bool, FrozenFinancing | None]:
+    if not isinstance(result, SimulationResult) or not isinstance(result.draws, tuple):
+        raise ValueError("Supply a financed SimulationResult with a tuple of draws.")
+    design = _result_design(result.manifest)
+    identities: set[tuple[str, int]] = set()
+    terms = None
+    for draw in result.draws:
+        _validate_draw(draw, design)
+        identity = draw.path_id, draw.draw_index
+        if identity in identities:
+            raise ValueError("Duplicate simulation draw identity.")
+        identities.add(identity)
+        if draw.financing is not None:
+            ledger_terms = draw.financing.terms
+            if terms is None:
+                if (
+                    not isinstance(ledger_terms, FrozenFinancing)
+                    or _financing_hash(ledger_terms) != design.financing
+                ):
+                    raise ValueError(
+                        "Each ledger requires the original frozen financing terms."
+                    )
+                terms = ledger_terms
+            elif ledger_terms != terms:
+                raise ValueError(
+                    "Each ledger requires the original frozen financing terms."
+                )
+    if len(identities) != len(design.paths) * design.draw_count:
+        raise ValueError("Simulation result is missing planned draw identities.")
+    return design.method == "monte-carlo", terms
 
 
 def _plan(
@@ -337,6 +498,7 @@ def _draw(
     path: MarketPath,
     path_seed: int,
     count: int,
+    manifest_id: str,
     index: int,
     strata: NDArray[np.int64] | None,
 ) -> SimulationDraw:
@@ -384,6 +546,7 @@ def _draw(
         risk,
         financing,
         failure,
+        _source=_DrawSource(manifest_id, path.path_id, index, risk, financing, failure),
     )
 
 
@@ -401,6 +564,7 @@ def simulate(
     _positive(workers, "Workers")
     inputs = _snapshot(inputs)
     paths, manifest = _plan(inputs, seed, method, draws_per_path)
+    manifest_id = _manifest_id(manifest)
     output: list[SimulationDraw] = []
     context = copy_context()
     decimal = getcontext().copy()
@@ -431,7 +595,8 @@ def simulate(
                 dimensions = len(path.observations) * len(inputs.model.factors)
                 design = _strata(path_seed, dimensions, draws_per_path)
             run = partial(
-                calculate, partial(_draw, inputs, path, path_seed, draws_per_path)
+                calculate,
+                partial(_draw, inputs, path, path_seed, draws_per_path, manifest_id),
             )
             for start in range(0, draws_per_path, batch_size):
                 indices = range(start, min(start + batch_size, draws_per_path))
@@ -445,12 +610,19 @@ def simulate(
 
 def replay_simulation_draw(
     inputs: SimulationInputs,
-    manifest: str,
+    manifest: str | SimulationResult,
     *,
     path_id: str,
     draw_index: int,
 ) -> SimulationDraw:
-    """Replay one draw from canonical JSON and the corresponding original inputs."""
+    """Replay one draw from a validated result or canonical JSON and original inputs.
+
+    Pass the result to verify its original manifest, complete design and failures.
+    A JSON manifest on its own describes a replay plan without a set of outcomes.
+    """
+    if isinstance(manifest, SimulationResult):
+        _validate_result(manifest)
+        manifest = manifest.manifest
     inputs = _snapshot(inputs)
     try:
         saved = json.loads(manifest)
@@ -474,7 +646,14 @@ def replay_simulation_draw(
     try:
         with localcontext(), np.errstate(**np.geterr()):
             return copy_context().run(
-                _draw, inputs, path, path_seed, count, draw_index, strata
+                _draw,
+                inputs,
+                path,
+                path_seed,
+                count,
+                _manifest_id(manifest),
+                draw_index,
+                strata,
             )
     finally:
         np.seterrcall(previous_callback)
