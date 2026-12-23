@@ -12,12 +12,27 @@ Probability accounting
 ----------------------
 
 Original joint market weights multiply the conditional draw weights. The
-report consumes these products from the simulation, verifies the exact draw
-mass against each original path weight and requires total weighted mass of
-one. It retains zero-weight paths and unweighted stresses as individual audit
-rows. Neither contributes to estimated probabilities, moments or confidence
-diagnostics. Every economic default with a computed ledger counts as a
-calculated draw. A computational failure has unknown loss and event status.
+report requires one row for every planned path and draw index. It checks the
+original manifest and scenario, path and draw seeds, exact per-draw and path
+weights, and the original failure recorded for each row. The weighted mass
+sums to one. Zero-weight paths and named unweighted stresses are required
+audit rows and contribute no probability mass. Every economic default with a
+computed ledger counts as a calculated draw. A computational failure has
+unknown loss and event status.
+
+Use the result returned by the engine. In-memory reconstruction is supported
+with its original manifest and complete tuple of original draw objects,
+including reordering that tuple. The engine sorts the audit rows by path ID
+and draw index. Combining different designs, dropping rows or modifying
+weights or failure outcomes raises a validation error before the project return
+and driver mappings run. The same checks reject a substituted asset-risk
+result or financing ledger. The checks use in-memory source metadata to
+detect inconsistencies. They provide no authentication of externally supplied
+data and do not recompute the asset risk, project cash or financing ledger.
+The scenario ID is caller-supplied. Reusing it for changed callbacks or other
+unrecorded assumptions can give distinct outcomes the same manifest. For a
+saved design, keep the manifest and original versioned inputs and rerun the
+simulation to recover results.
 
 The lower bound for unconditional default or first covenant breach is the
 observed event mass. The upper bound adds all failed mass. Timing reports

@@ -1,6 +1,5 @@
 """Weighted risk reporting for a financed conditional simulation."""
 
-import json
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
@@ -13,16 +12,11 @@ from math import isfinite, sqrt
 from typing import TypeAlias
 
 from .debt_workout import WorkoutPeriodResult
-from .financing_stress import FinancingStressResult
 from .simulation import (
-    _ALGORITHM,
     SimulationDraw,
     SimulationFailure,
     SimulationResult,
-    _derive_seed,
-    _financing_hash,
-    _hash,
-    _risk_algorithm,
+    _validate_result,
 )
 
 RiskNumber: TypeAlias = int | float | Decimal | Fraction
@@ -149,134 +143,6 @@ def _label(value: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Supply a nonempty risk measure name, unit or driver name.")
     return value
-
-
-@dataclass(frozen=True, slots=True)
-class _Design:
-    monte_carlo: bool
-    draw_count: int
-    paths: dict[str, tuple[Fraction | None, int]]
-    risk_algorithm: str
-    financing: str
-
-
-def _design(result: SimulationResult) -> _Design:
-    if not isinstance(result, SimulationResult):
-        raise ValueError("Supply a financed SimulationResult.")
-    try:
-        metadata = json.loads(result.manifest)
-        method = metadata["method"]
-        checksum = metadata.pop("checksum")
-        if (
-            method in ("monte-carlo", "latin-hypercube")
-            and metadata["algorithm"] == _ALGORITHM
-            and checksum == _hash(metadata)
-        ):
-            paths = {
-                path: (
-                    Fraction(item["weight"]) if item["weight"] is not None else None,
-                    _derive_seed(metadata["seed"], "path", path),
-                )
-                for path, item in metadata["paths"].items()
-            }
-            return _Design(
-                method == "monte-carlo",
-                metadata["draws_per_path"],
-                paths,
-                _risk_algorithm(method),
-                metadata["financing"],
-            )
-    except (AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
-        pass
-    raise ValueError("Supply the original valid financed simulation manifest.")
-
-
-def _path_weight(draw: SimulationDraw) -> Fraction | None:
-    weight = draw.weight
-    original = draw.path_weight
-    if original is None:
-        if weight is not None:
-            raise ValueError("Unweighted stresses must have no draw weight.")
-        return None
-    if (
-        not isinstance(original, Decimal)
-        or not original.is_finite()
-        or not 0 <= original <= 1
-        or not isinstance(weight, Fraction)
-        or not 0 <= weight <= Fraction(original)
-    ):
-        raise ValueError("Supply original path and exact draw probability weights.")
-    return Fraction(original)
-
-
-def _validate_draw(draw: SimulationDraw, design: _Design) -> None:
-    if not isinstance(draw, SimulationDraw) or (
-        not isinstance(draw.path_id, str)
-        or draw.path_id not in design.paths
-        or type(draw.draw_index) is not int
-        or not 0 <= draw.draw_index < design.draw_count
-    ):
-        raise ValueError("Supply financed draws with valid path IDs and draw indices.")
-    original, path_seed = design.paths[draw.path_id]
-    if _path_weight(draw) != original:
-        raise ValueError(
-            "Draws must match the original market weights in the manifest."
-        )
-    seed = _derive_seed(path_seed, "draw", draw.draw_index)
-    if draw.path_seed != path_seed or draw.draw_seed != seed:
-        raise ValueError(
-            "A draw's seeds do not match the original simulation manifest."
-        )
-    if draw.failure is None:
-        if not isinstance(draw.financing, FinancingStressResult):
-            raise ValueError("Each calculated draw requires a financing ledger.")
-    elif not isinstance(draw.failure, SimulationFailure) or draw.financing is not None:
-        raise ValueError("A failed draw must carry a failure and no financing ledger.")
-    risk = draw.risk
-    if risk is None:
-        if draw.failure is None or draw.failure.stage != "asset-risk":
-            raise ValueError(
-                "The draw is missing its calculated conditional asset risk."
-            )
-    elif (
-        risk.path_id != draw.path_id
-        or risk.path_weight != draw.path_weight
-        or risk.seed != seed
-        or risk.algorithm != design.risk_algorithm
-    ):
-        raise ValueError("A draw's asset risk does not match the simulation manifest.")
-
-
-def _validate_draws(draws: tuple[SimulationDraw, ...], design: _Design) -> bool:
-    identities: set[tuple[str, int]] = set()
-    counts: dict[str, int] = defaultdict(int)
-    totals: dict[str, Fraction] = defaultdict(Fraction)
-    original_design = design.monte_carlo
-    for draw in draws:
-        _validate_draw(draw, design)
-        identity = (draw.path_id, draw.draw_index)
-        if identity in identities:
-            raise ValueError("Duplicate simulation draw identity.")
-        identities.add(identity)
-        counts[draw.path_id] += 1
-        if draw.weight is not None:
-            totals[draw.path_id] += draw.weight
-            original, _ = design.paths[draw.path_id]
-            if original is not None and draw.weight * design.draw_count != original:
-                original_design = False
-    if (
-        counts.keys() != design.paths.keys()
-        or any(
-            totals[path] != weight
-            for path, (weight, _) in design.paths.items()
-            if weight is not None
-        )
-        or sum(totals.values(), _ZERO) != _ONE
-    ):
-        raise ValueError(
-            "Draws must preserve original path weights and total mass of one."
-        )
-    return original_design
 
 
 def _closing_deficit(row: WorkoutPeriodResult) -> int:
@@ -565,9 +431,7 @@ def summarize_simulation_risk(
     defaults. Return None for an undefined measure. Driver mappings return finite
     scores on that same draw basis. Exceptions in either mapping abort the report.
     """
-    design = _design(result)
-    draws = tuple(result.draws)
-    monte_carlo = _validate_draws(draws, design)
+    monte_carlo, terms = _validate_result(result)
     if not callable(project_return):
         raise ValueError("Supply a callable project return mapping.")
     return_name, return_unit = _label(return_name), _label(return_unit)
@@ -588,17 +452,10 @@ def summarize_simulation_risk(
             "Percentiles, tail size or missing-weight tolerance outside range."
         )
 
-    financings = [draw.financing for draw in draws if draw.financing is not None]
-    terms = financings[0].terms if financings else None
-    if terms is not None and (
-        _financing_hash(terms) != design.financing
-        or any(ledger.terms != terms for ledger in financings)
-    ):
-        raise ValueError("Each ledger requires the original frozen financing terms.")
     currency = terms.account.currency if terms is not None else None
     audit = tuple(
         _audit(draw, project_return, driver_items)
-        for draw in sorted(draws, key=lambda row: (row.path_id, row.draw_index))
+        for draw in sorted(result.draws, key=lambda row: (row.path_id, row.draw_index))
     )
     failed = sum((draw.weight for draw in audit if draw.failure and draw.weight), _ZERO)
     options = _EstimateOptions(
