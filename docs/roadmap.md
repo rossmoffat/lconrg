@@ -229,3 +229,8 @@ perfect-foresight benchmark and local solver termination.
 [#179](https://github.com/rossmoffat/lconrg/issues/179) adds an exact
 piecewise fuel curve, emissions costing and elapsed-time operating constraints
 to the rolling and separately labelled hindsight APIs.
+
+[Battery dispatch](architecture/battery-dispatch.rst) for
+[#180](https://github.com/rossmoffat/lconrg/issues/180) tracks stored energy,
+usable capacity and fixed reserve and maintenance commitments across rolling
+windows. It distinguishes terminal inventory value from settled cash.
