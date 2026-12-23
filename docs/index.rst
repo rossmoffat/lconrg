@@ -20,6 +20,7 @@ The LCONRG Project
    architecture/thermal-dispatch
    architecture/battery-dispatch
    architecture/hybrid-dispatch
+   architecture/group-funding
 
 
 LCONRG helps analysts **compare generation costs, value projects and check
