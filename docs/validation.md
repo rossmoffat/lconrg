@@ -674,3 +674,52 @@ The hash-checked published v2026.12.19 wheel reproduced the six pinned
 captures. On identical inputs the isolated candidate, pre-change master
 and published v2026.12.22.1 wheels produced the same six legacy captures
 and standalone central GB CCGT CLI JSON byte for byte.
+
+## Financed international portfolio stress
+
+The [#185 installed-wheel reference](architecture/portfolio-stress.rst#portfolio-stress-reference)
+sizes and freezes $100 of independent senior debt for each of a GB and
+Irish borrower. Base coverage is 1.25x. On the shared stress path each
+forward adds $10 to translated operating cash. Healthy and shocked CFADS
+are $110 and $70 with unchanged debt service. Joint group DSCR is 1.10x
+with neither shock, 0.90x with one, and 0.70x with both. The Irish
+covenant blocks distributions at 1.10x, and legal cash remains in the
+borrower accounts. A GB-only shock leaves £10 in Ireland with £30 of
+GB arrears.
+An Irish-only shock leaves £5 in GB after its £5 distribution and does
+not trigger the example's designated group default.
+
+The exact common and independent laws yield 5th-percentile group DSCR
+of 0.70x and 0.90x. Contractual group default weighs 10% for both,
+and any borrower default weighs 10% and 19%. The checks compare frozen
+commitments, signed hedge settlements, translated local liquidity and
+debt, and conditional weights at zero numerical tolerance. Tests cover
+market times conditional weight multiplication, quantile boundaries,
+order-independent replay and rejection of incomplete, duplicate and
+incompatible draws.
+
+The independent Fraction reference ran on the installed wheel with
+CPython 3.12.14, NumPy 2.5.5 and pandas 3.1.2. It passed 175,269 exact
+comparisons and rejected 257 invalid inputs. The 500 seeded portfolios
+used seeds 185000–185499, two weighted FX paths and four joint draws per
+path, with reordered input and frozen-terms JSON replay. The 8,000 local
+rows included 4,580 reserve draws, 2,004 half-minor-unit hedge settlements,
+989 operating FX ties and 2,000 hedge losses. A two-close check covers
+a floating-rate reset, an equity cure, acceleration and the treatment
+of subsequent scheduled service. Review found and verified fixes for
+ambiguous borrower designations and duplicate fixing rows.
+
+An independent all-sterling control funds £80 scheduled service from
+£100 or £60 CFADS per borrower. A single shock gives exactly 1.00x group
+coverage with £20 local arrears and £20 in the other borrower. Coverage
+strictly below 1.00x weighs 10% under common shocks and 1% under
+independence. Any local default weighs 10% and 19%, and mean arrears are
+£4 in each. These controls quantify synthetic financing outcomes. Real
+asset dependency, lender terms and statutory restrictions require
+separate evidence.
+
+The hash-checked published v2026.12.19 wheel reproduced all six pinned
+captures. The isolated candidate matched the pre-change master and
+published v2026.12.22.1 wheels byte for byte on the six legacy captures
+and central GB CCGT CLI JSON with identical inputs and locked runtime
+dependencies.
