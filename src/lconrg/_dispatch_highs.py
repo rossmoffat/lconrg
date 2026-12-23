@@ -25,6 +25,7 @@ def solve(
         ) from exc
 
     options = _options(time_limit, node_limit)
+    options["presolve"] = problem.presolve
     data = []
     rows = []
     columns = []
@@ -75,8 +76,10 @@ def solve(
         return DispatchSolve("solver_error", str(exc))
 
 
-def _options(time_limit: float | None, node_limit: int | None) -> dict[str, float]:
-    options = {"mip_rel_gap": 0.0}
+def _options(
+    time_limit: float | None, node_limit: int | None
+) -> dict[str, float | bool]:
+    options: dict[str, float | bool] = {"mip_rel_gap": 0.0}
     if time_limit is not None:
         time_limit = _number(time_limit)
         if time_limit <= 0:
