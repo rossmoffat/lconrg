@@ -256,3 +256,11 @@ controlled perimeter at exact settlement and closing rates. It reconciles
 cash FX, external withholding, intercompany eliminations, economic
 attribution and native-account repatriation limits through the public
 Python API.
+
+[Financed international portfolio stress](architecture/portfolio-stress.rst)
+for [#185](https://github.com/rossmoffat/lconrg/issues/185) sizes an
+integrated ring-fenced GB and Irish base with USD debt. It replays frozen
+debt and forwards on shared FX paths under common and independent project
+shocks, preserving local cash restrictions and measuring group DSCR,
+contractual default and paid equity cash within each draw. The next
+decision after delivery is the [M7 gate](https://github.com/rossmoffat/lconrg/issues/186).

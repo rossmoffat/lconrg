@@ -357,13 +357,14 @@ def freeze_financing(
 
 @dataclass(frozen=True, slots=True)
 class FinancingCashPeriod:
-    """External operating cash and any FX, cure or recovery at a frozen close."""
+    """Operating cash, FX, signed debt-currency hedge cash, cure and recovery."""
 
     end: date
     operating_cfads_minor: int
     fx_quote: FxQuote | None = None
     sponsor_cure_minor: int = 0
     recovery_proceeds_minor: int = 0
+    hedge_settlement_minor: int = 0
 
     def __post_init__(self) -> None:
         """Validate supplied cash and its exact-date FX quote."""
@@ -371,6 +372,7 @@ class FinancingCashPeriod:
         _minor_units(self.operating_cfads_minor, "Operating CFADS")
         _nonnegative(self.sponsor_cure_minor, "Sponsor cure cash")
         _nonnegative(self.recovery_proceeds_minor, "Recovery proceeds")
+        _minor_units(self.hedge_settlement_minor, "Debt-currency hedge settlement")
         if self.fx_quote is not None and (
             not isinstance(self.fx_quote, FxQuote) or self.fx_quote.on != self.end
         ):
@@ -526,7 +528,7 @@ def replay_financing(
     workout_periods = tuple(
         WorkoutPeriod(
             period,
-            _converted_cfads(cash, terms),
+            _converted_cfads(cash, terms) + int(cash.hedge_settlement_minor),
             (WorkoutService(terms.facility_id, coupon, payment),),
             cash.sponsor_cure_minor,
             cash.recovery_proceeds_minor,
