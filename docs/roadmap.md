@@ -19,7 +19,7 @@ Keep the Python API independent of the application.
 | [M5](https://github.com/rossmoffat/lconrg/issues/177) | Reproducible conditional risk and failure accounting |
 | [M6](https://github.com/rossmoffat/lconrg/issues/182) | Feasible rolling dispatch and storage optimisation |
 | [M7](https://github.com/rossmoffat/lconrg/issues/186) | Consolidation, ownership and joint portfolio stress |
-| [M8](https://github.com/rossmoffat/lconrg/issues/191) | Independently verified coverage and limitations |
+| [M8](https://github.com/rossmoffat/lconrg/issues/191) | Independent technical validation of documented coverage, compatibility and limitations |
 | [M9](https://github.com/rossmoffat/lconrg/issues/195) | Studio workflows reconciled to public APIs |
 
 Defer Studio features through M8. Maintain security, compatibility and regression
@@ -269,3 +269,23 @@ decision after delivery is the [M7 gate](https://github.com/rossmoffat/lconrg/is
 [#187](https://github.com/rossmoffat/lconrg/issues/187) record the supported
 technical calculations, material comparator differences and validation
 limits for M8.
+
+### M8 technical validation scope
+
+On 27 December 2026 at 22:53 UK time, the roadmap owner approved technical
+validation only for [#188](https://github.com/rossmoffat/lconrg/issues/188)
+and the forward [M8 acceptance scope](https://github.com/rossmoffat/lconrg/issues/191).
+M8 requires independently reproduced technical evidence for the documented
+model coverage, reconciliation of material differences, compatibility and
+performance evidence, and explicit exclusions. Final M8 acceptance remains
+a separate decision after its delivery issues are complete.
+
+The [component validation register](finance-coverage-validation.md) records
+the checked scenarios and the deferred specialist work in
+[#308](https://github.com/rossmoffat/lconrg/issues/308). That work is outside
+the M8 delivery gate. Legal interpretation, production tax use, lender
+suitability and statutory reporting remain unverified. Claims in those areas
+require separate, substantiated specialist review. The recorded
+[M3 decision](https://github.com/rossmoffat/lconrg/issues/167#issuecomment-7961765376)
+and [M7 decision](https://github.com/rossmoffat/lconrg/issues/186#issuecomment-8125274189)
+retain their respective technical scopes and exclusions.

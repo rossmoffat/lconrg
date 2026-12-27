@@ -4,8 +4,15 @@ Technical evidence for [M8.02 (#188)](https://github.com/rossmoffat/lconrg/issue
 The independent reference uses synthetic inputs, published tax sources for
 the two pinned profiles, and terms supplied by the analyst for the other
 schedules. The scenarios are component checks. Each schedule uses its own
-inputs and cash accounts. Specialist sign-off remains outstanding for every
-row of the register below.
+inputs and cash accounts.
+
+On 27 December 2026 at 22:53 UK time, the roadmap owner chose independent
+technical validation only for #188 and the forward M8 scope. Qualified
+specialist assurance remains unverified for every row and is deferred to
+[#308](https://github.com/rossmoffat/lconrg/issues/308), outside the M8 gate.
+The evidence supports the tested components and versions. Claims about
+contract or statutory interpretation, production tax use, lender suitability
+and statutory reporting require separate substantiation.
 
 ## Validation register
 
@@ -34,13 +41,13 @@ covers documented ownership, funding, ring-fenced cash and synthetic financed
 stress with supplied inputs. It leaves statutory accounting, specialist assurance
 and lender suitability outside its scope.
 
-For each claimed row, record a qualified independent specialist's decision,
-reviewed commit and rule/contract versions, effective dates, independent
-reconciliation and tolerances, exclusions, and the disposition of any material
-differences. Obtain separate sign-off for the UK and Irish profiles. Keep this
-issue open until the applicable decisions are evidenced. Public evidence can
-reference an attestation by role and date without publishing private identities
-or underlying restricted documents.
+The deferred follow-up records what an assurance claim in each area would
+require from a qualified independent specialist. Record the decision, reviewed
+commit and rule or contract versions, effective dates, independent reconciliation
+and tolerances, exclusions, and disposition of material differences. Obtain
+separate attestations for the UK and Irish profiles. Public evidence can
+reference an attestation by role and date while protecting private identities
+and restricted documents.
 
 ## Independent arithmetic
 

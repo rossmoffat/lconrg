@@ -739,4 +739,6 @@ The [#188 coverage register](finance-coverage-validation.md) records
 independent synthetic controls for availability and throughput concessions,
 UK and Irish tax, sculpted debt, covenant failures, USD hedges and
 international consolidation. It links the installed-wheel reference and
-records each outstanding specialist decision and exclusion.
+records exclusions and the independent specialist evidence deferred to
+[#308](https://github.com/rossmoffat/lconrg/issues/308). M8 uses the
+[technical validation scope](roadmap.md#m8-technical-validation-scope).
