@@ -723,3 +723,12 @@ captures. The isolated candidate matched the pre-change master and
 published v2026.12.22.1 wheels byte for byte on the six legacy captures
 and central GB CCGT CLI JSON with identical inputs and locked runtime
 dependencies.
+
+## Independent energy and contract cases
+
+The [#187 engineering references](energy-validation.md) give the source
+vintages, hand and Decimal derivations, installed-wheel results and
+tolerances for DESNZ, ONS CPI, GB CfD and Irish merchant wind, CCGT,
+standalone storage and solar hybrids. They include interval aggregation
+counterexamples, dated #272 capacity and NPV checks, offline replay and
+the pinned v2026.12.19 compatibility check.

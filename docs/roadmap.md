@@ -264,3 +264,8 @@ debt and forwards on shared FX paths under common and independent project
 shocks, preserving local cash restrictions and measuring group DSCR,
 contractual default and paid equity cash within each draw. The next
 decision after delivery is the [M7 gate](https://github.com/rossmoffat/lconrg/issues/186).
+
+[Independent energy and contract references](energy-validation.md) for
+[#187](https://github.com/rossmoffat/lconrg/issues/187) record the supported
+technical calculations, material comparator differences and validation
+limits for M8.
