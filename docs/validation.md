@@ -732,3 +732,13 @@ tolerances for DESNZ, ONS CPI, GB CfD and Irish merchant wind, CCGT,
 standalone storage and solar hybrids. They include interval aggregation
 counterexamples, dated #272 capacity and NPV checks, offline replay and
 the pinned v2026.12.19 compatibility check.
+
+## Concessions, financing and country coverage
+
+The [#188 coverage register](finance-coverage-validation.md) records
+independent synthetic controls for availability and throughput concessions,
+UK and Irish tax, sculpted debt, covenant failures, USD hedges and
+international consolidation. It links the installed-wheel reference and
+records exclusions and the independent specialist evidence deferred to
+[#308](https://github.com/rossmoffat/lconrg/issues/308). M8 uses the
+[technical validation scope](roadmap.md#m8-technical-validation-scope).
