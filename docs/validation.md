@@ -742,3 +742,11 @@ international consolidation. It links the installed-wheel reference and
 records exclusions and the independent specialist evidence deferred to
 [#308](https://github.com/rossmoffat/lconrg/issues/308). M8 uses the
 [technical validation scope](roadmap.md#m8-technical-validation-scope).
+
+## Performance, replay and packaging
+
+The [#189 performance evidence](performance-validation.md) records full-size
+public API measurements, independent output checks, the clean wheel and
+pandas matrix, and the installed v2026.12.19, M7 and published v2026.12.22.1
+comparisons. It specifies the annual contractual closes used for the monthly
+risk workload and the solver and scope of the 8,760-hour dispatch test.
