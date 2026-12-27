@@ -981,6 +981,6 @@ The tolerances were £0.005 for cash/PV, 1e−10 for LCOE and strike,
 1e−12 for factors and CPI, and 1e−9 for physical quantities. All 30
 calculated measures matched separate single-asset calls. This is
 synthetic technical evidence for
-`#187 <https://github.com/rossmoffat/lconrg/issues/187>`_, whose
-independent assurance gate remains open. See
-:doc:`architecture/calculation-replay` for replay limits.
+`#187 <https://github.com/rossmoffat/lconrg/issues/187>`_. The
+:doc:`assurance register <assurance>` records the scope of the separate M8
+gate. See :doc:`architecture/calculation-replay` for replay limits.
