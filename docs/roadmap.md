@@ -289,3 +289,8 @@ require separate, substantiated specialist review. The recorded
 [M3 decision](https://github.com/rossmoffat/lconrg/issues/167#issuecomment-7961765376)
 and [M7 decision](https://github.com/rossmoffat/lconrg/issues/186#issuecomment-8125274189)
 retain their respective technical scopes and exclusions.
+
+The [assurance and limitations register](assurance.rst) for
+[#190](https://github.com/rossmoffat/lconrg/issues/190) ties the M0–M8
+technical claims to their frozen evidence and records the prerequisites
+for an M9 readiness review.

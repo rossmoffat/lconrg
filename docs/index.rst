@@ -12,6 +12,7 @@ The LCONRG Project
    project-npv-refresh
    reference
    methodology
+   assurance
    architecture/market-paths
    architecture/asset-risk
    architecture/financed-simulation
